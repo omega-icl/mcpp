@@ -57,6 +57,21 @@ Boost also returns such bounds for an operation undefined on a whole range, e.g.
 negative range: this alone no longer makes the propagation infeasible, as with `mc::Interval` and PROFIL,
 where the operation throws.  Test: `test/DAG/DAG_reval_nan`.
 
+### Secant cuts over narrow ranges
+
+`PolImg` writes the secant of a univariate term through `(xL,yL)` and `(xU,yU)` as
+`(xU-xL)·Y - (yU-yL)·X <= (xU-xL)·yL - (yU-yL)·xL`, without a division; both coefficients vanish with the range
+of `X`.  LP solvers discard the coefficients under a threshold (1e-13 in Gurobi, 1e-9 in HiGHS) and scale their
+rows: over a range of width 1e-13 the cut for `x^2` lost its `X` term in Gurobi, what was left of it was
+infeasible on its own, and a polyhedral relaxation that held the solution of the model was reported infeasible;
+HiGHS lost one or both terms from widths of 1e-9.  The row is the same, but when both coefficients are below 0.5
+it is now multiplied by the power of two that brings the larger one into [0.5,1), which changes no digit of it,
+and its right-hand side is taken from the end point that leaves both of them on the feasible side (the two
+agree but for the rounding of the products).  `PolImg::add_secant_cut` appends it, for the convex and concave
+univariate terms, the piecewise-linear terms between two knots and the absolute value; cuts over ranges of 0.5
+or more are as before.  `test/RELAX/LINREL_secant.cpp` checks the cuts of seven terms over ranges from 1e-3 down
+to a few units in the last place.
+
 ### Cuts for squares and products of auxiliary variables in a polyhedral image
 
 `PolImg::append_cuts_SQR` and `PolImg::append_cuts_TIMES` add the cuts of a square or a product between

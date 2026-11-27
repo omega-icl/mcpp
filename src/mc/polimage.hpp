@@ -2742,6 +2742,18 @@ class PolImg
                          const double& YU, const typename PolCut<T>::TYPE sense,
                          p_dUniv f, const double* rpar = nullptr,
                          const int* ipar = nullptr);
+  //! @brief Append the secant cut of a univariate term through the points
+  //! (<a>XL</a>,<a>YL</a>) and (<a>XU</a>,<a>YU</a>), as
+  //! (XU-XL)·Y - (YU-YL)·X <= b for a convex term (<a>sense</a>
+  //! PolCut<T>::LE) or >= b for a concave one (PolCut<T>::GE): no division,
+  //! and both differences are exact over a narrow range. The row is
+  //! multiplied by a power of two, which is exact too, when both coefficients
+  //! are below 0.5, so that they do not vanish with the range of X -- an LP
+  //! solver discards the coefficients under a threshold -- and b is taken
+  //! from the end point that leaves both of them on the feasible side
+  void add_secant_cut(FFOp* pOp, const PolVar<T>& X, const double XL,
+                      const double XU, const PolVar<T>& Y, const double YL,
+                      const double YU, const typename PolCut<T>::TYPE sense);
   //! @brief Append cuts for nonlinear univariate using piecewise-linear
   //! approximation
   void add_semilinear_cuts(FFOp* pOp, const PolVar<T>& X, const double& XL,
@@ -4161,9 +4173,37 @@ PolImg<T>::add_semilinear_cuts(FFOp* pOp, PolVar<T> const& X, double const& XL,
   }
 
   // Append secant cut
-  double dX = XU - XL, YL = f(XL, rpar, ipar).first,
-         dY = f(XU, rpar, ipar).first - YL;
-  add_cut(pOp, sense, dX * YL - dY * XL, Y, dX, X, -dY);
+  add_secant_cut(pOp, X, XL, XU, Y, f(XL, rpar, ipar).first,
+                 f(XU, rpar, ipar).first, sense);
+}
+
+template <typename T>
+inline void
+PolImg<T>::add_secant_cut(FFOp* pOp, PolVar<T> const& X, double const XL,
+                          double const XU, PolVar<T> const& Y, double const YL,
+                          double const YU, typename PolCut<T>::TYPE const sense)
+{
+  // dX·Y - dY·X <= dX·YL - dY·XL, without a division
+  double dX = XU - XL, dY = YU - YL;
+
+  // Both coefficients vanish with the range of X: multiplied by the power of
+  // two that brings the larger one into [0.5,1), which changes no digit
+  double const amax = std::max(std::fabs(dX), std::fabs(dY));
+  if (amax > 0. && amax < 0.5)
+  {
+    int e;
+    std::frexp(amax, &e);
+    dX = std::ldexp(dX, -e);
+    dY = std::ldexp(dY, -e);
+  }
+
+  // Right-hand side from the end point that leaves both on the feasible
+  // side: the two agree but for the rounding of the products
+  double const bL = dX * YL - dY * XL, bU = dX * YU - dY * XU;
+  double const b = (sense == PolCut<T>::LE   ? std::max(bL, bU)
+                    : sense == PolCut<T>::GE ? std::min(bL, bU)
+                                             : bL);
+  add_cut(pOp, sense, b, Y, dX, X, -dY);
 }
 
 template <typename T>
@@ -4236,8 +4276,7 @@ PolImg<T>::add_semilinear_cuts(FFOp* pOp, unsigned const Nk, PolVar<T> const& X,
 
   else if (Nk == 2 || type < 0 || type > 2)
   {
-    double dX = Xk[Nk - 1] - Xk[0], dY = Yk[Nk - 1] - Yk[0];
-    add_cut(pOp, sense, dX * Yk[0] - dY * Xk[0], Y, dX, X, -dY);
+    add_secant_cut(pOp, X, Xk[0], Xk[Nk - 1], Y, Yk[0], Yk[Nk - 1], sense);
     return;
   }
 
@@ -7313,12 +7352,10 @@ PolImg<T>::_add_cuts_FABS(const PolVar<T>* VarR, FFVar* pVar1)
   // Linear overestimator
   else
   {
-    double XL = Op<T>::l(itVar1->second->_range),
-           dX = Op<T>::diam(itVar1->second->_range),
-           YL = std::fabs(Op<T>::l(itVar1->second->_range)),
-           dY = std::fabs(Op<T>::u(itVar1->second->_range)) - YL;
-    add_cut(VarR->_var->opdef().first, PolCut<T>::GE, dY * XL - dX * YL, *VarR,
-            -dX, *itVar1->second, dY);
+    double const XL = Op<T>::l(itVar1->second->_range),
+                 XU = Op<T>::u(itVar1->second->_range);
+    add_secant_cut(VarR->_var->opdef().first, *itVar1->second, XL, XU, *VarR,
+                   std::fabs(XL), std::fabs(XU), PolCut<T>::LE);
   }
 
   // Linear underestimators
