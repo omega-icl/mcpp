@@ -3,9 +3,7 @@
 // This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
-#include <map>
-#include <string>
-
+#include <pybind11/eval.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -153,17 +151,28 @@ worked examples of each arithmetic.
   mc_ffvect(m);
 
   // Former names, kept for one version: pymcpp.MLP and pymcpp.FFMLP are
-  // pymcpp.ANN and pymcpp.FFANN, with a DeprecationWarning
-  m.add_object("__getattr__", py::cpp_function([m](std::string const& name) -> py::object {
-    static std::map<std::string, std::string> const former = {{"MLP", "ANN"}, {"FFMLP", "FFANN"}};
-    auto const it = former.find(name);
-    if (it == former.end())
-      throw py::attribute_error("module 'pymcpp' has no attribute '" + name + "'");
-    if (PyErr_WarnEx(PyExc_DeprecationWarning,
-                     ("pymcpp." + name + " is now pymcpp." + it->second).c_str(), 1) < 0)
-      throw py::error_already_set();  // the warning is turned into an error
-    return m.attr(it->second.c_str());
-  }));
+  // pymcpp.ANN and pymcpp.FFANN, with a DeprecationWarning. They are served by
+  // the class of the module, not by a function __getattr__ of the module: the
+  // latter would be listed in the type stub, where it makes any attribute of
+  // the module pass a type checker (and pybind11-stubgen cannot resolve one
+  // added as a plain object)
+  py::dict scope;
+  scope["__builtins__"] = py::module_::import("builtins");
+  py::exec(R"(
+import types, warnings
+
+class _Module(types.ModuleType):
+    _former = {"MLP": "ANN", "FFMLP": "FFANN"}
+
+    def __getattr__(self, name):
+        new = type(self)._former.get(name)
+        if new is None:
+            raise AttributeError("module '%s' has no attribute '%s'" % (self.__name__, name))
+        warnings.warn("pymcpp.%s is now pymcpp.%s" % (name, new), DeprecationWarning, stacklevel=2)
+        return getattr(self, new)
+)",
+           scope);
+  m.attr("__class__") = scope["_Module"];
 
   m.attr("__version__") = "5.2.0";
 }

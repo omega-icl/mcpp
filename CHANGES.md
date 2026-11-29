@@ -21,7 +21,8 @@ networks, the operations being in `ffmap.hpp`: `ann.hpp` (was `ffmlp.hpp`), `ann
 
 * Kept for one version, deprecated: the header `ffmlp.hpp`, which includes `ann.hpp` and declares `MLP`,
   `FFMLP`, `FFGradMLP`, `FFTanMLP` and `FFAdjMLP` as aliases of the new names, and in Python `pymcpp.MLP`
-  and `pymcpp.FFMLP`, which return `ANN` and `FFANN` with a `DeprecationWarning`.  `pMLP()` remains,
+  and `pymcpp.FFMLP`, which return `ANN` and `FFANN` with a `DeprecationWarning` and are not listed in the
+  type stub.  `pMLP()` remains,
   deprecated since `map()`.
 * Not kept: `MLPREG`, `FFMLPREG` and `ffmlpreg.hpp`, whose interface changes in this version anyway; in
   Python, the keyword `mlp` of `FFMLP.__call__` is `ann`, the property `FFMLP.MLP` is `FFANN.ANN`, and
