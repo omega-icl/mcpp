@@ -5,13 +5,16 @@ include $(PATH_MC)/src/makeoptions.mk
 
 #####
 
-all: MC-1D MC-2D
+all: MC-1D MC-2D MC_threads
 
 MC-1D : MC-1D.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
 MC-2D : MC-2D.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
+
+MC_threads : MC_threads.o
+	$(LINK) $(FLAG_LINK) -pthread -o $@ $< $(LIB_MC)
 
 %.o: %.cpp
 	$(CPP) -c $(FLAG_CPP) $(FLAG_MC) $(INC_MC) $< -o $@
@@ -32,4 +35,4 @@ gensvg :
 #####
 
 clean :
-	rm -f MC-1D MC-2D *.o *.out *.eps *.dot *.svg *~
+	rm -f MC-1D MC-2D MC_threads *.o *.out *.eps *.dot *.svg *~

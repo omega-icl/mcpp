@@ -72,6 +72,19 @@ univariate terms, the piecewise-linear terms between two knots and the absolute 
 or more are as before.  `test/RELAX/LINREL_secant.cpp` checks the cuts of seven terms over ranges from 1e-3 down
 to a few units in the last place.
 
+### McCormick relaxations computed by several threads
+
+The envelopes of the univariate terms in `mccormick.hpp` (`tanh`, `erf`, `atan`, `sinh`, odd powers, Chebyshev
+polynomials, `cos` and `sin`, `tan`, `asin` and `acos`, the step functions) returned their value and slope in
+an array that was `static` in the function, hence shared by all the threads of the process.  A thread could
+read the envelope that another thread had just written for another range, and its relaxation or subgradient was
+then that of the other term: not a relaxation of its own.  With two threads on two cores, about one relaxation
+of `tanh` in a thousand differed from the one computed by a thread alone.  In CANON, a set enclosure on eight
+threads of a network with `tanh` activations, relaxed by McCormick propagation (`MLP::Options::MC`), had a part
+of the set contracted away for it.  These arrays are now `thread_local`, and so are the iteration counters of
+the golden-section searches in `mccormick.hpp`, `polimage.hpp` and `tmodel.hpp`, which were shared too.  The
+values on one thread are unchanged, and so is the cost.  Test: `test/MCCORMICK/MC_threads`.
+
 ### Cuts for squares and products of auxiliary variables in a polyhedral image
 
 `PolImg::append_cuts_SQR` and `PolImg::append_cuts_TIMES` add the cuts of a square or a product between

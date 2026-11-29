@@ -4122,7 +4122,7 @@ PolImg<T>::_goldsect_iter(const bool init, const double a, const double fa,
 // a and c are the current bounds; the minimum is between them.
 // b is a center point
 {
-  static unsigned int iter;
+  static thread_local unsigned int iter;
   iter             = (init ? 1 : iter + 1);
   const double phi = 2. - (1. + std::sqrt(5.)) / 2.;
   bool b_then_x    = (c - b > b - a);

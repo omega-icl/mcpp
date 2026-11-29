@@ -2277,7 +2277,7 @@ template <typename T>
 inline double*
 McCormick<T>::_erfcv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xU <= 0.)
   {  // convex part
     cv[0] = ::erf(x), cv[1] = 2. / std::sqrt(PI) * std::exp(-sqr(x));
@@ -2314,7 +2314,7 @@ template <typename T>
 inline double*
 McCormick<T>::_erfcc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xU <= 0.)
   {  // convex part
     double r = (isequal(xL, xU) ? 0. : (::erf(xU) - ::erf(xL)) / (xU - xL));
@@ -2368,7 +2368,7 @@ template <typename T>
 inline double*
 McCormick<T>::_atancv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xU <= 0.)
   {  // convex part
     cv[0] = std::atan(x), cv[1] = 1. / (1. + sqr(x));
@@ -2407,7 +2407,7 @@ template <typename T>
 inline double*
 McCormick<T>::_atancc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xU <= 0.)
   {  // convex part
     double r =
@@ -2463,7 +2463,7 @@ template <typename T>
 inline double*
 McCormick<T>::_sinhcv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xL >= 0.)
   {  // convex part
     cv[0] = std::sinh(x), cv[1] = std::cosh(x);
@@ -2502,7 +2502,7 @@ template <typename T>
 inline double*
 McCormick<T>::_sinhcc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xL >= 0.)
   {  // convex part
     double r =
@@ -2557,7 +2557,7 @@ template <typename T>
 inline double*
 McCormick<T>::_tanhcv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xU <= 0.)
   {  // convex part
     cv[0] = std::tanh(x), cv[1] = 1. - sqr(std::tanh(x));
@@ -2596,7 +2596,7 @@ template <typename T>
 inline double*
 McCormick<T>::_tanhcc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xU <= 0.)
   {  // convex part
     double r =
@@ -2654,7 +2654,7 @@ inline double*
 McCormick<T>::_oddpowcv(const double x, const int iexp, const double xL,
                         const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xL >= 0.)
   {  // convex part
     double v = std::pow(x, iexp - 1);
@@ -2709,7 +2709,7 @@ inline double*
 McCormick<T>::_oddpowcc(const double x, const int iexp, const double xL,
                         const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xL >= 0.)
   {  // convex part
     double r = (isequal(xL, xU)
@@ -2785,7 +2785,7 @@ McCormick<T>::_evenchebcv(const double x, const int iord, const double xL,
 {
   double xjL = std::cos(PI - PI / (double)iord);
   double xjU = std::cos(PI / (double)iord);
-  static double cv[2];
+  static thread_local double cv[2];
   if (x <= xjL || x >= xjU)
     cv[0] = mc::cheb(x, iord), cv[1] = iord * mc::cheb2(x, iord - 1);
   else
@@ -2798,7 +2798,7 @@ inline double*
 McCormick<T>::_oddchebcv(const double x, const int iord, const double xL,
                          const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   double xj = std::cos(PI / (double)iord);
   if (x >= xj)
   {  // convex part
@@ -2814,7 +2814,7 @@ inline double*
 McCormick<T>::_oddchebcc(const double x, const int iord, const double xL,
                          const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   double xj = std::cos(PI - PI / (double)iord);
   if (x <= xj)
   {  // concave part
@@ -2829,7 +2829,7 @@ template <typename T>
 inline double*
 McCormick<T>::_stepcv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
 
   if (x < 0.)
   {
@@ -2851,7 +2851,7 @@ template <typename T>
 inline double*
 McCormick<T>::_stepcc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
 
   if (x >= 0.)
   {
@@ -2873,7 +2873,7 @@ template <typename T>
 inline double*
 McCormick<T>::_cosarg(const double xL, const double xU)
 {
-  static double arg[2];
+  static thread_local double arg[2];
   const int kL     = std::ceil(-(1. + xL / PI) / 2.);
   const double xL1 = xL + 2. * PI * kL, xU1 = xU + 2. * PI * kL;
   assert(xL1 >= -PI && xL1 <= PI);
@@ -2901,7 +2901,7 @@ template <typename T>
 inline double*
 McCormick<T>::_coscv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   const int kL = std::ceil(-(1. + xL / PI) / 2.);
   if (x <= PI * (1 - 2 * kL))
   {
@@ -2958,7 +2958,7 @@ McCormick<T>::_coscv2(const double x, const double xL, const double xU)
   {
     xj = _goldsect(xL, xU, _cosenv_func, &xm, 0);
   }
-  static double cv[2];
+  static thread_local double cv[2];
   if ((left && x <= xj) || (!left && x >= xj))
   {
     cv[0] = std::cos(x), cv[1] = -std::sin(x);
@@ -2973,7 +2973,7 @@ template <typename T>
 inline double*
 McCormick<T>::_coscc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   const double* cvenv = _coscv(x - PI, xL - PI, xU - PI);
   cc[0] = -cvenv[0], cc[1] = -cvenv[1];
   return cc;
@@ -3000,7 +3000,7 @@ template <typename T>
 inline double*
 McCormick<T>::_asincv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xL >= 0.)
   {  // convex part
     cv[0] = std::asin(x), cv[1] = 1. / std::sqrt(1 - x * x);
@@ -3038,7 +3038,7 @@ template <typename T>
 inline double*
 McCormick<T>::_asincc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xL >= 0.)
   {  // convex part
     double r =
@@ -3094,7 +3094,7 @@ template <typename T>
 inline double*
 McCormick<T>::_tancv(const double x, const double xL, const double xU)
 {
-  static double cv[2];
+  static thread_local double cv[2];
   if (xL >= 0.)
   {  // convex part
     cv[0] = std::tan(x), cv[1] = 1. + sqr(std::tan(x));
@@ -3131,7 +3131,7 @@ template <typename T>
 inline double*
 McCormick<T>::_tancc(const double x, const double xL, const double xU)
 {
-  static double cc[2];
+  static thread_local double cc[2];
   if (xL >= 0.)
   {  // convex part
     double r =
@@ -3251,7 +3251,7 @@ McCormick<T>::_goldsect_iter(const bool init, const double a, const double fa,
 // a and c are the current bounds; the minimum is between them.
 // b is a center point
 {
-  static unsigned int iter;
+  static thread_local unsigned int iter;
   iter             = (init ? 1 : iter + 1);
   const double phi = 2. - (1. + std::sqrt(5.)) / 2.;
   bool b_then_x    = (c - b > b - a);
