@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "interval.hpp"
@@ -511,6 +512,42 @@ main()
       });
     for (auto& t : th) t.join();
     return {bad == std::vector<int>(4, 0), ""};
+  });
+
+  run("one operation class with mc::FFMLP: operands in one or two parts, wrong counts refused", []() -> Result {
+    REG reg = structure();
+    FFGraph DAG;
+    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
+    std::vector<FFVar> const V = join(X, W);
+    mc::FFMLPREG<I> Op;
+    bool ok = std::is_same<mc::FFMLPREG<I>, mc::FFMAP<I, REG>>::value &&
+              std::is_same<mc::FFGradMLPREG<I>, mc::FFGradMAP<I, REG>>::value;
+    // the same operation from the operands in one part, in two, and by pointers
+    std::vector<FFVar> Y1 = Op(V, &reg), Y2 = Op(X, W, &reg);
+    FFVar** Y3 = Op(X.size(), X.data(), W.size(), W.data(), &reg);
+    FFVar& Y4 = Op(1, X, W, &reg);
+    ok = ok && Y1.size() == reg.nout() && Y1[0].id() == Y2[0].id() && Y1[1].id() == Y3[1]->id() &&
+         Y1[1].id() == Y4.id() && Y1[0].opdef().first->name().substr(0, 7) == "MLPREG[";
+    // a wrong number of operands, or a result that does not exist, is refused
+    auto refused = [](std::function<void()> fn) {
+      try { fn(); } catch (std::runtime_error const&) { return 1; }
+      return 0;
+    };
+    mc::FFGradMLPREG<I> OpG;
+    mc::FFTanMLPREG<I> OpT;
+    mc::FFAdjMLPREG<I> OpA;
+    int n = refused([&] { Op(X, &reg); }) + refused([&] { Op(X, X, &reg); }) +
+            refused([&] { Op(reg.nout(), X, W, &reg); }) + refused([&] { OpG(X, &reg); }) +
+            refused([&] { OpG(reg.nout() * reg.nvar(), V, &reg); }) +
+            refused([&] { OpT(V, X, &reg); }) + refused([&] { OpA(V, V, &reg); });
+    // likewise for a network whose weights are data
+    mc::MLP<I> net;
+    std::vector<double> w(reg.nwei(), 0.1);
+    net.set_data(reg.data(w.data()));
+    mc::FFMLP<I> OpN;
+    n += refused([&] { OpN(V, &net); }) + refused([&] { OpN(net.nout(), X, &net); });
+    ok = ok && OpN(X, &net).size() == net.nout() && net.nvar() == net.nin();
+    return {ok && n == 9, std::to_string(n) + " of 9 refused"};
   });
 
   std::printf("\n=== Results: %d/%d passed ===\n", passed, total);

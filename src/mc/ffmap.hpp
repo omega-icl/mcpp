@@ -7,6 +7,7 @@
 #define MC__FFMAP_HPP
 
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -19,9 +20,12 @@
 namespace mc
 {
 
-// For the accessors MLP() and pMLP() of the operations on an mc::MLP
+// For the accessors MLP() and pMLP() of the operations on an mc::MLP, and
+// MLPREG() of the operations on an mc::MLPREG
 template <typename T>
 class MLP;
+template <typename T>
+class MLPREG;
 
 //! @brief C++ class defining networks as external DAG operations in MC++.
 ////////////////////////////////////////////////////////////////////////
@@ -33,8 +37,10 @@ class MLP;
 //! network as its home object in the DAG, and is evaluated by the network
 //! in the arithmetics of MC++. The class MAP provides, as mc::MLP and
 //! mc::KAN do:
-//! - nin(), nout(), nwei() and uid(), and the static tag(), the name of the
-//!   operation;
+//! - nvar(), the number of operands of the map -- the inputs of a network, or
+//!   its inputs followed by its weights where these are variables
+//!   (mc::MLPREG) -- nout(), nwei() and uid(), and the static tag(), the name
+//!   of the operation;
 //! - eval(U const* x, U* y) in the arithmetics U of mc::FFEXTERN, and
 //!   reval(T* x, T* y), the backward propagation of interval bounds;
 //! - grad(x, J, y), tang(x, dx, dy, y) and adj(x, ay, ax, y) in double
@@ -56,9 +62,11 @@ class FFMAP
   FFVar**
   _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin());
-#endif
+    if (!pNet || nVar != pNet->nvar())
+      throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
+                               " operands where the " + MAP::tag() +
+                               " operation takes " +
+                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
     // home of the network in the DAG of the operands: made on its first
     // insertion there, with a copy of the network (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
@@ -104,9 +112,6 @@ class FFMAP
   std::vector<FFVar>
   operator()(std::vector<FFVar> const& vVar, MAP* pNet, int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(vVar.size() == pNet->nin());
-#endif
     // return _set( vVar.size(), vVar.data(), pNet, policy );
     FFVar** ppDer = _set(vVar.size(), vVar.data(), pNet, policy);
     std::vector<FFVar> vDer(pNet->nout());
@@ -118,9 +123,9 @@ class FFMAP
   operator()(size_t const idep, std::vector<FFVar> const& vVar, MAP* pNet,
              int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(vVar.size() == pNet->nin() && idep < pNet->nout());
-#endif
+    if (!pNet || idep >= pNet->nout())
+      throw std::runtime_error("FFMAP: no output " + std::to_string(idep) +
+                               "\n");
     return *(_set(vVar.size(), vVar.data(), pNet, policy)[idep]);
   }
 
@@ -128,9 +133,11 @@ class FFMAP
   operator()(size_t const nVar, FFVar const* pVar, MAP* pNet,
              int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin());
-#endif
+    if (!pNet || nVar != pNet->nvar())
+      throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
+                               " operands where the " + MAP::tag() +
+                               " operation takes " +
+                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
     return _set(nVar, pVar, pNet, policy);
   }
 
@@ -138,10 +145,50 @@ class FFMAP
   operator()(size_t const idep, size_t const nVar, FFVar const* pVar,
              MAP* pNet, int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin() && idep < pNet->nout());
-#endif
+    if (!pNet || idep >= pNet->nout())
+      throw std::runtime_error("FFMAP: no output " + std::to_string(idep) +
+                               "\n");
     return *(_set(nVar, pVar, pNet, policy)[idep]);
+  }
+
+  //! @brief Define the operation on operands given in two parts, one after
+  //! the other -- the inputs then the weights of a network whose weights are
+  //! variables (mc::MLPREG)
+  std::vector<FFVar>
+  operator()(std::vector<FFVar> const& vVar1, std::vector<FFVar> const& vVar2,
+             MAP* pNet, int policy = COPY)
+  {
+    std::vector<FFVar> vOpd(vVar1);
+    vOpd.insert(vOpd.end(), vVar2.begin(), vVar2.end());
+    return (*this)(vOpd, pNet, policy);
+  }
+
+  FFVar&
+  operator()(size_t const idep, std::vector<FFVar> const& vVar1,
+             std::vector<FFVar> const& vVar2, MAP* pNet, int policy = COPY)
+  {
+    std::vector<FFVar> vOpd(vVar1);
+    vOpd.insert(vOpd.end(), vVar2.begin(), vVar2.end());
+    return (*this)(idep, vOpd, pNet, policy);
+  }
+
+  FFVar**
+  operator()(size_t const nVar1, FFVar const* pVar1, size_t const nVar2,
+             FFVar const* pVar2, MAP* pNet, int policy = COPY)
+  {
+    std::vector<FFVar> vOpd(pVar1, pVar1 + nVar1);
+    vOpd.insert(vOpd.end(), pVar2, pVar2 + nVar2);
+    return (*this)(vOpd.size(), vOpd.data(), pNet, policy);
+  }
+
+  FFVar&
+  operator()(size_t const idep, size_t const nVar1, FFVar const* pVar1,
+             size_t const nVar2, FFVar const* pVar2, MAP* pNet,
+             int policy = COPY)
+  {
+    std::vector<FFVar> vOpd(pVar1, pVar1 + nVar1);
+    vOpd.insert(vOpd.end(), pVar2, pVar2 + nVar2);
+    return (*this)(idep, vOpd.size(), vOpd.data(), pNet, policy);
   }
 
   //! @brief Network (map) object of the DAG: after an insertion, the copy that the
@@ -150,6 +197,16 @@ class FFMAP
   //! any insertion
   MAP&
   map() const
+  {
+    return this->object();
+  }
+
+  //! @brief The same under its name for an mc::MLPREG (mc::FFMLPREG):
+  //! MLPREG()
+  template <typename N = MAP, typename = typename std::enable_if<
+                                  std::is_same<N, mc::MLPREG<T>>::value>::type>
+  N&
+  MLPREG() const
   {
     return this->object();
   }
@@ -246,7 +303,7 @@ class FFMAP
                BADType<double> const* vVar) const
   {
 #ifdef MC__FFMAP_CHECK
-    assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+    assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
     std::vector<double> x(nVar), y(nRes), J(nRes * nVar);
     for (size_t i = 0; i < nVar; ++i) x[i] = vVar[i].val();
@@ -325,8 +382,8 @@ class FFMAP
   bool
   passes_pay(unsigned const nSweep, double const npass) const
   {
-    double const W = _ptrObj->nwei(), E = _ptrObj->nin() * _ptrObj->nout(),
-                 R = std::min(_ptrObj->nin(), _ptrObj->nout());
+    double const W = _ptrObj->nwei(), E = _ptrObj->nvar() * _ptrObj->nout(),
+                 R = std::min(_ptrObj->nvar(), _ptrObj->nout());
     return nSweep * (npass * W + 100. - 35. * E) <=
            W * (0.5 + 0.25 * R) + 35. * E;
   }
@@ -397,9 +454,11 @@ class FFGradMAP
   FFVar**
   _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin());
-#endif
+    if (!pNet || nVar != pNet->nvar())
+      throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
+                               " operands where the " + MAP::tag() +
+                               " operation takes " +
+                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
     // home of the network in the DAG of the operands: made on its first
     // insertion there, with a copy of the network (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
@@ -444,9 +503,6 @@ class FFGradMAP
   FFVar**
   operator()(std::vector<FFVar> const& vVar, MAP* pNet, int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(vVar.size() == pNet->nin());
-#endif
     return _set(vVar.size(), vVar.data(), pNet, policy);
   }
 
@@ -454,9 +510,9 @@ class FFGradMAP
   operator()(size_t const idep, std::vector<FFVar> const& vVar, MAP* pNet,
              int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(vVar.size() == pNet->nin() && idep < pNet->nout() * pNet->nin());
-#endif
+    if (!pNet || idep >= pNet->nout() * pNet->nvar())
+      throw std::runtime_error("FFMAP: no derivative " + std::to_string(idep) +
+                               "\n");
     return *(_set(vVar.size(), vVar.data(), pNet, policy)[idep]);
   }
 
@@ -464,9 +520,11 @@ class FFGradMAP
   operator()(size_t const nVar, FFVar const* pVar, MAP* pNet,
              int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin());
-#endif
+    if (!pNet || nVar != pNet->nvar())
+      throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
+                               " operands where the " + MAP::tag() +
+                               " operation takes " +
+                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
     return _set(nVar, pVar, pNet, policy);
   }
 
@@ -474,9 +532,9 @@ class FFGradMAP
   operator()(size_t const idep, size_t const nVar, FFVar const* pVar,
              MAP* pNet, int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin() && idep < pNet->nout() * pNet->nin());
-#endif
+    if (!pNet || idep >= pNet->nout() * pNet->nvar())
+      throw std::runtime_error("FFMAP: no derivative " + std::to_string(idep) +
+                               "\n");
     return *(_set(nVar, pVar, pNet, policy)[idep]);
   }
 
@@ -636,9 +694,11 @@ class FFTanMAP
   FFVar**
   _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == 2 * pNet->nin());
-#endif
+    if (!pNet || nVar != 2 * pNet->nvar())
+      throw std::runtime_error(
+          "FFMAP: " + std::to_string(nVar) + " operands where the " +
+          MAP::tag() + " operation takes " +
+          std::to_string(pNet ? 2 * pNet->nvar() : 0) + "\n");
     // home of the network in the DAG of the operands: made on its first
     // insertion there, with a copy of the network (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
@@ -684,9 +744,6 @@ class FFTanMAP
   operator()(std::vector<FFVar> const& vVar, std::vector<FFVar> const& vDir,
              MAP* pNet, int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(vVar.size() == pNet->nin() && vDir.size() == pNet->nin());
-#endif
     std::vector<FFVar> vOpd(vVar);
     vOpd.insert(vOpd.end(), vDir.begin(), vDir.end());
     FFVar** ppTan = _set(vOpd.size(), vOpd.data(), pNet, policy);
@@ -833,10 +890,10 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* v
   std::cout << "FFTanMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
 #endif
 
-  _ptrObj->tang(vVar, vVar + _ptrObj->nin(), vRes);
+  _ptrObj->tang(vVar, vVar + _ptrObj->nvar(), vRes);
 }
 
 template <typename T, typename MAP>
@@ -845,7 +902,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
                   FFDep const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
 #endif
 
   vRes[0] = 0;
@@ -860,7 +917,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
                   FFInv const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
 #endif
 
   vRes[0] = 0;
@@ -875,7 +932,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
                   FFVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
 #endif
 
   FFVar** ppRes = this->_reinsert(*this, nRes, nVar, vVar);
@@ -888,7 +945,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
                   SLiftVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
 #endif
 
   vVar->env()->lift(nRes, vRes, nVar, vVar);
@@ -944,16 +1001,18 @@ class FFAdjMAP
   FFVar**
   _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(nVar == pNet->nin() + pNet->nout());
-#endif
+    if (!pNet || nVar != pNet->nvar() + pNet->nout())
+      throw std::runtime_error(
+          "FFMAP: " + std::to_string(nVar) + " operands where the " +
+          MAP::tag() + " operation takes " +
+          std::to_string(pNet ? pNet->nvar() + pNet->nout() : 0) + "\n");
     // home of the network in the DAG of the operands: made on its first
     // insertion there, with a copy of the network (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
     this->_attach(this->_dag_of(nVar, pVar), pNet, policy);
     FFVar** ppRes =
-        this->insert_external_operation(*this, _ptrObj->nin(), nVar, pVar);
+        this->insert_external_operation(*this, _ptrObj->nvar(), nVar, pVar);
     return ppRes;
   }
 
@@ -965,7 +1024,7 @@ class FFAdjMAP
   {
     this->owndata = false;
     this->_join(parent);
-    return this->insert_external_operation(*this, _ptrObj->nin(), nVar, pVar);
+    return this->insert_external_operation(*this, _ptrObj->nvar(), nVar, pVar);
   }
 
  public:
@@ -993,13 +1052,10 @@ class FFAdjMAP
   operator()(std::vector<FFVar> const& vVar, std::vector<FFVar> const& vWei,
              MAP* pNet, int policy = COPY)
   {
-#ifdef MC__FFMAP_CHECK
-    assert(vVar.size() == pNet->nin() && vWei.size() == pNet->nout());
-#endif
     std::vector<FFVar> vOpd(vVar);
     vOpd.insert(vOpd.end(), vWei.begin(), vWei.end());
     FFVar** ppAdj = _set(vOpd.size(), vOpd.data(), pNet, policy);
-    std::vector<FFVar> vAdj(pNet->nin());
+    std::vector<FFVar> vAdj(pNet->nvar());
     for (size_t i = 0; i < vAdj.size(); ++i) vAdj[i] = *ppAdj[i];
     return vAdj;
   }
@@ -1142,11 +1198,11 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* v
   std::cout << "FFAdjMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nin() &&
-         nVar == _ptrObj->nin() + _ptrObj->nout());
+  assert(_ptrObj && nRes == _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar() + _ptrObj->nout());
 #endif
 
-  _ptrObj->adj(vVar, vVar + _ptrObj->nin(), vRes);
+  _ptrObj->adj(vVar, vVar + _ptrObj->nvar(), vRes);
 }
 
 template <typename T, typename MAP>
@@ -1155,8 +1211,8 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
                   FFDep const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nin() &&
-         nVar == _ptrObj->nin() + _ptrObj->nout());
+  assert(_ptrObj && nRes == _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar() + _ptrObj->nout());
 #endif
 
   vRes[0] = 0;
@@ -1171,8 +1227,8 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
                   FFInv const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nin() &&
-         nVar == _ptrObj->nin() + _ptrObj->nout());
+  assert(_ptrObj && nRes == _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar() + _ptrObj->nout());
 #endif
 
   vRes[0] = 0;
@@ -1187,8 +1243,8 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
                   FFVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nin() &&
-         nVar == _ptrObj->nin() + _ptrObj->nout());
+  assert(_ptrObj && nRes == _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar() + _ptrObj->nout());
 #endif
 
   FFVar** ppRes = this->_reinsert(*this, nRes, nVar, vVar);
@@ -1201,8 +1257,8 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
                   SLiftVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nin() &&
-         nVar == _ptrObj->nin() + _ptrObj->nout());
+  assert(_ptrObj && nRes == _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar() + _ptrObj->nout());
 #endif
 
   vVar->env()->lift(nRes, vRes, nVar, vVar);
@@ -1239,7 +1295,7 @@ FFMAP<T, MAP>::tangent(unsigned const nRes, FFVar const* vRes, unsigned const nV
   std::cout << "FFMAP::tangent\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   // Operands of the directional derivative: the inputs, then their tangents
@@ -1264,7 +1320,7 @@ FFMAP<T, MAP>::adjoint(unsigned const nRes, FFVar const* vRes, unsigned const nV
   std::cout << "FFMAP::adjoint\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   // Operands of the adjoint operation: the inputs, then the adjoints of the
@@ -1288,7 +1344,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
   std::cout << "FFMAP::eval: FFDep\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   vRes[0] = 0;
@@ -1306,7 +1362,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
   std::cout << "FFMAP::eval: FFInv\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   vRes[0] = 0;
@@ -1324,8 +1380,8 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
   std::cout << "FFGradMAP::eval: FFDep\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nin() &&
-         nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar());
 #endif
 
   vRes[0] = 0;
@@ -1343,8 +1399,8 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
   std::cout << "FFGradMAP::eval: FFInv\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nin() &&
-         nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar());
 #endif
 
   vRes[0] = 0;
@@ -1364,7 +1420,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
   std::cerr << "Network address in DAG: " << _ptrObj << std::endl;
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   FFVar** ppRes = this->_reinsert(*this, nRes, nVar, vVar);
@@ -1382,8 +1438,8 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
   std::cerr << "Network address in DAG: " << _ptrObj << std::endl;
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nin() &&
-         nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar());
 #endif
 
   FFVar** ppRes = this->_reinsert(*this, nRes, nVar, vVar);
@@ -1400,7 +1456,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* vVar
   std::cout << "FFMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   _ptrObj->eval(vVar, vRes);
@@ -1416,8 +1472,8 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* 
   std::cout << "FFGradMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nin() &&
-         nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar());
 #endif
 
   _ptrObj->grad(vVar, vRes);
@@ -1432,7 +1488,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FADType<FFVar>* vRes, size_t const nVar,
   std::cout << "FFMAP::eval: FADType<FFVar>\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   std::vector<FFVar> vVarVal(nVar);
@@ -1470,7 +1526,7 @@ FFMAP<T, MAP>::deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar
   std::cout << "FFMAP::deriv\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   FFGradMAP<T, MAP> ResDer;
@@ -1490,7 +1546,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
   std::cout << "FFMAP::eval: SLiftVar\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   vVar->env()->lift(nRes, vRes, nVar, vVar);
@@ -1505,8 +1561,8 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
   std::cout << "FFGradMAP::eval: SLiftVar\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nin() &&
-         nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() * _ptrObj->nvar() &&
+         nVar == _ptrObj->nvar());
 #endif
 
   vVar->env()->lift(nRes, vRes, nVar, vVar);
@@ -1571,7 +1627,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   std::cout << "FFMAP::eval: PolVar\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   PolImg<T>* img = vVar[0].image();
@@ -1597,7 +1653,7 @@ FFMAP<T, MAP>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   std::cout << "FFMAP::reval: PolVar\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   PolImg<T>* img = vVar[0].image();
@@ -1618,7 +1674,7 @@ FFMAP<T, MAP>::reval(size_t const nRes, T* vRes, size_t const nVar, T* vVar) con
   std::cout << "FFMAP::reval: T\n";
 #endif
 #ifdef MC__FFMAP_CHECK
-  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nin());
+  assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
   return _ptrObj->reval(vVar, vRes);

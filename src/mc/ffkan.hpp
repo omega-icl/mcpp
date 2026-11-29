@@ -449,6 +449,13 @@ class KAN
     return "KAN";
   }
 
+  //! @brief Number of operands of the map (mc::FFMAP): the inputs
+  size_t
+  nvar() const
+  {
+    return nin();
+  }
+
   //! @brief Number of inputs
   size_t
   nin() const

@@ -802,6 +802,13 @@ class MLP
     return "MLP";
   }
 
+  //! @brief Number of operands of the map (mc::FFMAP): the inputs
+  size_t
+  nvar() const
+  {
+    return nin();
+  }
+
   //! @brief Query members
   size_t
   nin() const

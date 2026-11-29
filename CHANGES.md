@@ -168,6 +168,13 @@ multilayer perceptron is.  The network of the DAG is returned by `map()`; `MLP()
 With `Options::RELAX` set to `AUX`, the relaxation of an `FFKAN` goes through the encodings of its
 edges; it is by McCormick relaxations by default.  Test: `test/ML/test_FFKAN.cpp` (14 checks).
 
+The operands of the operation are those of the map, which gives their number by `nvar()`: the inputs of
+an `MLP` or a `KAN`, and the inputs followed by the weights of an `MLPREG`.  `mc::FFMLPREG<T>` is
+therefore `FFMAP<T, MLPREG<T>>` as well, with `FFGradMLPREG`, `FFTanMLPREG` and `FFAdjMLPREG`; its own
+operation classes are gone from `ffmlpreg.hpp`, with identical results.  The operands may be given in two
+parts (`Op(X, W, &reg)`), for any map.  A wrong number of operands at the insertion, or an output that
+does not exist, throws `std::runtime_error` for every map, where `FFMLP` and `FFKAN` had an assertion.
+
 ### Network files: `NETIO`
 
 `mc::NETIO` (`netio.hpp`) holds the readers of network files, with no other library: ONNX files and
@@ -265,7 +272,7 @@ exception to the result `FAD` gives.
   `FFMLPREG::deriv` read them column-wise: with more than one output, `FAD`, `BAD` and their variants
   returned the derivatives of other outputs in other operands (off by 2.5 on a 2-output test network).  And
   `FFMLPREG` had no bounds or relaxations at all: an interval or McCormick evaluation threw.
-* `FFMLPREG` derives from `FFEXTERN`, as `FFMLP`: interval bounds, McCormick, polyhedral (AUX), spectral,
+* `FFMLPREG` is an `FFEXTERN` operation, as `FFMLP` (both are `FFMAP`, see above): interval bounds, McCormick, polyhedral (AUX), spectral,
   Chebyshev and superposition relaxations by the options of the handle, constraint propagation, one home per
   `MLPREG` and per DAG, `MLPREG()` by reference, options changed after the insertion.  Its differentiation
   inserts the Jacobian `FFGradMLPREG`, or with `MLPREG::Options::TANGENT` and `ADJOINT` (off by default, as
