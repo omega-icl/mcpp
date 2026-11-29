@@ -419,6 +419,7 @@ set(PYMCPP_SOURCES
     src/pymcpp/ann.cpp
     src/pymcpp/kan.cpp
     src/pymcpp/annfit.cpp
+    src/pymcpp/kanfit.cpp
     src/pymcpp/ffdagext.cpp
     src/pymcpp/ffvect.cpp
     src/pymcpp/ffcustom.cpp
@@ -596,6 +597,7 @@ set(MC_HEADERS
     ffmlp.hpp
     annfit.hpp
     kan.hpp
+    kanfit.hpp
     netio.hpp
     ffcustom.hpp)
 

@@ -47,8 +47,9 @@ and for the C++ headers.
 * **External operations**, with their own evaluation, differentiation and relaxation rules: affine expressions
   (`FFLin`), a graph nested in another (`FFDAGEXT`), operations written in Python (`FFCustom`).
 * **Neural networks as operations of a graph**: multilayer perceptrons (`ANN`, `FFANN`), read from ONNX or
-  PyTorch files; networks whose weights are variables, to train on the graph (`ANNFit`, `FFANNFit`); and
-  Kolmogorov-Arnold networks with piecewise-linear edges (`KAN`, `FFKAN`).  Each is evaluated, differentiated,
+  PyTorch files; Kolmogorov-Arnold networks with piecewise-linear edges (`KAN`, `FFKAN`); and the same
+  networks with their weights or edge parameters as variables, to train on the graph (`ANNFit`, `FFANNFit`,
+  `KANFit`, `FFKANFit`).  Each is evaluated, differentiated,
   bounded and relaxed like any other operation.
 
 Every class and option carries its documentation, and a `.pyi` stub serves editors.

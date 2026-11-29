@@ -16,7 +16,7 @@ manipulating and bounding factorable functions. It provides:
   ``FFANN``), read from ONNX or PyTorch files, and Kolmogorov-Arnold networks
   with piecewise-linear edges (``KAN``, ``FFKAN``), for evaluation,
   differentiation and bounding; the same networks with their weights as
-  variables (``ANNFit``, ``FFANNFit``), for training.
+  variables (``ANNFit``, ``FFANNFit``, ``KANFit``, ``FFKANFit``), for training.
 
 Why PyMC++
 ----------

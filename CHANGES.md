@@ -324,6 +324,34 @@ exception to the result `FAD` gives.
   `ADJOINT`, `veval` over mini-batches), then evaluates, differentiates, bounds and relaxes the trained `ANN`
   in a DAG.
 
+### Kolmogorov-Arnold networks whose edge parameters are variables: `KANFit` and `FFKANFit`
+
+`mc::KANFit` (`kanfit.hpp`) is to `mc::KAN` what `ANNFit` is to `ANN`: the structure of a Kolmogorov-Arnold
+network with piecewise-linear edges -- its inputs, and the number of nodes and of terms `R` of the edges of
+each layer -- evaluated on its operands, the inputs followed by the parameters of its edges.  The edge from
+input `i` to node `j` is `c + v u + sum_r a_r max(w_r u + b_r, 0)`, the form in which the `torch.save`
+dictionaries hold a network; the parameters of a layer come in the order of the dictionary (all `c`, all `v`,
+then `a`, `w`, `b`; `offsets(l)` gives where each kind starts).
+
+* Evaluation in the arithmetics of MC++, `grad`, `tang` and `adj` by passes through the layers (one
+  backward pass per output for the Jacobian), constraint propagation and polyhedral relaxation through its
+  own expression tree, options `RELU2ABS`, `AUTODIFF`, `TANGENT`, `ADJOINT` as for `ANNFit`.
+* In a DAG: `mc::FFKANFit<T>` is `FFMAP<T, KANFit<T>>`, with `FFGradKANFit`, `FFTanKANFit` and
+  `FFAdjKANFit` -- no operation class of its own.  A training loss is written and differentiated as with
+  `FFANNFit`.  An operand may be a constant: with the `w` and `b` of the edges given as constants, the
+  breakpoints are fixed and only `c`, `v` and `a` are fitted.
+* To and from `KAN`: `read_data` and `set_data(dict)` take the structure and the parameters of a dictionary,
+  with its scalings folded into the first and last layers as `KAN::read_data` does; `set_data(kan.data())`
+  takes them from the edges of a `KAN`, one term per breakpoint; `weights()` holds the parameters, and
+  `data(w)` gives the layers of `KAN::set_data` for any parameters -- a trained `KANFit` becomes a `KAN`.
+  Both conversions are exact.
+* The parameters are those of the dictionary, redundant ones included: the scale of `a_r` against `w_r` and
+  `b_r`, and the `c` of the edges into one node, which only count through their sum.
+* Python: `pymcpp.KANFit` and `pymcpp.FFKANFit`, bound as `ANNFit` and `FFANNFit` are.
+* Tests: `test/ML/test_KANFit.cpp` (10 checks: values against `KAN` to 1e-14, passes against forward AD and
+  differences, relaxations, four dictionaries, the round trip from a `KAN`, the gradient of a training loss
+  with free and with fixed breakpoints); `check_ffmap.py` (17 checks).
+
 ### External operations: one home per object and per DAG
 
 * An `FFANN` or `FFDAGEXT` operation held its own copy of its network or expression tree, taken at the

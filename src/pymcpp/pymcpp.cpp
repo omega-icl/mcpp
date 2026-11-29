@@ -81,6 +81,7 @@ void mc_netio(py::module_&);
 void mc_ann(py::module_&);
 void mc_kan(py::module_&);
 void mc_annfit(py::module_&);
+void mc_kanfit(py::module_&);
 void mc_ffdagext(py::module_&);
 void mc_ffcustom(py::module_&);
 void mc_ffvect(py::module_&);
@@ -146,6 +147,7 @@ worked examples of each arithmetic.
   mc_ann(m);
   mc_kan(m);
   mc_annfit(m);
+  mc_kanfit(m);
   mc_ffdagext(m);
   mc_ffcustom(m);
   mc_ffvect(m);

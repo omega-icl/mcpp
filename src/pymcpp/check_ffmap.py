@@ -327,5 +327,67 @@ try:
 except AttributeError:
     check("a name that never existed, or was not kept, raises AttributeError", True, True)
 
+section("J. KANFit: a Kolmogorov-Arnold network whose edge parameters are variables")
+
+R = mc.KANFit(2, [(3, 2), (1, 3)])
+check("sizes", (R.nin, R.nout, R.nlay, R.nwei, R.nvar, R.layers), (2, 1, 2, 3*2*8 + 1*3*11, 2 + 81, [(3, 2), (1, 3)]))
+check("positions of the parameters of the second layer", R.offsets(1), [50, 53, 56, 65, 74, 83])
+wk = [0.8 * math.cos(0.3 + 1.7 * i + 0.01 * i * i) for i in range(R.nwei)]
+xk = [0.37, -0.52]
+K = mc.KAN()
+K.set_data(R.data(wk))
+G = mc.FFGraph()
+Z = G.add_vars(2)
+ref = G.eval([mc.FFKAN()(Z, K)[0]], Z, xk)[0]
+check("values against the KAN of data(wei)", R.eval(xk + wk)[0], ref, 1e-12)
+J = R.grad(xk + wk)[0]
+fd = []
+for i in (0, 1, 7, 40, 60, 82):
+    vp = xk + wk; vm = xk + wk
+    vp[i] += 1e-6; vm[i] -= 1e-6
+    fd.append(abs((R.eval(vp)[0] - R.eval(vm)[0]) / 2e-6 - J[i]))
+check("Jacobian by passes against differences", max(fd), 0., 1e-6)
+d = [math.sin(0.7 * i) for i in range(R.nvar)]
+check("tangent pass", R.tang(xk + wk, d)[0], sum(a * b for a, b in zip(J, d)), 1e-12)
+check("adjoint pass", dist(R.adj(xk + wk, [2.]), [2. * a for a in J]), 0., 1e-12)
+
+G = mc.FFGraph()
+Z = G.add_vars(2)
+P = G.add_vars(R.nwei)
+Op = mc.FFKANFit()
+Y = Op(Z, P, R)
+check("FFKANFit in a DAG", G.eval(Y, Z + P, xk + wk)[0], ref, 1e-12)
+check("map is a copy, not the network passed", Op.KANFit is not None and Op.KANFit is not R, True)
+check("operation named after the network", Op.name.startswith("KANFit["), True)
+Op.KANFit.options.ADJOINT = True
+Jd, ops = jacobian(G, Y, Z + P, xk + wk, backward=True)
+check("gradient in a DAG with ADJOINT", dist(Jd[0], J), 0., 1e-12)
+check("by the adjoint operation", "AdjKANFit" in ops and "GradKANFit" not in ops, True)
+try:
+    Op(Z, P[:-1], R)
+    check("a wrong number of parameters raises", False, True)
+except ValueError:
+    check("a wrong number of parameters raises", True, True)
+
+def kan_eval(K, x):
+    G = mc.FFGraph()
+    Z = G.add_vars(K.nin)
+    return G.eval(mc.FFKAN()(Z, K), Z, x)
+
+
+RD = mc.KANFit()
+check("read_data of a dictionary", RD.read_data(os.path.join(data, "dict_kan_scaled.pt")), True)
+KD = mc.KAN()
+KD.read_data(os.path.join(data, "dict_kan_scaled.pt"))
+xs = [0.3] * RD.nin
+check("the network read, as KAN reads it", dist(RD.eval(xs + RD.weights), kan_eval(KD, xs)), 0., 1e-10)
+RK = mc.KANFit()
+RK.set_data(KD.data)
+check("from the layers of a KAN, and back", dist(RK.eval(xs + RK.weights), kan_eval(KD, xs)), 0., 1e-10)
+RN = mc.KANFit()
+RN.set_data(mc.NETIO.read_dict(os.path.join(data, "dict_kan_scaled.pt")))
+check("from a dictionary read once", RN.weights, RD.weights)
+check("read_data of a dense network is refused", mc.KANFit().read_data(os.path.join(data, "dict_ann_tanh.pt")), False)
+
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

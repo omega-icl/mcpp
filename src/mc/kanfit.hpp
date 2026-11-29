@@ -1,0 +1,903 @@
+// Copyright (C) Benoit Chachuat, Imperial College London.
+// All Rights Reserved.
+// This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+
+#ifndef MC__KANFIT_HPP
+#define MC__KANFIT_HPP
+
+#include <algorithm>
+#include <cfloat>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "ffmap.hpp"
+#include "interval.hpp"
+#include "kan.hpp"
+#include "netio.hpp"
+
+namespace mc
+{
+
+//! @brief C++ class for Kolmogorov-Arnold networks whose edge parameters
+//! are variables
+////////////////////////////////////////////////////////////////////////
+//! mc::KANFit is a C++ class for the evaluation, differentiation and
+//! relaxation of Kolmogorov-Arnold networks (KAN) with piecewise-linear
+//! edges as functions of their inputs and of the parameters of their
+//! edges -- for training, or for the estimation of the parameters -- that
+//! leverages expression trees and arithmetics available through MC++. It
+//! is to mc::KAN, whose edges are data, what mc::ANNFit is to mc::ANN.
+//!
+//! The edge from input \f$i\f$ to node \f$j\f$ of a layer is the
+//! piecewise-linear function \f$c + v u + \sum_{r<R} a_r \max(w_r u + b_r,
+//! 0)\f$ of the input \f$u\f$, with \f$R\f$ terms for every edge of the
+//! layer, and the node sums the edges that enter it. A KANFit has the
+//! structure of a network -- its number of inputs, and the number of nodes
+//! and of terms \f$R\f$ of each layer -- and is evaluated on a vector of
+//! operands made of its inputs followed by its parameters (nvar() = nin()
+//! + nwei()). The parameters are ordered layer after layer and, in each
+//! layer, as mc::NETIO::Dict::KANLayer and mc::KAN::relu_layer have them:
+//! all the \f$c\f$, then all the \f$v\f$, indexed [j*nin+i], then all the
+//! \f$a\f$, the \f$w\f$ and the \f$b\f$, indexed [(j*nin+i)*R+r].
+//!
+//! The structure is set (set_structure, append_layer), taken with the
+//! parameters from the layers of an mc::KAN (set_data: one term per
+//! breakpoint of an edge) or read with them from a dictionary saved by
+//! torch.save (read_data, as mc::KAN::read_data). The parameters read are
+//! kept (weights()), and data() gives the layers of mc::KAN::set_data for
+//! any parameters: a trained KANFit becomes a KAN.
+//!
+//! Any operand may be a constant in a DAG: with the \f$w\f$ and \f$b\f$
+//! of the edges given as constants, the breakpoints \f$-b_r/w_r\f$ are
+//! fixed and only the \f$c\f$, \f$v\f$ and \f$a\f$ are fitted.
+////////////////////////////////////////////////////////////////////////
+template <typename T = mc::Interval>
+class KANFit
+////////////////////////////////////////////////////////////////////////
+{
+ public:
+  //! @brief Layers of a structure: number of nodes and number of terms R of
+  //! the edges of each layer, the last one being the output layer
+  typedef std::vector<std::pair<size_t, size_t>> t_Layers;
+
+  //! @brief KANFit options
+  struct Options
+  {
+    //! @brief Default constructor
+    Options() { reset(); }
+
+    //! @brief Reset options
+    void
+    reset()
+    {
+      RELU2ABS = false;
+      AUTODIFF = B;
+      TANGENT  = false;
+      ADJOINT  = false;
+      CPMAX    = 1;
+      CPTHRES  = 1e4 * DBL_EPSILON;
+      CPINF    = 1e30;
+    }
+
+    //! @brief Enumeration type for AD strategy
+    enum AD_TYPE
+    {
+      F = 0,  //!< Forward differentiation
+      B       //!< Backward differentiation
+    };
+
+    //! @brief Whether to write max(z,0) as (z+|z|)/2 (true) or as the max
+    //! function (false). It may be changed at any time, also on the object
+    //! of an operation in a DAG: the expression tree of the network is built
+    //! again
+    bool RELU2ABS;
+    //! @brief Mode of the Jacobian (grad): one backward pass through the
+    //! layers per output (B, default), or the forward mode of FADType with
+    //! one direction per operand (F)
+    int AUTODIFF;
+    //! @brief Whether the forward symbolic differentiation of a KANFit
+    //! operation in a DAG (FAD, SFAD, DFAD) inserts its directional derivative
+    //! along the tangents of its operands, mc::FFTanKANFit -- one forward
+    //! pass per sweep -- in place of its whole Jacobian, mc::FFGradKANFit
+    //! (false)
+    bool TANGENT;
+    //! @brief Whether the backward symbolic differentiation of a KANFit
+    //! operation in a DAG (BAD, SBAD, DBAD) inserts the product of its
+    //! transposed Jacobian with the adjoints of its results, mc::FFAdjKANFit
+    //! -- one backward pass per sweep -- in place of its whole Jacobian,
+    //! mc::FFGradKANFit (false)
+    bool ADJOINT;
+    //! @brief Maximum rounds of constraint propagation
+    size_t CPMAX;
+    //! @brief Threshold for repeating constraint propagation (minimum relative
+    //! reduction in any variable)
+    double CPTHRES;
+    //! @brief Infinite value for unbounded variables in constraint propagation
+    double CPINF;
+  } options;
+
+ private:
+  //! @brief Number of inputs
+  size_t _nin;
+  //! @brief Number of outputs
+  size_t _nout;
+  //! @brief Number of parameters
+  size_t _nwei;
+  //! @brief Layers
+  t_Layers _layers;
+  //! @brief Position of the first parameter of each layer among the parameters
+  std::vector<size_t> _off;
+  //! @brief Parameters taken or read with the structure (empty if none)
+  std::vector<double> _wei;
+  //! @brief Stamp of the structure: see uid()
+  size_t _uid;
+
+  //! @brief Expression tree
+  FFGraph* _dag;
+  //! @brief Expression tree needs updating
+  bool _update;
+  //! @brief Option RELU2ABS with which the expression tree was built
+  bool _dagopt = false;
+  //! @brief Variables of the expression tree: inputs, then parameters
+  std::vector<FFVar> _varin;
+  //! @brief Dependents of the expression tree
+  std::vector<FFVar> _varout;
+  //! @brief Codelist
+  FFSubgraph _codelist;
+  //! @brief Work arrays of the evaluations through the expression tree
+  std::vector<PolVar<T>> _wkPOL;
+  std::vector<T> _wkCPI;
+
+  //! @brief Number of inputs of layer l
+  size_t
+  _nprv(size_t const l) const
+  {
+    return l ? _layers[l - 1].first : _nin;
+  }
+
+  //! @brief max(x,0)
+  template <typename U>
+  U
+  _relu(U const& x) const
+  {
+    return options.RELU2ABS ? (x + Op<U>::fabs(x)) * 0.5 : Op<U>::max(x, 0.);
+  }
+
+  template <typename U>
+  FADType<U>
+  _relu(FADType<U> const& x) const
+  {
+    FADType<U> z = _relu(x.val());
+    z.setDepend(x);
+    for (unsigned j = 0; j < z.size(); ++j) z[j] = Op<U>::fstep(x.val()) * x[j];
+    return z;
+  }
+
+  //! @brief Set the sizes and positions of the parameters after a change of
+  //! the layers
+  void _resize();
+
+  //! @brief Set expression tree
+  void _set_dag();
+
+  //! @brief Set the structure and the parameters from a dictionary
+  bool _set_dict(NETIO::Dict const& dict, std::string* msg);
+
+  //! @brief Evaluate KANFit
+  template <typename U>
+  void _eval(U const* valin, U* valout) const;
+
+  //! @brief Evaluate KANFit directional derivative: forward pass with the
+  //! values and the tangents of the nodes
+  template <typename U>
+  void _tang(U const* valin, U const* dirin, U* tanout, U* valout) const;
+
+  //! @brief Evaluate KANFit adjoint: forward pass keeping the values of the
+  //! nodes, then backward pass through the layers
+  template <typename U>
+  void _adj(U const* valin, U const* wout, U* adjin, U* valout) const;
+
+  //! @brief Evaluate KANFit Jacobian in forward mode, with the FADType of U
+  template <typename U>
+  void _jacfad(U const* valin, U* gradout, U* valout) const;
+
+ public:
+  //! @brief Default constructor
+  KANFit() : _nin(0), _nout(0), _nwei(0), _uid(ffhome_uid()), _dag(nullptr), _update(false) {}
+
+  //! @brief Constructor of a structure: see set_structure
+  KANFit(size_t const nin, t_Layers const& layers) : KANFit() { set_structure(nin, layers); }
+
+  //! @brief Copy constructor
+  KANFit(KANFit const& other)
+      : options(other.options),
+        _nin(other._nin),
+        _nout(other._nout),
+        _nwei(other._nwei),
+        _layers(other._layers),
+        _off(other._off),
+        _wei(other._wei),
+        _uid(other._uid),
+        _dag(nullptr),
+        _update(false)
+  {
+  }
+
+  //! @brief Assignment operator: takes the structure, the parameters and the
+  //! options of another KANFit; the expression tree is built again when it
+  //! is needed
+  KANFit&
+  operator=(KANFit const& other)
+  {
+    if (this == &other) return *this;
+    options = other.options;
+    _nin    = other._nin;
+    _nout   = other._nout;
+    _nwei   = other._nwei;
+    _layers = other._layers;
+    _off    = other._off;
+    _wei    = other._wei;
+    _uid    = other._uid;
+    delete _dag;
+    _dag    = nullptr;
+    _update = false;
+    _varin.clear();
+    _varout.clear();
+    _codelist.clear();
+    _wkPOL.clear();
+    _wkCPI.clear();
+    return *this;
+  }
+
+  virtual ~KANFit() { delete _dag; }
+
+  //! @brief Reset the structure
+  void
+  reset_structure()
+  {
+    _nin = 0;
+    _layers.clear();
+    _wei.clear();
+    _resize();
+  }
+
+  //! @brief Set the structure: the number of inputs nin, and the number of
+  //! nodes and of terms R of the edges of each layer -- {{number of nodes of
+  //! the first hidden layer, R}, ..., {number of outputs, R}}. False, with
+  //! the structure unchanged, for a layer without node, or without input.
+  //! No layer leaves a structure with inputs only, for append_layer
+  bool
+  set_structure(size_t const nin, t_Layers const& layers)
+  {
+    if (!nin) return false;
+    for (auto const& lay : layers)
+      if (!lay.first) return false;
+    _nin    = nin;
+    _layers = layers;
+    _wei.clear();
+    _resize();
+    return true;
+  }
+
+  //! @brief Append a layer of nnod nodes whose edges have R terms, after
+  //! set_structure has given the number of inputs
+  bool
+  append_layer(size_t const nnod, size_t const R)
+  {
+    if (!_nin || !nnod) return false;
+    _layers.push_back({nnod, R});
+    _wei.clear();
+    _resize();
+    return true;
+  }
+
+  //! @brief Set the structure and the parameters from the layers of an
+  //! mc::KAN (mc::KAN::data): each edge has one term per breakpoint, with
+  //! \f$w_r = 1\f$ and \f$-b_r\f$ at the breakpoint, and the edges of a
+  //! layer with fewer breakpoints than the others have terms with \f$a_r =
+  //! 0\f$ besides. The parameters are in weights(), and data(weights())
+  //! gives the same network. False, with the KANFit unchanged, where the
+  //! layers do not fit one another or have other than piecewise-linear edges
+  bool set_data(std::vector<typename KAN<T>::Layer> const& kan);
+
+  //! @brief Set the structure and the parameters from a dictionary read by
+  //! mc::NETIO::read_dict, as mc::KAN::set_data does: the min-max scalings
+  //! of the dictionary are folded into the parameters of the first and last
+  //! layers. False, with the KANFit unchanged and the reason in <a>msg</a>,
+  //! where the dictionary does not hold a KANmodel (a template only so that
+  //! set_data({}) remains a call with layers)
+  template <typename DICT,
+            typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  bool
+  set_data(DICT const& dict, std::string* msg = nullptr)
+  {
+    return _set_dict(dict, msg);
+  }
+
+  //! @brief Read the structure and the parameters of a network from a
+  //! dictionary saved by torch.save, as mc::KAN::read_data does: the
+  //! parameters read are in weights(). False, with the KANFit unchanged,
+  //! where the file cannot be read or holds anything else (see mc::NETIO);
+  //! the reason is displayed with disp
+  bool read_data(std::string const& filename, bool const disp = false);
+
+  //! @brief Parameters taken or read with the structure (set_data,
+  //! read_data), in the ordering of the operands; empty if none
+  std::vector<double> const&
+  weights() const
+  {
+    return _wei;
+  }
+
+  //! @brief Layers of the network for the parameters wei, in the form of
+  //! mc::KAN::set_data
+  std::vector<typename KAN<T>::Layer>
+  data(double const* wei) const
+  {
+    std::vector<typename KAN<T>::Layer> kan(_layers.size());
+    for (size_t l = 0; l < _layers.size(); ++l)
+    {
+      size_t const nnod = _layers[l].first, R = _layers[l].second, E = nnod * _nprv(l);
+      double const* c = wei + _off[l];
+      kan[l].pwl      = KAN<T>::relu_layer(nnod, _nprv(l), R, c, c + E, c + 2 * E, c + 2 * E + E * R,
+                                           c + 2 * E + 2 * E * R);
+    }
+    return kan;
+  }
+
+  std::vector<typename KAN<T>::Layer>
+  data(std::vector<double> const& wei) const
+  {
+    if (wei.size() != _nwei)
+      throw std::runtime_error("KANFit::data: " + std::to_string(wei.size()) +
+                               " parameters where the structure has " + std::to_string(_nwei) +
+                               "\n");
+    return data(wei.data());
+  }
+
+  //! @brief Name of the external operations on the network (mc::FFMAP)
+  static std::string
+  tag()
+  {
+    return "KANFit";
+  }
+
+  //! @brief Number of inputs
+  size_t
+  nin() const
+  {
+    return _nin;
+  }
+
+  //! @brief Number of outputs
+  size_t
+  nout() const
+  {
+    return _nout;
+  }
+
+  //! @brief Number of layers
+  size_t
+  nlay() const
+  {
+    return _layers.size();
+  }
+
+  //! @brief Number of parameters
+  size_t
+  nwei() const
+  {
+    return _nwei;
+  }
+
+  //! @brief Number of operands: the inputs, then the parameters
+  size_t
+  nvar() const
+  {
+    return _nin + _nwei;
+  }
+
+  //! @brief Layers: number of nodes and number of terms of the edges of each
+  t_Layers const&
+  layers() const
+  {
+    return _layers;
+  }
+
+  //! @brief Position among the operands of the first parameter of each kind
+  //! in layer l: {c, v, a, w, b}, followed by the position past the layer
+  std::vector<size_t>
+  offsets(size_t const l) const
+  {
+    if (l >= _layers.size())
+      throw std::runtime_error("KANFit::offsets: no layer " + std::to_string(l) + "\n");
+    size_t const E = _layers[l].first * _nprv(l), ER = E * _layers[l].second, o = _nin + _off[l];
+    return {o, o + E, o + 2 * E, o + 2 * E + ER, o + 2 * E + 2 * ER, o + 2 * E + 3 * ER};
+  }
+
+  //! @brief Stamp of the structure -- its layers and the parameters taken or
+  //! read with them: a number that no other structure has had, drawn again
+  //! whenever the structure is set, appended to, read or reset, and kept by
+  //! the copies and by a KANFit it is assigned to. The options are not part
+  //! of it. A KANFit operation that holds a copy of the structure is
+  //! identified in a DAG by this stamp: see mc::FFHOME
+  size_t
+  uid() const
+  {
+    return _uid;
+  }
+
+  //! @brief Variables of the expression tree: the inputs, then the parameters
+  std::vector<FFVar> const&
+  varin()
+  {
+    _set_dag();
+    return _varin;
+  }
+
+  //! @brief Dependents of the expression tree
+  std::vector<FFVar> const&
+  varout()
+  {
+    _set_dag();
+    return _varout;
+  }
+
+  //! @brief Expression tree
+  FFGraph*
+  dag()
+  {
+    _set_dag();
+    return _dag;
+  }
+
+  //! @brief KANFit evaluation: valout (size nout) at the operands valin (size
+  //! nvar: the inputs, then the parameters)
+  void
+  eval(PolVar<T> const* valin, PolVar<T>* valout)
+  {
+    _set_dag();
+    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), valout, _varin.size(),
+               _varin.data(), valin);
+  }
+
+  template <typename U>
+  void
+  eval(U const* valin, U* valout)
+  {
+    _eval(valin, valout);
+  }
+
+  //! @brief KANFit Jacobian: gradout (size nout*nvar, row-major) at the
+  //! operands valin (size nvar), and the outputs valout if not null
+  template <typename U>
+  void
+  grad(U const* valin, U* gradout, U* const valout = nullptr)
+  {
+    if (options.AUTODIFF == Options::AD_TYPE::F) return _jacfad(valin, gradout, valout);
+    // one backward pass per output
+    size_t const nvar = _nin + _nwei;
+    std::vector<U> wout(_nout);
+    for (size_t k = 0; k < _nout; ++k)
+    {
+      for (size_t j = 0; j < _nout; ++j) wout[j] = U(j == k ? 1. : 0.);
+      _adj(valin, wout.data(), gradout + k * nvar, k ? nullptr : valout);
+    }
+  }
+
+  //! @brief KANFit directional derivative: tanout (size nout) is the
+  //! derivative of the outputs at valin along the direction dirin (size nvar)
+  template <typename U>
+  void
+  tang(U const* valin, U const* dirin, U* tanout, U* const valout = nullptr)
+  {
+    _tang(valin, dirin, tanout, valout);
+  }
+
+  //! @brief KANFit adjoint: adjin (size nvar) is the product of the
+  //! transposed Jacobian of the outputs at valin with the weights wout (size
+  //! nout), i.e. the gradient of the weighted sum of the outputs in the
+  //! inputs and the parameters
+  template <typename U>
+  void
+  adj(U const* valin, U const* wout, U* adjin, U* const valout = nullptr)
+  {
+    _adj(valin, wout, adjin, valout);
+  }
+
+  //! @brief KANFit reverse evaluation (constraint propagation)
+  bool
+  reval(T* valin, T* valout)
+  {
+    _set_dag();
+    int const flag =
+        _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(), valout, _varin.size(),
+                    _varin.data(), valin, options.CPINF * T(-1, 1), options.CPMAX, options.CPTHRES);
+    return flag >= 0;
+  }
+};
+
+template <typename T>
+inline void
+KANFit<T>::_resize()
+{
+  _off.resize(_layers.size());
+  _nwei = 0;
+  for (size_t l = 0; l < _layers.size(); ++l)
+  {
+    _off[l] = _nwei;
+    _nwei += _layers[l].first * _nprv(l) * (2 + 3 * _layers[l].second);
+  }
+  _nout   = (_layers.empty() ? 0 : _layers.back().first);
+  _update = true;
+  _uid    = ffhome_uid();
+}
+
+template <typename T>
+inline bool
+KANFit<T>::set_data(std::vector<typename KAN<T>::Layer> const& kan)
+{
+  if (kan.empty() || !kan.front().nin()) return false;
+  t_Layers layers(kan.size());
+  for (size_t l = 0; l < kan.size(); ++l)
+  {
+    size_t const nin = kan[l].nin();
+    if (kan[l].type != KAN<T>::PWL || !kan[l].nout() || (l && nin != kan[l - 1].nout()))
+      return false;
+    size_t R = 0;
+    for (auto const& row : kan[l].pwl)
+    {
+      if (row.size() != nin) return false;
+      for (auto const& f : row) R = std::max(R, f.bkpts().size());
+    }
+    layers[l] = {kan[l].nout(), R};
+  }
+
+  KANFit<T> fit(kan.front().nin(), layers);
+  std::vector<double> wei(fit._nwei, 0.);
+  for (size_t l = 0; l < kan.size(); ++l)
+  {
+    size_t const nnod = layers[l].first, R = layers[l].second, nin = kan[l].nin(), E = nnod * nin;
+    double *c = wei.data() + fit._off[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    for (size_t j = 0; j < nnod; ++j)
+      for (size_t i = 0; i < nin; ++i)
+      {
+        PWLU const& f = kan[l].pwl[j][i];
+        size_t const e = j * nin + i;
+        std::vector<double> const bk = f.bkpts();
+        // slope before the first breakpoint, then one term per breakpoint
+        // with the jump of the slope there
+        double const x0 = (bk.empty() ? 0. : bk.front());
+        double slope    = f.slope(bk.empty() ? 0. : 2. * bk.front() - (bk.size() > 1 ? bk[1] : bk.front() + 1.));
+        v[e]            = slope;
+        c[e]            = f.val(x0, true) - slope * x0;
+        for (size_t r = 0; r < R; ++r)
+        {
+          w[e * R + r] = 1.;
+          if (r >= bk.size()) continue;
+          double const next = f.slope(bk[r]);
+          a[e * R + r]      = next - slope;
+          b[e * R + r]      = -bk[r];
+          slope             = next;
+        }
+      }
+  }
+
+  *this = fit;
+  _wei  = wei;
+  _uid  = ffhome_uid();
+  return true;
+}
+
+template <typename T>
+inline bool
+KANFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
+{
+  if (dict.type != "KANmodel" || dict.kan.empty())
+  {
+    if (msg) *msg = "model of type '" + dict.type + "' where KANmodel is expected";
+    return false;
+  }
+
+  t_Layers layers(dict.kan.size());
+  for (size_t l = 0; l < layers.size(); ++l)
+  {
+    auto const& K = dict.kan[l];
+    if (!K.nin || !K.nout || (l && K.nin != dict.kan[l - 1].nout))
+    {
+      if (msg) *msg = "inconsistent layers";
+      return false;
+    }
+    layers[l] = {K.nout, K.R};
+  }
+  KANFit<T> fit(dict.kan.front().nin, layers);
+  std::vector<double> wei;
+  wei.reserve(fit._nwei);
+  for (auto const& K : dict.kan)
+    for (auto const* p : {&K.c, &K.v, &K.a, &K.w, &K.b}) wei.insert(wei.end(), p->begin(), p->end());
+  if (wei.size() != fit._nwei)
+  {
+    if (msg) *msg = "inconsistent layers";
+    return false;
+  }
+
+  // Scaling of the inputs, u = (x - lower) / (upper - lower), folded into
+  // the edges of the first layer: c + v u + sum a max(w u + b, 0) at u = s x
+  // + t has v s and w s for v and w, and c + v t and b + w t for c and b
+  if (!dict.xlower.empty())
+  {
+    size_t const nnod = layers[0].first, R = layers[0].second, nin = fit._nin, E = nnod * nin;
+    double *c = wei.data(), *v = c + E, *w = v + E + E * R, *b = w + E * R;
+    for (size_t j = 0; j < nnod; ++j)
+      for (size_t i = 0; i < nin; ++i)
+      {
+        size_t const e = j * nin + i;
+        double const s = 1. / (dict.xupper[i] - dict.xlower[i]), t = -dict.xlower[i] * s;
+        c[e] += v[e] * t;
+        v[e] *= s;
+        for (size_t r = 0; r < R; ++r)
+        {
+          b[e * R + r] += w[e * R + r] * t;
+          w[e * R + r] *= s;
+        }
+      }
+  }
+
+  // Scaling of the outputs, z = lower + (upper - lower) y, folded into the
+  // edges of the last layer, the constant in the first edge
+  if (!dict.zlower.empty())
+  {
+    size_t const l = layers.size() - 1, nnod = layers[l].first, R = layers[l].second,
+                 nin = fit._nprv(l), E = nnod * nin;
+    double *c = wei.data() + fit._off[l], *v = c + E, *a = v + E;
+    for (size_t j = 0; j < nnod; ++j)
+    {
+      double const s = dict.zupper[j] - dict.zlower[j];
+      for (size_t i = 0; i < nin; ++i)
+      {
+        size_t const e = j * nin + i;
+        c[e] *= s;
+        v[e] *= s;
+        for (size_t r = 0; r < R; ++r) a[e * R + r] *= s;
+      }
+      c[j * nin] += dict.zlower[j];
+    }
+  }
+
+  *this = fit;
+  _wei  = wei;
+  _uid  = ffhome_uid();
+  return true;
+}
+
+template <typename T>
+inline bool
+KANFit<T>::read_data(std::string const& filename, bool const disp)
+{
+  NETIO::Dict dict;
+  std::string msg;
+  if (!NETIO::read_dict(filename, dict, msg) || !set_data(dict, &msg))
+  {
+    if (disp) std::cerr << "KANFit::read_data: " << filename << ": " << msg << std::endl;
+    return false;
+  }
+  return true;
+}
+
+template <typename T>
+inline void
+KANFit<T>::_set_dag()
+{
+  // Nothing to be updated: the same network, and the same form of max(z,0)
+  if (_dag && !_update && _dagopt == options.RELU2ABS) return;
+  _dagopt = options.RELU2ABS;
+
+  delete _dag;
+  _dag = nullptr;
+  _varin.clear();
+  _varout.clear();
+  _codelist.clear();
+  _update = false;
+  if (!_nin || !_nout) return;
+
+  _dag   = new FFGraph;
+  _varin = _dag->add_vars(_nin, "X");
+  std::vector<FFVar> const W = _dag->add_vars(_nwei, "W");
+  _varin.insert(_varin.end(), W.begin(), W.end());
+  _varout.resize(_nout);
+  _eval(_varin.data(), _varout.data());
+}
+
+template <typename T>
+template <typename U>
+inline void
+KANFit<T>::_eval(U const* valin, U* valout) const
+{
+  // Values of the nodes of two consecutive layers
+  std::vector<U> cur, prv;
+  U const* par = valin + _nin;
+  for (size_t l = 0; l < _layers.size(); ++l)
+  {
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    prv.swap(cur);
+    cur.resize(nnod);
+    U const* x = (l ? prv.data() : valin);
+    U const *c = par + _off[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    for (size_t j = 0; j < nnod; ++j)
+    {
+      U val = c[j * nin];
+      for (size_t i = 0; i < nin; ++i)
+      {
+        size_t const e = j * nin + i;
+        if (i) val += c[e];
+        val += x[i] * v[e];
+        for (size_t k = e * R; k < (e + 1) * R; ++k) val += _relu(x[i] * w[k] + b[k]) * a[k];
+      }
+      cur[j] = val;
+    }
+  }
+  for (size_t k = 0; k < _nout; ++k) valout[k] = cur[k];
+}
+
+template <typename T>
+template <typename U>
+inline void
+KANFit<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
+{
+  // Values and tangents of the nodes of two consecutive layers
+  std::vector<U> cur, prv, dcur, dprv;
+  U const *par = valin + _nin, *dpar = dirin + _nin;
+  for (size_t l = 0; l < _layers.size(); ++l)
+  {
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    prv.swap(cur);
+    dprv.swap(dcur);
+    cur.resize(nnod);
+    dcur.resize(nnod);
+    U const *x = (l ? prv.data() : valin), *dx = (l ? dprv.data() : dirin);
+    U const *c = par + _off[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    U const *dc = dpar + _off[l], *dv = dc + E, *da = dv + E, *dw = da + E * R, *db = dw + E * R;
+    for (size_t j = 0; j < nnod; ++j)
+    {
+      U val = c[j * nin], tan = dc[j * nin];
+      for (size_t i = 0; i < nin; ++i)
+      {
+        size_t const e = j * nin + i;
+        if (i)
+        {
+          val += c[e];
+          tan += dc[e];
+        }
+        val += x[i] * v[e];
+        tan += dx[i] * v[e] + x[i] * dv[e];
+        for (size_t k = e * R; k < (e + 1) * R; ++k)
+        {
+          U const z = x[i] * w[k] + b[k];
+          U const h = _relu(z);
+          val += h * a[k];
+          tan += h * da[k] + (dx[i] * w[k] + x[i] * dw[k] + db[k]) * Op<U>::fstep(z) * a[k];
+        }
+      }
+      cur[j]  = val;
+      dcur[j] = tan;
+    }
+  }
+  for (size_t k = 0; k < _nout; ++k)
+  {
+    if (valout) valout[k] = cur[k];
+    tanout[k] = dcur[k];
+  }
+}
+
+template <typename T>
+template <typename U>
+inline void
+KANFit<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
+{
+  size_t const nlay = _layers.size();
+  U const* par      = valin + _nin;
+
+  // Forward pass, as in _eval, keeping the values of the nodes
+  std::vector<std::vector<U>> val(nlay);
+  for (size_t l = 0; l < nlay; ++l)
+  {
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    val[l].resize(nnod);
+    U const* x = (l ? val[l - 1].data() : valin);
+    U const *c = par + _off[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    for (size_t j = 0; j < nnod; ++j)
+    {
+      U y = c[j * nin];
+      for (size_t i = 0; i < nin; ++i)
+      {
+        size_t const e = j * nin + i;
+        if (i) y += c[e];
+        y += x[i] * v[e];
+        for (size_t k = e * R; k < (e + 1) * R; ++k) y += _relu(x[i] * w[k] + b[k]) * a[k];
+      }
+      val[l][j] = y;
+    }
+  }
+  if (valout)
+    for (size_t k = 0; k < _nout; ++k) valout[k] = val[nlay - 1][k];
+
+  // Backward pass: the adjoints of the nodes of a layer give those of its
+  // parameters and of its inputs
+  std::vector<U> adj(wout, wout + _nout), adjprv;
+  for (size_t l = nlay; l-- > 0;)
+  {
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    U const* x = (l ? val[l - 1].data() : valin);
+    U const *c = par + _off[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    U *gc = adjin + _nin + _off[l], *gv = gc + E, *ga = gv + E, *gw = ga + E * R, *gb = gw + E * R;
+    adjprv.assign(nin, U(0.));
+    for (size_t j = 0; j < nnod; ++j)
+      for (size_t i = 0; i < nin; ++i)
+      {
+        size_t const e = j * nin + i;
+        gc[e] = adj[j];
+        gv[e] = adj[j] * x[i];
+        U der = v[e];  // derivative of the edge in its input
+        for (size_t k = e * R; k < (e + 1) * R; ++k)
+        {
+          U const z = x[i] * w[k] + b[k];
+          U const s = Op<U>::fstep(z) * a[k];
+          ga[k]     = adj[j] * _relu(z);
+          gb[k]     = adj[j] * s;
+          gw[k]     = gb[k] * x[i];
+          der += s * w[k];
+        }
+        adjprv[i] += adj[j] * der;
+      }
+    adj.swap(adjprv);
+  }
+  for (size_t i = 0; i < _nin; ++i) adjin[i] = adj[i];
+}
+
+template <typename T>
+template <typename U>
+inline void
+KANFit<T>::_jacfad(U const* valin, U* gradout, U* valout) const
+{
+  size_t const nvar = _nin + _nwei;
+  std::vector<FADType<U>> vFin(nvar), vFout(_nout);
+  for (size_t i = 0; i < nvar; ++i)
+  {
+    vFin[i] = valin[i];
+    vFin[i].diff(i, nvar);
+  }
+  _eval(vFin.data(), vFout.data());
+  for (size_t k = 0; k < _nout; ++k)
+  {
+    if (valout) valout[k] = vFout[k].x();
+    for (size_t i = 0; i < nvar; ++i) gradout[k * nvar + i] = vFout[k].d(i);
+  }
+}
+
+//! @brief External DAG operation on an mc::KANFit: mc::FFMAP, whose operands
+//! are the inputs of the network followed by the parameters of its edges,
+//! and whose results are the outputs of the network. Its differentiation
+//! inserts the Jacobian (mc::FFGradKANFit), or with
+//! mc::KANFit::Options::TANGENT and ADJOINT the directional derivative
+//! (mc::FFTanKANFit) and the adjoint (mc::FFAdjKANFit)
+template <typename T = mc::Interval>
+using FFKANFit = FFMAP<T, KANFit<T>>;
+//! @brief Jacobian of an mc::KANFit as an external DAG operation: the
+//! derivative of output k in operand i at position k*nvar+i
+template <typename T = mc::Interval>
+using FFGradKANFit = FFGradMAP<T, KANFit<T>>;
+//! @brief Directional derivative of an mc::KANFit as an external DAG
+//! operation: its operands are those of mc::FFKANFit followed by a direction
+template <typename T = mc::Interval>
+using FFTanKANFit = FFTanMAP<T, KANFit<T>>;
+//! @brief Adjoint of an mc::KANFit as an external DAG operation: its
+//! operands are those of mc::FFKANFit followed by one weight per output
+template <typename T = mc::Interval>
+using FFAdjKANFit = FFAdjMAP<T, KANFit<T>>;
+
+}  // end namespace mc
+
+#endif

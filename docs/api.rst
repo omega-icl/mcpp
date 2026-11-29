@@ -99,6 +99,8 @@ Machine-learning models
    FFANNFit
    KAN
    FFKAN
+   KANFit
+   FFKANFit
    NETIO
    DAGEXT
    FFDAGEXT
