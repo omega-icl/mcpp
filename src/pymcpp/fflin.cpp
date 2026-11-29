@@ -46,7 +46,7 @@ FFLin defines the affine expression ``sum_k Coef[k]*Var[k] + Bias`` as one
 external operation node in an :class:`FFGraph` DAG, instead of a chain of
 elementary sum and product nodes. This keeps the DAG compact for
 large-scale linear algebra (it is, for instance, the building block used
-internally by :class:`MLP` for the neuron pre-activations) and enables
+internally by :class:`ANN` for the neuron pre-activations) and enables
 exact, single-pass propagation of the linear expression in every supported
 arithmetic: float, Interval, McCormick, Specbnd, Taylor/Chebyshev models
 (TVar, CVar, SCVar), superposition models (PWCSVar, PWLSVar), and

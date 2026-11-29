@@ -1065,7 +1065,7 @@ FFDAGEXT<T>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   assert(nRes == dag->curOp()->varout.size());
 #endif
 
-  // at each relaxation, as FFMLP does: the options may have changed
+  // at each relaxation, as FFANN does: the options may have changed
   this->_resize_relax(img);
   this->_propagate_relax(img, ppRes, vRes, vVar);
 }

@@ -27,7 +27,7 @@ extensions = [
 # under its root directory).
 
 # Render the outputs stored in the notebooks; never execute them (some, like
-# ffmlp, need a torch-enabled build).
+# ann, need a torch-enabled build).
 nb_execution_mode = "off"
 
 # Render $...$ / $$...$$ LaTeX in the notebooks' markdown cells, and bare

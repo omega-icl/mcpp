@@ -22,8 +22,8 @@ Readers of network files, with no other library.
 
 ``NETIO.read_dict`` reads a network saved as a dictionary by ``torch.save``
 once, into a :class:`NETIO.Dict` that tells its type, sizes and scalings,
-and that :meth:`KAN.set_data` or :meth:`MLP.set_data` turns into a network.
-:meth:`KAN.read_data` and :meth:`MLP.read_data` do both steps from the file
+and that :meth:`KAN.set_data` or :meth:`ANN.set_data` turns into a network.
+:meth:`KAN.read_data` and :meth:`ANN.read_data` do both steps from the file
 name, where nothing else is wanted of the file.
 
 Examples
@@ -32,18 +32,18 @@ Examples
 >>> D = pymcpp.NETIO.read_dict("ackley2d_KAN-TITO-h5-g8x8.pt")
 >>> D.type, D.widths
 ('KANmodel', [2, 5, 1])
->>> NN = pymcpp.KAN() if D.type == "KANmodel" else pymcpp.MLP()
+>>> NN = pymcpp.KAN() if D.type == "KANmodel" else pymcpp.ANN()
 >>> NN.set_data(D)
 )doc");
 
   py::class_<Dict>(pyNETIO, "Dict", R"doc(
 Network read from a dictionary saved by torch.save (see
 :meth:`NETIO.read_dict`): its type, sizes and scalings. The layers are
-turned into a network by :meth:`KAN.set_data` or :meth:`MLP.set_data`.
+turned into a network by :meth:`KAN.set_data` or :meth:`ANN.set_data`.
 )doc")
       .def_readonly("type", &Dict::type, R"doc(
 str: Type of the network, ``"KANmodel"`` (for a :class:`KAN`) or
-``"ANNmodel"`` (for an :class:`MLP`).
+``"ANNmodel"`` (for an :class:`ANN`).
 )doc")
       .def_readonly("widths", &Dict::widths, R"doc(
 list of int: Numbers of inputs, of nodes of each hidden layer, and of
@@ -96,7 +96,7 @@ Parameters
 ----------
 filename : str
     Path to the file.
-activ : MLP.ACTIV_TYPE, optional
+activ : ANN.ACTIV_TYPE, optional
     Activation of the hidden layers of a dense network that does not name
     it. By default, it is the one that matches the bounds held in the file.
 

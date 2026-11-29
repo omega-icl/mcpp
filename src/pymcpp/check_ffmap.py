@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """check_ffmap.py -- networks as external operations of a DAG from Python: mc::FFMAP through its two
-specializations, FFMLP on an MLP and FFKAN on a KAN.
+specializations, FFANN on an ANN and FFKAN on a KAN.
 
 Run against the freshly built module (the `check` CMake target does), it exits non-zero when any check
 fails.  Every check names what it tests and prints what it got, so a failure is a diagnosis, not a flag.
 
 The same checks are run on both operations, each against its network evaluated in plain Python: the
 values in a DAG, alone and inside an expression; the network that the DAG holds -- a copy, returned by
-`map` and by `MLP` or `KAN` -- and what becomes of it when the network is changed and passed again; the
+`map` and by `ANN` or `KAN` -- and what becomes of it when the network is changed and passed again; the
 interval bounds; the Jacobian, forward and backward, and the tangent and adjoint operations that the
 options of the network ask for; the polyhedral relaxations selected by `options.RELAX`; and what Python
 holds of a DAG after the DAG is gone.  Then what is specific to a KAN: its layers given as PWLU edges, the
 PWLU methods that define an edge on the real line, the encodings of the edges, and the data that are
-refused.  Last, `NETIO.read_dict`: a file read once, then given to a KAN or an MLP by `set_data`.
+refused.  Last, `NETIO.read_dict`: a file read once, then given to a KAN or an ANN by `set_data`.
 """
 import gc
 import math
@@ -68,22 +68,22 @@ def dist(A, B):
 
 
 # ------------------------------------------------------------------ the two networks, and their values in Python
-MLP_W = ([[0.1, 1., -1.], [0.2, 0.5, 1.], [-0.3, -1., 0.7]], [[0.1, 1., -2., 0.5], [0.3, -1., 1., 2.]])
+ANN_W = ([[0.1, 1., -1.], [0.2, 0.5, 1.], [-0.3, -1., 0.7]], [[0.1, 1., -2., 0.5], [0.3, -1., 1., 2.]])
 
 
-def mlp_network(scale=1.):
-    NN = mc.MLP()
-    NN.set_data([(MLP_W[0], mc.MLP.TANH),
-                 ([[0.1 * scale, 1., -2., 0.5], [0.3, -1., scale, 2.]], mc.MLP.LINEAR)])
+def ann_network(scale=1.):
+    NN = mc.ANN()
+    NN.set_data([(ANN_W[0], mc.ANN.TANH),
+                 ([[0.1 * scale, 1., -2., 0.5], [0.3, -1., scale, 2.]], mc.ANN.LINEAR)])
     return NN
 
 
-def mlp_reference(x, scale=1.):
-    """Values and Jacobian of mlp_network(scale) at x."""
+def ann_reference(x, scale=1.):
+    """Values and Jacobian of ann_network(scale) at x."""
     W2 = [[0.1 * scale, 1., -2., 0.5], [0.3, -1., scale, 2.]]
-    h = [math.tanh(r[0] + r[1] * x[0] + r[2] * x[1]) for r in MLP_W[0]]
+    h = [math.tanh(r[0] + r[1] * x[0] + r[2] * x[1]) for r in ANN_W[0]]
     y = [r[0] + sum(r[1 + k] * h[k] for k in range(3)) for r in W2]
-    J = [[sum(r[1 + k] * (1. - h[k] ** 2) * MLP_W[0][k][1 + i] for k in range(3)) for i in range(2)] for r in W2]
+    J = [[sum(r[1 + k] * (1. - h[k] ** 2) * ANN_W[0][k][1 + i] for k in range(3)) for i in range(2)] for r in W2]
     return y, J
 
 
@@ -121,7 +121,7 @@ def kan_reference(x, scale=1.):
     return u, J
 
 
-SPECS = [dict(name="FFMLP", tag="MLP", Op=mc.FFMLP, network=mlp_network, reference=mlp_reference),
+SPECS = [dict(name="FFANN", tag="ANN", Op=mc.FFANN, network=ann_network, reference=ann_reference),
          dict(name="FFKAN", tag="KAN", Op=mc.FFKAN, network=kan_network, reference=kan_reference)]
 x0 = [0.3, -0.7]
 points = [[0.3, -0.7], [-0.6, 0.45], [0.85, 0.1], [-0.15, -0.9]]
@@ -280,7 +280,7 @@ check("SEPARATE: more auxiliary variables than on one subdivision", r_sep[1] > r
 # ------------------------------------------------------------------ H. NETIO: a file read once
 section("H. NETIO: a dictionary read once, then given to the network")
 data = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "test", "ML")
-for fname, Net, Op, kind in (("dict_kan_scaled.pt", mc.KAN, mc.FFKAN, "KANmodel"), ("dict_ann_tanh.pt", mc.MLP, mc.FFMLP, "ANNmodel")):
+for fname, Net, Op, kind in (("dict_kan_scaled.pt", mc.KAN, mc.FFKAN, "KANmodel"), ("dict_ann_tanh.pt", mc.ANN, mc.FFANN, "ANNmodel")):
     D = mc.NETIO.read_dict(os.path.join(data, fname))
     check("%s: type" % fname, D.type, kind)
     NF, ND = Net(), Net()
@@ -302,15 +302,30 @@ try:
 except ValueError:
     check("KAN.set_data of a dense network raises, the KAN unchanged", NK.nin, DK.widths[0])
 try:
-    mc.MLP().set_data(DK)
-    check("MLP.set_data of a Kolmogorov-Arnold network raises", False, True)
+    mc.ANN().set_data(DK)
+    check("ANN.set_data of a Kolmogorov-Arnold network raises", False, True)
 except ValueError:
-    check("MLP.set_data of a Kolmogorov-Arnold network raises", True, True)
+    check("ANN.set_data of a Kolmogorov-Arnold network raises", True, True)
 try:
     mc.NETIO.read_dict(os.path.join(data, "missing.pt"))
     check("read_dict of a missing file raises", False, True)
 except RuntimeError:
     check("read_dict of a missing file raises", True, True)
+
+section("I. Former names of the dense network")
+
+import warnings
+
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    check("pymcpp.MLP is pymcpp.ANN", mc.MLP is mc.ANN, True)
+    check("pymcpp.FFMLP is pymcpp.FFANN", mc.FFMLP is mc.FFANN, True)
+    check("each with a DeprecationWarning", [w.category is DeprecationWarning for w in caught], [True, True])
+try:
+    mc.MLPREG
+    check("a name that never existed, or was not kept, raises AttributeError", False, True)
+except AttributeError:
+    check("a name that never existed, or was not kept, raises AttributeError", True, True)
 
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

@@ -3,8 +3,8 @@
 // This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
-#ifndef MC__FFMLPREG_HPP
-#define MC__FFMLPREG_HPP
+#ifndef MC__ANNFIT_HPP
+#define MC__ANNFIT_HPP
 
 #include <algorithm>
 #include <map>
@@ -28,27 +28,27 @@ namespace mc
 
 //! @brief C++ class for multilayer perceptrons whose weights are variables
 ////////////////////////////////////////////////////////////////////////
-//! mc::MLPREG is a C++ class for the evaluation, differentiation and
-//! relaxation of multilayer perceptrons (MLP) as functions of their
+//! mc::ANNFit is a C++ class for the evaluation, differentiation and
+//! relaxation of multilayer perceptrons (mc::ANN) as functions of their
 //! inputs and of their weights and biases -- for training, or for the
 //! estimation of the weights -- that leverages expression trees and
-//! arithmetics available through MC++. It mirrors mc::MLP, whose weights
-//! are data: an MLPREG has the structure of a network -- its number of
+//! arithmetics available through MC++. It mirrors mc::ANN, whose weights
+//! are data: an ANNFit has the structure of a network -- its number of
 //! inputs, and the number of neurons and the activation function of each
 //! layer -- and is evaluated on a vector of operands made of its inputs
 //! followed by its weights (nvar() = nin() + nwei()). The weights are
 //! ordered layer after layer and, in each layer, neuron after neuron: the
 //! bias of the neuron followed by its weights, one per neuron of the
-//! previous layer -- the rows of mc::MLP::set_data, end to end.
+//! previous layer -- the rows of mc::ANN::set_data, end to end.
 //!
 //! The structure is set (set_structure, append_layer) or read with the
 //! weights of a trained network (read_data): from an ONNX file, or from a
 //! TorchScript Module, which can then be evaluated by Torch
 //! (Options::EVALTORCH). The weights read are kept (weights()), and
-//! data() gives the layers of mc::MLP::set_data for any weights.
+//! data() gives the layers of mc::ANN::set_data for any weights.
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
-class MLPREG
+class ANNFit
 ////////////////////////////////////////////////////////////////////////
 {
  public:
@@ -65,7 +65,7 @@ class MLPREG
   //! of each layer, the last one being the output layer
   typedef std::vector<std::pair<size_t, int>> t_Layers;
 
-  //! @brief MLPREG options
+  //! @brief ANNFit options
   struct Options
   {
     //! @brief Default constructor
@@ -131,20 +131,20 @@ class MLPREG
     //! arithmetic, the reverse mode is applied where the outputs are no more
     //! than the operands -- that is, nearly always -- and the forward mode
     //! otherwise with F. (With the weights among the operands, there are far
-    //! more operands than outputs: mc::MLP has F as its default.)
+    //! more operands than outputs: mc::ANN has F as its default.)
     int AUTODIFF;
-    //! @brief Whether the forward symbolic differentiation of an MLPREG
+    //! @brief Whether the forward symbolic differentiation of an ANNFit
     //! operation in a DAG (FAD, SFAD, DFAD) inserts its directional derivative
-    //! along the tangents of its operands, mc::FFTanMLPREG -- one forward pass
-    //! per sweep -- in place of its whole Jacobian, mc::FFGradMLPREG (false).
+    //! along the tangents of its operands, mc::FFTanANNFit -- one forward pass
+    //! per sweep -- in place of its whole Jacobian, mc::FFGradANNFit (false).
     //! With the weights among the operands, the Jacobian has nout()*nvar()
     //! entries, and the passes are always the cheaper
     bool TANGENT;
-    //! @brief Whether the backward symbolic differentiation of an MLPREG
+    //! @brief Whether the backward symbolic differentiation of an ANNFit
     //! operation in a DAG (BAD, SBAD, DBAD) inserts the product of its
     //! transposed Jacobian with the adjoints of its results,
-    //! mc::FFAdjMLPREG -- one backward pass per sweep -- in place of its whole
-    //! Jacobian, mc::FFGradMLPREG (false). The passes are always the cheaper
+    //! mc::FFAdjANNFit -- one backward pass per sweep -- in place of its whole
+    //! Jacobian, mc::FFGradANNFit (false). The passes are always the cheaper
     bool ADJOINT;
     //! @brief Maximum rounds of constraint propagation
     size_t CPMAX;
@@ -207,7 +207,7 @@ class MLPREG
   //! @brief Torch Module read, never evaluated itself
   torch::jit::script::Module _module;
   //! @brief Copies of the Torch Module, one per thread -- not shared with
-  //! the copies of the MLPREG
+  //! the copies of the ANNFit
   std::shared_ptr<TorchPool> _pool;
 
   //! @brief Copy of the Torch Module of the calling thread
@@ -235,7 +235,7 @@ class MLPREG
   {
     if (!t.defined() || (size_t)t.numel() != n)
       throw std::runtime_error(
-          "MLPREG: Torch Module returns " +
+          "ANNFit: Torch Module returns " +
           std::to_string(t.defined() ? t.numel() : 0) + " values where " +
           std::to_string(n) + " are expected\n");
     torch::Tensor const td =
@@ -329,33 +329,33 @@ class MLPREG
   //! @brief Set expression tree
   void _set_dag();
 
-  //! @brief Evaluate MLPREG
+  //! @brief Evaluate ANNFit
   template <typename U>
   void _eval(U const* valin, U* valout) const;
 
-  //! @brief Evaluate MLPREG directional derivative: forward pass with the
+  //! @brief Evaluate ANNFit directional derivative: forward pass with the
   //! values and the tangents of the neurons
   template <typename U>
   void _tang(U const* valin, U const* dirin, U* tanout, U* valout) const;
 
-  //! @brief Evaluate MLPREG adjoint: forward pass keeping the derivative of
+  //! @brief Evaluate ANNFit adjoint: forward pass keeping the derivative of
   //! each activation, then backward pass through the layers
   template <typename U>
   void _adj(U const* valin, U const* wout, U* adjin, U* valout) const;
 
-  //! @brief Evaluate MLPREG Jacobian in reverse mode: forward pass keeping the
+  //! @brief Evaluate ANNFit Jacobian in reverse mode: forward pass keeping the
   //! derivative of each activation, then all the rows of the Jacobian backward
   //! through the layers together
   template <typename U>
   void _jacrev(U const* valin, U* gradout, U* valout) const;
 
-  //! @brief Evaluate MLPREG Jacobian in forward mode, with the FADType of U
+  //! @brief Evaluate ANNFit Jacobian in forward mode, with the FADType of U
   template <typename U>
   void _jacfad(U const* valin, U* gradout, U* valout) const;
 
  public:
   //! @brief Default constructor
-  MLPREG()
+  ANNFit()
       : _nin(0),
         _nout(0),
         _nwei(0),
@@ -371,13 +371,13 @@ class MLPREG
   }
 
   //! @brief Constructor of a structure: see set_structure
-  MLPREG(size_t const nin, t_Layers const& layers) : MLPREG()
+  ANNFit(size_t const nin, t_Layers const& layers) : ANNFit()
   {
     set_structure(nin, layers);
   }
 
   //! @brief Copy constructor
-  MLPREG(MLPREG const& other)
+  ANNFit(ANNFit const& other)
       : options(other.options),
         _nin(other._nin),
         _nout(other._nout),
@@ -398,10 +398,10 @@ class MLPREG
   }
 
   //! @brief Assignment operator: takes the structure, the weights read, the
-  //! options and the Torch Module of another MLPREG; the expression tree is
+  //! options and the Torch Module of another ANNFit; the expression tree is
   //! built again when it is needed
-  MLPREG&
-  operator=(MLPREG const& other)
+  ANNFit&
+  operator=(ANNFit const& other)
   {
     if (this == &other) return *this;
     options = other.options;
@@ -428,7 +428,7 @@ class MLPREG
     return *this;
   }
 
-  virtual ~MLPREG() { delete _dag; }
+  virtual ~ANNFit() { delete _dag; }
 
   //! @brief Reset the structure
   void
@@ -476,9 +476,9 @@ class MLPREG
 
   //! @brief Read the structure and the weights of a network from an ONNX
   //! file (name ending with .onnx), or from a TorchScript Module (with
-  //! Torch), as mc::MLP::read_data does: the weights read are in weights().
+  //! Torch), as mc::ANN::read_data does: the weights read are in weights().
   //! A Module whose layers all have biases may then be evaluated by Torch
-  //! (Options::EVALTORCH). False, with the MLPREG unchanged, where the file
+  //! (Options::EVALTORCH). False, with the ANNFit unchanged, where the file
   //! cannot be read or holds anything else than dense layers with ReLU, tanh
   //! or sigmoid activations (see mc::NETIO); the reason is displayed with
   //! disp
@@ -493,7 +493,7 @@ class MLPREG
   }
 
   //! @brief Layers of the network for the weights wei, in the form of
-  //! mc::MLP::set_data
+  //! mc::ANN::set_data
   NETIO::t_Data
   data(double const* wei) const
   {
@@ -542,7 +542,7 @@ class MLPREG
   static std::string
   tag()
   {
-    return "MLPREG";
+    return "ANNFit";
   }
 
   //! @brief Number of operands: the inputs, then the weights
@@ -560,8 +560,8 @@ class MLPREG
   //! @brief Stamp of the structure -- its layers, the weights read and its
   //! Torch Module if any: a number that no other structure has had, drawn
   //! again whenever the structure is set, appended to, read or reset, and
-  //! kept by the copies and by an MLPREG it is assigned to. The options are
-  //! not part of it. An MLPREG operation that holds a copy of the structure
+  //! kept by the copies and by an ANNFit it is assigned to. The options are
+  //! not part of it. An ANNFit operation that holds a copy of the structure
   //! is identified in a DAG by this stamp: see mc::FFHOME
   size_t
   uid() const
@@ -591,7 +591,7 @@ class MLPREG
     return _dag;
   }
 
-  //! @brief MLPREG evaluation: valout (size nout) at the operands valin (size
+  //! @brief ANNFit evaluation: valout (size nout) at the operands valin (size
   //! nvar: the inputs, then the weights)
   void
   eval(double const* valin, double* valout)
@@ -621,7 +621,7 @@ class MLPREG
     _eval(valin, valout);
   }
 
-  //! @brief MLPREG Jacobian: gradout (size nout*nvar, row-major) at the
+  //! @brief ANNFit Jacobian: gradout (size nout*nvar, row-major) at the
   //! operands valin (size nvar), and the outputs valout if not null
   void grad(double const* valin, double* gradout, double* const valout = nullptr);
   template <typename U>
@@ -634,7 +634,7 @@ class MLPREG
       _jacrev(valin, gradout, valout);
   }
 
-  //! @brief MLPREG directional derivative: tanout (size nout) is the
+  //! @brief ANNFit directional derivative: tanout (size nout) is the
   //! derivative of the outputs at valin along the direction dirin (size nvar)
   void tang(double const* valin, double const* dirin, double* tanout,
             double* const valout = nullptr);
@@ -645,7 +645,7 @@ class MLPREG
     _tang(valin, dirin, tanout, valout);
   }
 
-  //! @brief MLPREG adjoint: adjin (size nvar) is the product of the
+  //! @brief ANNFit adjoint: adjin (size nvar) is the product of the
   //! transposed Jacobian of the outputs at valin with the weights wout (size
   //! nout), i.e. the gradient of the weighted sum of the outputs in the
   //! inputs and the weights
@@ -658,7 +658,7 @@ class MLPREG
     _adj(valin, wout, adjin, valout);
   }
 
-  //! @brief MLPREG reverse evaluation (constraint propagation)
+  //! @brief ANNFit reverse evaluation (constraint propagation)
   bool
   reval(T* valin, T* valout)
   {
@@ -673,7 +673,7 @@ class MLPREG
 
 template <typename T>
 inline bool
-MLPREG<T>::_resize()
+ANNFit<T>::_resize()
 {
   _off.resize(_layers.size());
   _nwei       = 0;
@@ -692,7 +692,7 @@ MLPREG<T>::_resize()
 
 template <typename T>
 inline bool
-MLPREG<T>::read_data(std::string const& filename, bool const disp)
+ANNFit<T>::read_data(std::string const& filename, bool const disp)
 {
   NETIO::t_Data dat;
   std::string msg;
@@ -751,7 +751,7 @@ MLPREG<T>::read_data(std::string const& filename, bool const disp)
     layers.push_back(std::make_pair(layer.size(), activ));
     for (auto const& neuron : layer) wei.insert(wei.end(), neuron.begin(), neuron.end());
   }
-  MLPREG<T> reg;
+  ANNFit<T> reg;
   reg.options           = options;
   reg.options.EVALTORCH = false;
   if (!NETIO::check(dat, msg) ||
@@ -813,7 +813,7 @@ MLPREG<T>::read_data(std::string const& filename, bool const disp)
 
 template <typename T>
 inline void
-MLPREG<T>::_set_dag()
+ANNFit<T>::_set_dag()
 {
   // Nothing to be updated: the same network, and the same forms of ReLU and
   // sigmoid activations
@@ -872,7 +872,7 @@ MLPREG<T>::_set_dag()
 template <typename T>
 template <typename U>
 inline void
-MLPREG<T>::_eval(U const* valin, U* valout) const
+ANNFit<T>::_eval(U const* valin, U* valout) const
 {
   // Work arrays: values of the neurons of two consecutive layers
   static thread_local std::vector<U> wkcur, wkprv;
@@ -907,7 +907,7 @@ MLPREG<T>::_eval(U const* valin, U* valout) const
 template <typename T>
 template <typename U>
 inline void
-MLPREG<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
+ANNFit<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
 {
   // Work arrays: values and tangents of the neurons of two consecutive layers
   static thread_local std::vector<U> wkval, wktan, wkvalprv, wktanprv;
@@ -958,7 +958,7 @@ MLPREG<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
 template <typename T>
 template <typename U>
 inline void
-MLPREG<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
+ANNFit<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
 {
   // Work arrays: values and activation derivatives of the neurons, layer by
   // layer, and the adjoints of two consecutive layers
@@ -1028,7 +1028,7 @@ MLPREG<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
 template <typename T>
 template <typename U>
 inline void
-MLPREG<T>::_jacrev(U const* valin, U* gradout, U* valout) const
+ANNFit<T>::_jacrev(U const* valin, U* gradout, U* valout) const
 {
   // Work arrays: values and activation derivatives of the neurons, layer by
   // layer, and the adjoints of two consecutive layers for every output -- a
@@ -1116,7 +1116,7 @@ MLPREG<T>::_jacrev(U const* valin, U* gradout, U* valout) const
 template <typename T>
 template <typename U>
 inline void
-MLPREG<T>::_jacfad(U const* valin, U* gradout, U* valout) const
+ANNFit<T>::_jacfad(U const* valin, U* gradout, U* valout) const
 {
   size_t const nvar = _nin + _nwei;
   std::vector<FADType<U>> vFin(nvar), vFout(_nout);
@@ -1135,7 +1135,7 @@ MLPREG<T>::_jacfad(U const* valin, U* gradout, U* valout) const
 
 template <typename T>
 inline void
-MLPREG<T>::grad(double const* valin, double* gradout, double* const valout)
+ANNFit<T>::grad(double const* valin, double* gradout, double* const valout)
 {
 #if defined(MC__USE_TORCH)
   if (_torch())
@@ -1177,7 +1177,7 @@ MLPREG<T>::grad(double const* valin, double* gradout, double* const valout)
 
 template <typename T>
 inline void
-MLPREG<T>::tang(double const* valin, double const* dirin, double* tanout,
+ANNFit<T>::tang(double const* valin, double const* dirin, double* tanout,
                 double* const valout)
 {
 #if defined(MC__USE_TORCH)
@@ -1200,7 +1200,7 @@ MLPREG<T>::tang(double const* valin, double const* dirin, double* tanout,
 
 template <typename T>
 inline void
-MLPREG<T>::adj(double const* valin, double const* wout, double* adjin,
+ANNFit<T>::adj(double const* valin, double const* wout, double* adjin,
                double* const valout)
 {
 #if defined(MC__USE_TORCH)
@@ -1226,8 +1226,8 @@ MLPREG<T>::adj(double const* valin, double const* wout, double* adjin,
 
 #if defined(MC__USE_TORCH)
 template <typename T>
-inline typename MLPREG<T>::TorchSlot&
-MLPREG<T>::_slot() const
+inline typename ANNFit<T>::TorchSlot&
+ANNFit<T>::_slot() const
 {
   std::lock_guard<std::mutex> lock(_pool->mtx);
   std::unique_ptr<TorchSlot>& slot = _pool->slots[std::this_thread::get_id()];
@@ -1243,14 +1243,14 @@ MLPREG<T>::_slot() const
       slot->param.push_back(bias);
     }
     if (slot->lin.size() != _layers.size())
-      throw std::runtime_error("MLPREG: Torch Module does not match the structure\n");
+      throw std::runtime_error("ANNFit: Torch Module does not match the structure\n");
   }
   return *slot;
 }
 
 template <typename T>
 inline void
-MLPREG<T>::_torch_load(TorchSlot& slot, double const* wei, bool const grad) const
+ANNFit<T>::_torch_load(TorchSlot& slot, double const* wei, bool const grad) const
 {
   torch::NoGradGuard nograd;
   static thread_local std::vector<double> wkW, wkB;
@@ -1278,7 +1278,7 @@ MLPREG<T>::_torch_load(TorchSlot& slot, double const* wei, bool const grad) cons
 
 template <typename T>
 inline torch::Tensor
-MLPREG<T>::_torch_forward(TorchSlot& slot, double const* valin, bool const grad,
+ANNFit<T>::_torch_forward(TorchSlot& slot, double const* valin, bool const grad,
                           torch::Tensor* tensin) const
 {
   _torch_load(slot, valin + _nin, grad);
@@ -1286,7 +1286,7 @@ MLPREG<T>::_torch_forward(TorchSlot& slot, double const* valin, bool const grad,
   if (grad) tin.set_requires_grad(true);
   torch::Tensor tout = slot.module.forward({tin}).toTensor();
   if (!tout.defined() || (size_t)tout.numel() != _nout)
-    throw std::runtime_error("MLPREG: Torch Module returns " +
+    throw std::runtime_error("ANNFit: Torch Module returns " +
                              std::to_string(tout.defined() ? tout.numel() : 0) +
                              " values where " + std::to_string(_nout) +
                              " are expected\n");
@@ -1296,7 +1296,7 @@ MLPREG<T>::_torch_forward(TorchSlot& slot, double const* valin, bool const grad,
 
 template <typename T>
 inline void
-MLPREG<T>::_torch_row(std::vector<torch::Tensor> const& g, double* row) const
+ANNFit<T>::_torch_row(std::vector<torch::Tensor> const& g, double* row) const
 {
   auto get = [](torch::Tensor const& t, size_t const n, std::vector<double>& v)
   {
@@ -1325,25 +1325,25 @@ MLPREG<T>::_torch_row(std::vector<torch::Tensor> const& g, double* row) const
 }
 #endif
 
-//! @brief External DAG operation on an mc::MLPREG: mc::FFMAP, whose operands
+//! @brief External DAG operation on an mc::ANNFit: mc::FFMAP, whose operands
 //! are the inputs of the network followed by its weights, and whose results
 //! are the outputs of the network. Its differentiation inserts the Jacobian
-//! (mc::FFGradMLPREG), or with mc::MLPREG::Options::TANGENT and ADJOINT the
-//! directional derivative (mc::FFTanMLPREG) and the adjoint (mc::FFAdjMLPREG)
+//! (mc::FFGradANNFit), or with mc::ANNFit::Options::TANGENT and ADJOINT the
+//! directional derivative (mc::FFTanANNFit) and the adjoint (mc::FFAdjANNFit)
 template <typename T = mc::Interval>
-using FFMLPREG = FFMAP<T, MLPREG<T>>;
-//! @brief Jacobian of an mc::MLPREG as an external DAG operation: the
+using FFANNFit = FFMAP<T, ANNFit<T>>;
+//! @brief Jacobian of an mc::ANNFit as an external DAG operation: the
 //! derivative of output k in operand i at position k*nvar+i
 template <typename T = mc::Interval>
-using FFGradMLPREG = FFGradMAP<T, MLPREG<T>>;
-//! @brief Directional derivative of an mc::MLPREG as an external DAG
-//! operation: its operands are those of mc::FFMLPREG followed by a direction
+using FFGradANNFit = FFGradMAP<T, ANNFit<T>>;
+//! @brief Directional derivative of an mc::ANNFit as an external DAG
+//! operation: its operands are those of mc::FFANNFit followed by a direction
 template <typename T = mc::Interval>
-using FFTanMLPREG = FFTanMAP<T, MLPREG<T>>;
-//! @brief Adjoint of an mc::MLPREG as an external DAG operation: its operands
-//! are those of mc::FFMLPREG followed by one weight per output
+using FFTanANNFit = FFTanMAP<T, ANNFit<T>>;
+//! @brief Adjoint of an mc::ANNFit as an external DAG operation: its operands
+//! are those of mc::FFANNFit followed by one weight per output
 template <typename T = mc::Interval>
-using FFAdjMLPREG = FFAdjMAP<T, MLPREG<T>>;
+using FFAdjANNFit = FFAdjMAP<T, ANNFit<T>>;
 
 }  // end namespace mc
 

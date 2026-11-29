@@ -3,6 +3,9 @@
 // This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
+#include <map>
+#include <string>
+
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -75,9 +78,9 @@ void mc_spoly(py::module_&);
 void mc_slift(py::module_&);
 void mc_fflin(py::module_&);
 void mc_netio(py::module_&);
-void mc_ffmlp(py::module_&);
-void mc_ffkan(py::module_&);
-void mc_ffmlpreg(py::module_&);
+void mc_ann(py::module_&);
+void mc_kan(py::module_&);
+void mc_annfit(py::module_&);
 void mc_ffdagext(py::module_&);
 void mc_ffcustom(py::module_&);
 void mc_ffvect(py::module_&);
@@ -140,12 +143,25 @@ worked examples of each arithmetic.
   mc_slift(m);
   mc_fflin(m);
   mc_netio(m);
-  mc_ffmlp(m);
-  mc_ffkan(m);
-  mc_ffmlpreg(m);
+  mc_ann(m);
+  mc_kan(m);
+  mc_annfit(m);
   mc_ffdagext(m);
   mc_ffcustom(m);
   mc_ffvect(m);
+
+  // Former names, kept for one version: pymcpp.MLP and pymcpp.FFMLP are
+  // pymcpp.ANN and pymcpp.FFANN, with a DeprecationWarning
+  m.add_object("__getattr__", py::cpp_function([m](std::string const& name) -> py::object {
+    static std::map<std::string, std::string> const former = {{"MLP", "ANN"}, {"FFMLP", "FFANN"}};
+    auto const it = former.find(name);
+    if (it == former.end())
+      throw py::attribute_error("module 'pymcpp' has no attribute '" + name + "'");
+    if (PyErr_WarnEx(PyExc_DeprecationWarning,
+                     ("pymcpp." + name + " is now pymcpp." + it->second).c_str(), 1) < 0)
+      throw py::error_already_set();  // the warning is turned into an error
+    return m.attr(it->second.c_str());
+  }));
 
   m.attr("__version__") = "5.2.0";
 }

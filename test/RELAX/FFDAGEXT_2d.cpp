@@ -258,7 +258,7 @@ myfunc(const T* x)
          10. * (x[0] / 5. - pow(x[0], 3) - pow(x[1], 5)) *
              exp(-pow(x[0], 2) - pow(x[1], 2)) -
          (1. / 3.) * exp(-pow(x[0] + 1, 2) - pow(x[1], 2));
-  // gnuplot> splot 'test_MLP.out' u
+  // gnuplot> splot 'test_ANN.out' u
   // 1:2:(3*(1-$1)**2*exp(-$1**2-($2+1)**2)-10*($1/5-$1**3-$2**5)*exp(-$1**2-$2**2)-(1/3)*exp(-($1+1)**2-$2**2)-$3)
   // w l
 }

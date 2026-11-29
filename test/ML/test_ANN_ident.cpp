@@ -1,15 +1,15 @@
 // =============================================================================
-// test_MLP_ident.cpp
-// Unit tests for the identification of MLP operations in a DAG. An operation
+// test_ANN_ident.cpp
+// Unit tests for the identification of ANN operations in a DAG. An operation
 // that holds a copy of a network (policy COPY, the default) is identified by
-// the stamp of the network it copied, mc::MLP::uid(): a network changed after
+// the stamp of the network it copied, mc::ANN::uid(): a network changed after
 // its insertion, or another network created at the address of the first, is
 // another operation; an unchanged network, or a copy of it, is the same one.
 // An operation that refers to the network itself (SHALLOW, TRANSFER) is
 // identified by its address. The options are not part of the identification.
 //
 // Build (assuming MC++ headers are on the include path):
-//   g++ -std=c++17 -O2 -I<path-to-mc++> -o test_MLP_ident test_MLP_ident.cpp
+//   g++ -std=c++17 -O2 -I<path-to-mc++> -o test_ANN_ident test_ANN_ident.cpp
 //
 // Each test prints PASS or FAIL and a summary is printed at the end.
 // The process exits with code 0 if every test passes, 1 otherwise.
@@ -29,7 +29,7 @@
 #include "interval.hpp"
 typedef mc::Interval I;
 
-#include "ffmlp.hpp"
+#include "ann.hpp"
 
 typedef mc::McCormick<I> MC;
 using mc::FFGraph;
@@ -107,7 +107,7 @@ typedef std::vector<std::vector<double>> layer;
 // 2 inputs, 3 tanh neurons, 2 linear outputs
 // 2 inputs, 3 tanh neurons, nout linear outputs; the weights follow from seed
 static void
-network(mc::MLP<I>& ANN, size_t const nout, double const seed)
+network(mc::ANN<I>& ANN, size_t const nout, double const seed)
 {
   std::vector<std::vector<double>> layer1(3, std::vector<double>(3)), layer2(nout, std::vector<double>(4));
   for (size_t i = 0; i < 3; ++i)
@@ -120,18 +120,18 @@ network(mc::MLP<I>& ANN, size_t const nout, double const seed)
 
 // the network evaluated outside any DAG
 static std::vector<double>
-direct(mc::MLP<I> const& ANN, std::vector<double> const& x)
+direct(mc::ANN<I> const& ANN, std::vector<double> const& x)
 {
-  mc::MLP<I> copy(ANN);
+  mc::ANN<I> copy(ANN);
   std::vector<double> y(copy.nout());
   copy.eval(x.data(), y.data());
   return y;
 }
 
 static std::vector<double>
-jacobian(mc::MLP<I> const& ANN, std::vector<double> const& x)
+jacobian(mc::ANN<I> const& ANN, std::vector<double> const& x)
 {
-  mc::MLP<I> copy(ANN);
+  mc::ANN<I> copy(ANN);
   std::vector<double> J(copy.nout() * copy.nin());
   copy.grad(x.data(), J.data());
   return J;
@@ -173,12 +173,12 @@ main()
   using namespace test;
   std::printf("Identification of multilayer perceptrons in a DAG\n");
 
-  run("MLP::uid: kept by copies and assignment, drawn again when the network changes", []() -> Result {
-    mc::MLP<I> A, B;
+  run("ANN::uid: kept by copies and assignment, drawn again when the network changes", []() -> Result {
+    mc::ANN<I> A, B;
     if (!A.uid() || A.uid() == B.uid()) return {false, "two new networks"};
     network(A, 2, 1.);
     size_t const uidA = A.uid();
-    mc::MLP<I> C(A);
+    mc::ANN<I> C(A);
     B = A;
     if (C.uid() != uidA || B.uid() != uidA) return {false, "copy or assignment"};
     C.options.SIG2EXP = !C.options.SIG2EXP;
@@ -187,7 +187,7 @@ main()
     // every change draws a stamp never seen, and leaves the copies alone
     A.append_data(std::vector<double>{1., 2., 3.}, A.LINEAR);
     if (!seen.insert(A.uid()).second) return {false, "append_data"};
-    std::vector<std::pair<std::vector<std::vector<double>>, int>> const data = {{{{1., 2., 3.}}, mc::MLP<I>::TANH}};
+    std::vector<std::pair<std::vector<std::vector<double>>, int>> const data = {{{{1., 2., 3.}}, mc::ANN<I>::TANH}};
     if (!A.set_data(data) || !seen.insert(A.uid()).second) return {false, "set_data"};
     A.reset_data();
     if (!seen.insert(A.uid()).second) return {false, "reset_data"};
@@ -202,7 +202,7 @@ main()
     std::vector<std::thread> threads;
     for (size_t t = 0; t < 4; ++t)
       threads.emplace_back([&drawn, t]() {
-        for (size_t k = 0; k < 500; ++k) drawn[t].push_back(mc::MLP<I>().uid());
+        for (size_t k = 0; k < 500; ++k) drawn[t].push_back(mc::ANN<I>().uid());
       });
     for (auto& th : threads) th.join();
     for (auto const& d : drawn)
@@ -214,10 +214,10 @@ main()
   run("COPY: a network changed after its insertion is another operation", []() -> Result {
     FFGraph DAG;
     std::vector<FFVar> X = DAG.add_vars(2);
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     network(ANN, 2, 1.);
     std::vector<double> const y1 = direct(ANN, x0);
-    mc::FFMLP<I> Op;
+    mc::FFANN<I> Op;
     std::vector<FFVar> const Y1 = Op(X, &ANN);
     // other weights, then a further layer and another number of outputs
     network(ANN, 2, 2.);
@@ -240,7 +240,7 @@ main()
   run("COPY: networks succeeding each other at the same address are distinct operations", []() -> Result {
     FFGraph DAG;
     std::vector<FFVar> X = DAG.add_vars(2);
-    std::optional<mc::MLP<I>> slot;
+    std::optional<mc::ANN<I>> slot;
     void const* address = nullptr;
     std::vector<std::vector<FFVar>> Y;
     std::vector<std::vector<double>> y;
@@ -250,7 +250,7 @@ main()
       if (address && address != &*slot) return {false, "test: the address changed"};
       address = &*slot;
       network(*slot, nout, 1.);
-      mc::FFMLP<I> Op;
+      mc::FFANN<I> Op;
       Y.push_back(Op(X, &*slot));
       y.push_back(direct(*slot, x0));
     }
@@ -264,17 +264,17 @@ main()
   run("COPY: an unchanged network, a copy of it and its outputs one by one are the same operation", []() -> Result {
     FFGraph DAG;
     std::vector<FFVar> X = DAG.add_vars(2), Z = DAG.add_vars(2);
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     network(ANN, 3, 1.);
-    mc::FFMLP<I> Op, Op2;
+    mc::FFANN<I> Op, Op2;
     std::vector<FFVar> const Y = Op(X, &ANN);
     if (!same(Y, Op(X, &ANN)) || !same(Y, Op2(X, &ANN))) return {false, "inserted again"};
     std::vector<FFVar> const Yi = {Op2(0, X, &ANN), Op2(1, X, &ANN), Op2(2, X, &ANN)};
     if (!same(Y, Yi) || nops(DAG, Yi) != 1) return {false, "outputs one by one"};
-    mc::MLP<I> const COPY(ANN);
-    mc::MLP<I> ASSIGNED;
+    mc::ANN<I> const COPY(ANN);
+    mc::ANN<I> ASSIGNED;
     ASSIGNED = ANN;
-    mc::MLP<I> copy(COPY);
+    mc::ANN<I> copy(COPY);
     if (!same(Y, Op(X, &copy)) || !same(Y, Op(X, &ASSIGNED))) return {false, "copy of the network"};
     // the options are not part of the identification: the operation found is the one inserted first
     ANN.options.SIG2EXP = !ANN.options.SIG2EXP;
@@ -293,10 +293,10 @@ main()
   run("SHALLOW and TRANSFER: an operation is identified by its network, not by the content", []() -> Result {
     FFGraph DAG;
     std::vector<FFVar> X = DAG.add_vars(2);
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     network(ANN, 2, 1.);
-    mc::MLP<I> TWIN(ANN);  // same content, same stamp, another object
-    mc::FFMLP<I> Op;
+    mc::ANN<I> TWIN(ANN);  // same content, same stamp, another object
+    mc::FFANN<I> Op;
     std::vector<FFVar> const Y = Op(X, &ANN, Op.SHALLOW), YT = Op(X, &TWIN, Op.SHALLOW);
     if (same(Y, YT)) return {false, "two objects taken for one"};
     if (!same(Y, Op(X, &ANN, Op.SHALLOW))) return {false, "inserted again"};
@@ -315,7 +315,7 @@ main()
     std::vector<FFVar> const YC2 = Op(X, &ANN);
     if (same(YC, YC2) || evaluate(DAG, YC2, X, x0) != y2) return {false, "copy after the change"};
     // ownership handed to the DAG: identified by the object too
-    mc::MLP<I>* pANN = new mc::MLP<I>;
+    mc::ANN<I>* pANN = new mc::ANN<I>;
     network(*pANN, 2, 3.);
     std::vector<double> const y3 = direct(*pANN, x0);
     std::vector<FFVar> const YO = Op(X, pANN, Op.TRANSFER);
@@ -328,11 +328,11 @@ main()
     {
       FFGraph DAG;
       std::vector<FFVar> X = DAG.add_vars(2);
-      mc::MLP<I> ANN;
+      mc::ANN<I> ANN;
       network(ANN, 2, 1.);
       ANN.options.TANGENT = ANN.options.ADJOINT = hooks;
-      mc::MLP<I> const OLD(ANN);
-      mc::FFMLP<I> Op;
+      mc::ANN<I> const OLD(ANN);
+      mc::FFANN<I> Op;
       std::vector<FFVar> const Y1 = Op(X, &ANN);
       network(ANN, 2, 2.);
       std::vector<FFVar> const Y2 = Op(X, &ANN);
@@ -346,7 +346,7 @@ main()
       if (!near(evaluate(DAG, DAG.FAD(Y12, X), X, x0), J12)) return {false, hooks ? "FAD with the hooks" : "FAD"};
       if (!near(evaluate(DAG, DAG.BAD(Y12, X), X, x0), J12)) return {false, hooks ? "BAD with the hooks" : "BAD"};
       // the derivative operations of the first network are those of a copy of it
-      mc::MLP<I> old(OLD);
+      mc::ANN<I> old(OLD);
       if (!same(DAG.FAD(Y1, X), DAG.FAD(Op(X, &old), X))) return {false, "derivatives of a copy"};
     }
     // a network that its operation refers to, changed after a first differentiation: the derivative
@@ -355,10 +355,10 @@ main()
     {
       FFGraph DAG;
       std::vector<FFVar> X = DAG.add_vars(2);
-      mc::MLP<I> ANN;
+      mc::ANN<I> ANN;
       network(ANN, 2, 1.);
       ANN.options.TANGENT = ANN.options.ADJOINT = hooks;
-      mc::FFMLP<I> Op;
+      mc::FFANN<I> Op;
       std::vector<FFVar> const Y = Op(X, &ANN, Op.SHALLOW);
       if (!near(evaluate(DAG, DAG.FAD(Y, X), X, x0), jacobian(ANN, x0))) return {false, "SHALLOW: FAD"};
       if (!near(evaluate(DAG, DAG.BAD(Y, X), X, x0), jacobian(ANN, x0))) return {false, "SHALLOW: BAD"};
@@ -370,16 +370,16 @@ main()
   });
 
   run("a copy of the DAG keeps the operations distinct, and finds the networks again", []() -> Result {
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     network(ANN, 2, 1.);
-    mc::MLP<I> OLD(ANN);
+    mc::ANN<I> OLD(ANN);
     std::vector<double> const y1 = direct(ANN, x0);
     std::vector<FFVar> X2(2), Y12(4);
     FFGraph DAG2;
     {
       FFGraph DAG;
       std::vector<FFVar> X = DAG.add_vars(2);
-      mc::FFMLP<I> Op;
+      mc::FFANN<I> Op;
       std::vector<FFVar> Y = Op(X, &ANN);
       network(ANN, 2, 2.);
       std::vector<FFVar> const Y2 = Op(X, &ANN);
@@ -391,7 +391,7 @@ main()
     std::vector<double> const y2 = direct(ANN, x0);
     y12.insert(y12.end(), y2.begin(), y2.end());
     if (evaluate(DAG2, Y12, X2, x0) != y12) return {false, "values in the copy"};
-    mc::FFMLP<I> Op;
+    mc::FFANN<I> Op;
     if (!same(Op(X2, &OLD), {Y12[0], Y12[1]})) return {false, "first network not found in the copy"};
     return {same(Op(X2, &ANN), {Y12[2], Y12[3]}), "second network not found in the copy"};
   });

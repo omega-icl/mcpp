@@ -3,19 +3,19 @@
 
 # # Training a neural network in an MC++ DAG
 # 
-# This tutorial trains a multilayer perceptron (MLP) whose value and gradient are computed by MC++, and then
+# This tutorial trains a multilayer perceptron (`ANNFit`) whose value and gradient are computed by MC++, and then
 # uses the trained network as an ordinary MC++ operation. It goes through five steps:
 # 
 # 1. sample a ground-truth function -- MATLAB's `peaks` -- at Sobol points;
-# 2. define the network with ONNX, read it as an `MLPREG` -- a network whose **weights are variables** -- and
-#    embed it in a DAG with an `FFMLPREG` operation;
+# 2. define the network with ONNX, read it as an `ANNFit` -- a network whose **weights are variables** -- and
+#    embed it in a DAG with an `FFANNFit` operation;
 # 3. train the weights with PyTorch's Adam optimizer, the loss and its gradient in the weights being computed by
 #    evaluating and differentiating the MC++ DAG;
-# 4. define an `MLP` -- a network whose weights are **data** -- from the trained weights;
-# 5. embed the `MLP` in a DAG with an `FFMLP` operation and evaluate it: values, derivatives, bounds and
+# 4. define an `ANN` -- a network whose weights are **data** -- from the trained weights;
+# 5. embed the `ANN` in a DAG with an `FFANN` operation and evaluate it: values, derivatives, bounds and
 #    relaxations.
 # 
-# `MLPREG` and `FFMLPREG` mirror `MLP` and `FFMLP`: the operands of an `MLPREG` are the network inputs followed by
+# `ANNFit` and `FFANNFit` mirror `ANN` and `FFANN`: the operands of an `ANNFit` are the network inputs followed by
 # its weights, so that the same network can be evaluated, differentiated and relaxed in its weights. PyTorch is
 # used here for the definition of the network and for the optimizer only.
 # 
@@ -74,11 +74,11 @@ ax.set_title("peaks and the Sobol samples"); ax.set_xlabel("x"); ax.set_ylabel("
 plt.show()
 
 
-# ## 2. The network: from ONNX to an `MLPREG` in a DAG
+# ## 2. The network: from ONNX to an `ANNFit` in a DAG
 # 
 # The architecture is defined in PyTorch -- 2 inputs, 3 hidden layers of 40 neurons with tanh activation (ReLU
-# works as well), 1 linear output -- and exported to an ONNX file. `MLPREG.read_data` reads its structure, and its
-# initial weights, which PyTorch drew at random, into `MLPREG.weights`. The ONNX file could as well come from Keras,
+# works as well), 1 linear output -- and exported to an ONNX file. `ANNFit.read_data` reads its structure, and its
+# initial weights, which PyTorch drew at random, into `ANNFit.weights`. The ONNX file could as well come from Keras,
 # scikit-learn or any other framework that exports ONNX.
 
 # In[ ]:
@@ -114,39 +114,39 @@ def export_onnx(net, path, nin):
                 nodes.append(helper.make_node({"Tanh": "Tanh", "ReLU": "Relu"}[type(m).__name__], [cur], [out]))
             cur = out
         nodes[-1].output[0] = "y"
-        graph = helper.make_graph(nodes, "mlp", [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, nin])],
+        graph = helper.make_graph(nodes, "ann", [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, nin])],
                                   [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 1])], inits)
         onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]), path)
 
 export_onnx(net, "peaks_mlp.onnx", 2)
 
-REG = mc.MLPREG()
+REG = mc.ANNFit()
 REG.read_data("peaks_mlp.onnx")
 print("inputs:", REG.nin, "| layers (neurons, activation):", REG.layers, "| outputs:", REG.nout)
 print("weights and biases:", REG.nwei, "| operands (inputs, then weights):", REG.nvar)
 
 
-# The weights of an `MLPREG` are ordered layer after layer and, in each layer, neuron after neuron: the bias of
+# The weights of an `ANNFit` are ordered layer after layer and, in each layer, neuron after neuron: the bias of
 # the neuron followed by its weights, one per neuron of the previous layer. These are the rows `[bias, w_1, ...,
-# w_n]` that `MLP.set_data` takes, end to end. The weights read from the ONNX file are those of the PyTorch
+# w_n]` that `ANN.set_data` takes, end to end. The weights read from the ONNX file are those of the PyTorch
 # network in this ordering:
 
 # In[ ]:
 
 
 def flatten(net):
-    # weights of a Sequential in the ordering of MLPREG
+    # weights of a Sequential in the ordering of ANNFit
     return np.concatenate([np.hstack([m.bias.detach().numpy()[:, None], m.weight.detach().numpy()]).ravel()
                            for m in net if isinstance(m, torch.nn.Linear)])
 
 print("largest difference:", np.max(np.abs(flatten(net) - np.array(REG.weights))))
 
 
-# The DAG has variables for the scaled inputs $X$, the weights $W$ and the scaled target $T$. The `FFMLPREG`
+# The DAG has variables for the scaled inputs $X$, the weights $W$ and the scaled target $T$. The `FFANNFit`
 # operation gives the network output $Y(X,W)$, and the loss at one data point is the squared error
 # $\ell = (Y-T)^2$. Its gradient in the weights is a symbolic derivative in the same DAG (`bdiff`). With
-# `MLPREG.options.ADJOINT`, the backward differentiation inserts the *adjoint* of the network -- one backward pass
-# through the layers, an `AdjMLPREG` operation -- instead of its whole Jacobian, which has as many entries as there
+# `ANNFit.options.ADJOINT`, the backward differentiation inserts the *adjoint* of the network -- one backward pass
+# through the layers, an `AdjANNFit` operation -- instead of its whole Jacobian, which has as many entries as there
 # are weights: always the cheaper here.
 
 # In[ ]:
@@ -159,7 +159,7 @@ X = DAG.add_vars(REG.nin, "X")    # scaled inputs
 W = DAG.add_vars(REG.nwei, "W")   # weights and biases
 T = DAG.add_var("T")              # scaled target
 
-OpREG = mc.FFMLPREG()
+OpREG = mc.FFANNFit()
 Y = OpREG(X, W, REG)[0]           # network output
 Loss = mc.sqr(Y - T)              # squared error at one data point
 
@@ -235,30 +235,30 @@ ax.set_xlabel("epoch"); ax.set_ylabel("mean squared error (scaled)")
 plt.show()
 
 
-# ## 4. An `MLP` from the trained weights
+# ## 4. An `ANN` from the trained weights
 # 
-# `MLPREG.data(w)` gives the layers of the network for the weights `w`, in the form that `MLP.set_data` takes. The
-# `MLP` holds them as data. At any input, it evaluates as the `MLPREG` with the trained weights:
+# `ANNFit.data(w)` gives the layers of the network for the weights `w`, in the form that `ANN.set_data` takes. The
+# `ANN` holds them as data. At any input, it evaluates as the `ANNFit` with the trained weights:
 
 # In[ ]:
 
 
 wtrained = w.detach().tolist()
-NN = mc.MLP()
+NN = mc.ANN()
 NN.set_data(REG.data(wtrained))
-print("MLP:", NN.nin, "inputs,", NN.nhid, "hidden layers,", NN.nout, "output")
+print("ANN:", NN.nin, "inputs,", NN.nhid, "hidden layers,", NN.nout, "output")
 
 xs = [0.25, -0.5]
 D1 = mc.FFGraph(); X1 = D1.add_vars(2)
-y_mlp = D1.eval(mc.FFMLP()(X1, NN), X1, xs)[0]
+y_ann = D1.eval(mc.FFANN()(X1, NN), X1, xs)[0]
 y_reg = REG.eval(xs + wtrained)[0]
-print(f"at (x,y) = {xs}: MLP {y_mlp:.15f}, MLPREG {y_reg:.15f}")
+print(f"at (x,y) = {xs}: ANN {y_ann:.15f}, ANNFit {y_reg:.15f}")
 
 
-# ## 5. The trained `MLP` in a DAG
+# ## 5. The trained `ANN` in a DAG
 # 
-# The `FFMLP` operation embeds the network in a DAG, with the scaling of the inputs and the output written as
-# ordinary DAG expressions: $\hat f(x,y) = \bar f + \sigma\, \mathrm{MLP}(x/3, y/3)$. The DAG is evaluated on a
+# The `FFANN` operation embeds the network in a DAG, with the scaling of the inputs and the output written as
+# ordinary DAG expressions: $\hat f(x,y) = \bar f + \sigma\, \mathrm{ANN}(x/3, y/3)$. The DAG is evaluated on a
 # 121 x 121 grid in one `veval` call, and compared with `peaks`:
 
 # In[ ]:
@@ -266,7 +266,7 @@ print(f"at (x,y) = {xs}: MLP {y_mlp:.15f}, MLPREG {y_reg:.15f}")
 
 DAG2 = mc.FFGraph()
 Z = DAG2.add_vars(2, "Z")                    # x, y in [-3,3]^2
-OpNN = mc.FFMLP()
+OpNN = mc.FFANN()
 Fhat = fmean + fstd * OpNN([Z[0] / xscale, Z[1] / xscale], NN)[0]
 
 grid = np.column_stack([GX.ravel(), GY.ravel()]).tolist()
@@ -277,7 +277,7 @@ print(f"on the grid: RMS error {np.sqrt(np.mean(err**2)):.3f}, largest error {np
 
 fig, axs = plt.subplots(1, 3, figsize=(14, 4))
 emax = np.max(np.abs(err))
-for ax, Z_, title in zip(axs, [FG, FH, err], ["peaks", "trained MLP in the MC++ DAG", "error"]):
+for ax, Z_, title in zip(axs, [FG, FH, err], ["peaks", "trained ANN in the MC++ DAG", "error"]):
     if title == "error":
         cs = ax.contourf(GX, GY, Z_, levels=np.linspace(-emax, emax, 31), cmap="RdBu_r")
     else:

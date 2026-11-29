@@ -1,13 +1,13 @@
 // =============================================================================
-// test_MLP_tangent.cpp
+// test_ANN_tangent.cpp
 // Unit tests for the directional derivative of multilayer perceptrons:
-// mc::MLP::tang, the external operation mc::FFTanMLP, and the forward
-// symbolic differentiation of mc::FFMLP through the tangent hook
-// (FFOp::has_tangent / FFOp::tangent) when mc::MLP::Options::TANGENT is set,
-// against the Jacobian operation mc::FFGradMLP that it replaces.
+// mc::ANN::tang, the external operation mc::FFTanANN, and the forward
+// symbolic differentiation of mc::FFANN through the tangent hook
+// (FFOp::has_tangent / FFOp::tangent) when mc::ANN::Options::TANGENT is set,
+// against the Jacobian operation mc::FFGradANN that it replaces.
 //
 // Build (assuming MC++ headers are on the include path):
-//   g++ -std=c++17 -O2 -I<path-to-mc++> -o test_MLP_tangent test_MLP_tangent.cpp
+//   g++ -std=c++17 -O2 -I<path-to-mc++> -o test_ANN_tangent test_ANN_tangent.cpp
 //
 // Each test prints PASS or FAIL and a summary is printed at the end.
 // The process exits with code 0 if every test passes, 1 otherwise.
@@ -24,7 +24,7 @@
 #include "interval.hpp"
 typedef mc::Interval I;
 
-#include "ffmlp.hpp"
+#include "ann.hpp"
 
 typedef mc::McCormick<I> MC;
 using mc::FFGraph;
@@ -99,7 +99,7 @@ run(std::string const& name, std::function<Result()> fn)
 // each neuron is a bias followed by the weights of the previous layer
 // -----------------------------------------------------------------------------
 static void
-network(mc::MLP<I>& ANN, bool const tangent)
+network(mc::ANN<I>& ANN, bool const tangent)
 {
   ANN.append_data({{0.1, 0.8, -0.5}, {-0.3, 0.4, 0.9}, {0.2, -0.7, 0.6}}, ANN.TANH, true);
   ANN.append_data({{0.05, 1.2, -0.4, 0.3}, {-0.1, -0.6, 0.7, 0.5}}, ANN.SIGMOID);
@@ -109,7 +109,7 @@ network(mc::MLP<I>& ANN, bool const tangent)
 
 // Network with the other activation functions: ReLU, sigmoid in its exponential form, and tanh outputs
 static void
-network2(mc::MLP<I>& ANN)
+network2(mc::ANN<I>& ANN)
 {
   ANN.append_data({{0.1, 0.8, -0.5}, {-0.3, 0.4, 0.9}, {0.2, -0.7, 0.6}}, ANN.RELU, true);
   ANN.append_data({{0.05, 1.2, -0.4, 0.3}, {-0.1, -0.6, 0.7, 0.5}}, ANN.SIGMOID);
@@ -119,7 +119,7 @@ network2(mc::MLP<I>& ANN)
 
 // Network with 2 inputs, two hidden layers of 20 tanh neurons, and nout linear outputs
 static void
-network3(mc::MLP<I>& ANN, size_t const nout)
+network3(mc::ANN<I>& ANN, size_t const nout)
 {
   std::vector<std::vector<double>> layer1(20, std::vector<double>(3)), layer2(20, std::vector<double>(21)),
       layer3(nout, std::vector<double>(21));
@@ -167,7 +167,7 @@ main()
 #if defined(MC__DAG_FADIFF) || defined(MC__DAG_BADIFF)
   // The tangent and adjoint hooks belong to the default differentiation engines: the legacy engines, in
   // FADBAD++ arithmetic, do not call them
-  std::printf("test_MLP_tangent: skipped with MC__DAG_FADIFF or MC__DAG_BADIFF, the hooks belong to the default engines\n");
+  std::printf("test_ANN_tangent: skipped with MC__DAG_FADIFF or MC__DAG_BADIFF, the hooks belong to the default engines\n");
   return 0;
 #endif
 
@@ -177,8 +177,8 @@ main()
 
   std::printf("Directional derivative of multilayer perceptrons\n");
 
-  run("MLP::tang against the Jacobian of MLP::grad", []() -> Result {
-    mc::MLP<I> ANN;
+  run("ANN::tang against the Jacobian of ANN::grad", []() -> Result {
+    mc::ANN<I> ANN;
     network(ANN, false);
     for (auto const& x : points)
     {
@@ -191,8 +191,8 @@ main()
     return {true, ""};
   });
 
-  run("MLP::tang with ReLU, exponential-form sigmoid and tanh output activations", []() -> Result {
-    mc::MLP<I> ANN;
+  run("ANN::tang with ReLU, exponential-form sigmoid and tanh output activations", []() -> Result {
+    mc::ANN<I> ANN;
     network2(ANN);
     for (auto const& x : points)
     {
@@ -212,22 +212,22 @@ main()
     return {true, ""};
   });
 
-  run("FAD: same derivatives with Options::TANGENT, through FFTanMLP operations", []() -> Result {
-    mc::MLP<I> ANN, ANNT;
+  run("FAD: same derivatives with Options::TANGENT, through FFTanANN operations", []() -> Result {
+    mc::ANN<I> ANN, ANNT;
     network(ANN, false);
     network(ANNT, true);
     FFGraph DAG;
     std::vector<FFVar> Q = DAG.add_vars(3);
     // inputs as expressions of the independents, outputs in further expressions
     std::vector<FFVar> const X = {Q[0] * Q[1], Q[1] - 2. * Q[2]};
-    mc::FFMLP<I> Op, OpT;
+    mc::FFANN<I> Op, OpT;
     std::vector<FFVar> const Y = Op(X, &ANN), YT = OpT(X, &ANNT);
     std::vector<FFVar> const F = {Y[0] * Y[1] + Q[2], exp(Y[1])}, FT = {YT[0] * YT[1] + Q[2], exp(YT[1])};
     std::vector<FFVar> const dF = DAG.FAD(F, Q), dFT = DAG.FAD(FT, Q);
     std::string const ops = operations(DAG, dF), opsT = operations(DAG, dFT);
-    if (ops.find("GradMLP") == std::string::npos || ops.find("TanMLP") != std::string::npos)
+    if (ops.find("GradANN") == std::string::npos || ops.find("TanANN") != std::string::npos)
       return {false, "operations without the option: " + ops};
-    if (opsT.find("TanMLP") == std::string::npos || opsT.find("GradMLP") != std::string::npos)
+    if (opsT.find("TanANN") == std::string::npos || opsT.find("GradANN") != std::string::npos)
       return {false, "operations with the option: " + opsT};
     for (auto const& p : points)
     {
@@ -238,13 +238,13 @@ main()
   });
 
   run("SFAD and DFAD: same derivatives with Options::TANGENT", []() -> Result {
-    mc::MLP<I> ANN, ANNT;
+    mc::ANN<I> ANN, ANNT;
     network(ANN, false);
     network(ANNT, true);
     FFGraph DAG;
     std::vector<FFVar> Q = DAG.add_vars(3), D = DAG.add_vars(3);
     std::vector<FFVar> const X = {Q[0] * Q[1], sqr(Q[1])};  // Q[2] does not reach the network
-    mc::FFMLP<I> Op, OpT;
+    mc::FFANN<I> Op, OpT;
     std::vector<FFVar> const F = Op(X, &ANN), FT = OpT(X, &ANNT);
     auto [r0, c0, v0] = DAG.SFAD(F, Q);
     auto [r1, c1, v1] = DAG.SFAD(FT, Q);
@@ -270,7 +270,7 @@ main()
     {
       FFGraph DAG;
       std::vector<FFVar> Q = DAG.add_vars(4), D = DAG.add_vars(4);
-      mc::MLP<I> ANN, ANNT;
+      mc::ANN<I> ANN, ANNT;
       network3(ANN, nout);
       network3(ANNT, nout);
       ANNT.options.TANGENT = true;
@@ -283,19 +283,19 @@ main()
           X[0] += Q[j] * Q[0];
           X[1] *= Q[j];
         }
-        mc::FFMLP<I> Op, OpT;
+        mc::FFANN<I> Op, OpT;
         std::vector<FFVar> const F = Op(X, &ANN), FT = OpT(X, &ANNT);
         if (OpT.has_tangent(nsweep) != (nsweep <= nmax))
           return {false, std::to_string(nout) + " outputs, " + std::to_string(nsweep) + " sweeps: has_tangent"};
         std::vector<FFVar> const dF = DAG.FAD(F, Q), dFT = DAG.FAD(FT, Q);
         std::string const ops = operations(DAG, dFT);
-        bool const tan = (ops.find("TanMLP") != std::string::npos), grad = (ops.find("GradMLP") != std::string::npos);
+        bool const tan = (ops.find("TanANN") != std::string::npos), grad = (ops.find("GradANN") != std::string::npos);
         if (tan != (nsweep <= nmax) || grad == tan)
           return {false, std::to_string(nout) + " outputs, " + std::to_string(nsweep) + " sweeps: " + ops};
         if (!near(evaluate(DAG, dFT, Q, q), evaluate(DAG, dF, Q, q))) return {false, "derivatives differ"};
         // a directional derivative is one sweep, whatever the number of independents
         std::string const opsdir = operations(DAG, DAG.DFAD(FT, Q, D));
-        if ((opsdir.find("TanMLP") != std::string::npos) != (nmax >= 1))
+        if ((opsdir.find("TanANN") != std::string::npos) != (nmax >= 1))
           return {false, std::to_string(nout) + " outputs, one direction: " + opsdir};
       }
     }
@@ -303,30 +303,30 @@ main()
   });
 
   run("BAD: the Jacobian operation either way", []() -> Result {
-    mc::MLP<I> ANNT;
+    mc::ANN<I> ANNT;
     network(ANNT, true);
     FFGraph DAG;
     std::vector<FFVar> Q = DAG.add_vars(2);
-    mc::FFMLP<I> OpT;
+    mc::FFANN<I> OpT;
     std::vector<FFVar> const FT = OpT({Q[0] * Q[1], Q[1]}, &ANNT);
     std::vector<FFVar> const dFb = DAG.BAD(FT, Q), dFf = DAG.FAD(FT, Q);
     std::string const ops = operations(DAG, dFb);
-    if (ops.find("GradMLP") == std::string::npos || ops.find("TanMLP") != std::string::npos)
+    if (ops.find("GradANN") == std::string::npos || ops.find("TanANN") != std::string::npos)
       return {false, "operations: " + ops};
     for (auto const& q : points)
       if (!near(evaluate(DAG, dFb, Q, q), evaluate(DAG, dFf, Q, q))) return {false, "derivatives differ"};
     return {true, ""};
   });
 
-  run("FFTanMLP defined directly, and in a copy of the DAG", []() -> Result {
-    mc::MLP<I> ANN;
+  run("FFTanANN defined directly, and in a copy of the DAG", []() -> Result {
+    mc::ANN<I> ANN;
     network(ANN, false);
     std::vector<FFVar> X2(2), D2(2), T2(2);
     FFGraph DAG2;
     {
       FFGraph DAG;
       std::vector<FFVar> X = DAG.add_vars(2), D = DAG.add_vars(2);
-      mc::FFTanMLP<I> OpTan;
+      mc::FFTanANN<I> OpTan;
       std::vector<FFVar> const T = OpTan(X, D, &ANN);
       std::vector<FFVar> XD = X;
       XD.insert(XD.end(), D.begin(), D.end());
@@ -347,11 +347,11 @@ main()
   });
 
   run("interval and McCormick evaluation of the derivatives enclose their values", []() -> Result {
-    mc::MLP<I> ANNT;
+    mc::ANN<I> ANNT;
     network(ANNT, true);
     FFGraph DAG;
     std::vector<FFVar> Q = DAG.add_vars(2);
-    mc::FFMLP<I> OpT;
+    mc::FFANN<I> OpT;
     OpT.options.RELAX = {OpT.options.MC};
     std::vector<FFVar> const FT = OpT({Q[0] + Q[1], Q[0] * Q[1]}, &ANNT);
     std::vector<FFVar> const dFT = DAG.FAD(FT, Q);
@@ -375,12 +375,12 @@ main()
     return {true, ""};
   });
 
-  run("a second differentiation is refused, as for FFGradMLP", []() -> Result {
-    mc::MLP<I> ANNT;
+  run("a second differentiation is refused, as for FFGradANN", []() -> Result {
+    mc::ANN<I> ANNT;
     network(ANNT, true);
     FFGraph DAG;
     std::vector<FFVar> Q = DAG.add_vars(2);
-    mc::FFMLP<I> OpT;
+    mc::FFANN<I> OpT;
     std::vector<FFVar> const FT  = OpT(Q, &ANNT);
     std::vector<FFVar> const dFT = DAG.FAD(FT, Q);
     bool refused = false;

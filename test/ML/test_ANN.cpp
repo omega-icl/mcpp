@@ -6,8 +6,8 @@
 #undef ANALYSE_RATE   // <-- specify whether to analyse rate of convergence
 #undef ANALYSE_TIME   // <-- specify whether to analyse computational time
 
-#undef MC__FFMLP_CHECK
-#undef MC__FFMLP_DEBUG
+#undef MC__ANN_CHECK
+#undef MC__ANN_DEBUG
 
 ////////////////////////////////////////////////////////////////////////
 
@@ -36,7 +36,7 @@ typedef boost::numeric::interval<double, T_boost_policy> I;
 typedef mc::Interval I;
 #endif
 
-#include "ffmlp.hpp"
+#include "ann.hpp"
 
 typedef mc::McCormick<I> MC;
 
@@ -96,7 +96,7 @@ main()
   try
   {
     // Create ANN
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     ANN.options.RELU2ABS = false;
     unsigned l           = 0;
     for (auto const& layer : MLPCOEF)
@@ -110,23 +110,23 @@ main()
     DAG.options.MAXTHREAD    = 0;
     std::vector<mc::FFVar> X = DAG.add_vars(NX, "X");
 
-    mc::FFMLP<I> OpMLP;
-    OpMLP.options.RELAX     = {OpMLP.options.AUX};  // SCM PWLS PWCS MC AUX INT
-    OpMLP.options.SCMODORD  = 3;
-    OpMLP.options.SCBERNORD = 0;
-    OpMLP.options.PWCDIV    = 64;
-    OpMLP.options.PWCREL    = 0;
-    OpMLP.options.PWCSLOPE  = 0;
+    mc::FFANN<I> OpANN;
+    OpANN.options.RELAX     = {OpANN.options.AUX};  // SCM PWLS PWCS MC AUX INT
+    OpANN.options.SCMODORD  = 3;
+    OpANN.options.SCBERNORD = 0;
+    OpANN.options.PWCDIV    = 64;
+    OpANN.options.PWCREL    = 0;
+    OpANN.options.PWCSLOPE  = 0;
     mc::PWCU::options.SLOPEUSE      = 2;
-    OpMLP.options.PWCSUP.USE_SHADOW = 1;
-    OpMLP.options.PWCSHADOW         = 1;
-    OpMLP.options.PWLINI            = 8;
-    OpMLP.options.PWLREL            = 0;
-    OpMLP.options.PWLSUP.USE_SHADOW = 1;
-    OpMLP.options.PWLSHADOW         = 1;
+    OpANN.options.PWCSUP.USE_SHADOW = 1;
+    OpANN.options.PWCSHADOW         = 1;
+    OpANN.options.PWLINI            = 8;
+    OpANN.options.PWLREL            = 0;
+    OpANN.options.PWLSUP.USE_SHADOW = 1;
+    OpANN.options.PWLSHADOW         = 1;
     mc::PWLU::options.BKPTATOL = mc::PWLU::options.BKPTRTOL = 1e-14;
     mc::PWLU::options.REDUCEMETH                            = 0;
-    std::vector<mc::FFVar> Y{OpMLP(0, X, &ANN, OpMLP.COPY)};
+    std::vector<mc::FFVar> Y{OpANN(0, X, &ANN, OpANN.COPY)};
 
     // Create and display subgraph
     auto SgY = DAG.subgraph(Y);
@@ -166,7 +166,7 @@ main()
     std::vector<I> IX{I(X1L, X1U), I(X2L, X2U)};
 
     // Sparse Chebyhev model
-    SCM scmod(OpMLP.options.SCMODORD);
+    SCM scmod(OpANN.options.SCMODORD);
     std::vector<SCV> SCX{SCV(&scmod, 0, IX[0]), SCV(&scmod, 1, IX[1])}, SCY;
     DAG.eval(SgY, Y, SCY, X, SCX);
     std::cout << "Y = " << SCY[0] << std::endl;
@@ -203,11 +203,11 @@ main()
     PWCSM pwcmod(NX);
     pwcmod.options.PROD_METH  = PWCSM::Options::PARTIAL;  // FULL;//LOG;//NONE;
     pwcmod.options.PROD_CUT   = 0;
-    pwcmod.options.USE_SHADOW = 1;  // OpMLP.options.PWCSHADOW;
-    // pwcmod.options.USE_SLOPE  = 1;//OpMLP.options.PWCSLOPE;
+    pwcmod.options.USE_SHADOW = 1;  // OpANN.options.PWCSHADOW;
+    // pwcmod.options.USE_SLOPE  = 1;//OpANN.options.PWCSLOPE;
     std::vector<PWCSV> PWCSVX{
-        PWCSV(pwcmod, 0, I(X1L, X1U), OpMLP.options.PWCDIV),
-        PWCSV(pwcmod, 1, I(X2L, X2U), OpMLP.options.PWCDIV)},
+        PWCSV(pwcmod, 0, I(X1L, X1U), OpANN.options.PWCDIV),
+        PWCSV(pwcmod, 1, I(X2L, X2U), OpANN.options.PWCDIV)},
         PWCSVY;
     DAG.eval(SgY, Y, PWCSVY, X, PWCSVX);
     std::cout << "Y = " << PWCSVY[0] << std::endl;
@@ -217,19 +217,19 @@ main()
     pwlmod.options.PROD_METH =
         PWLSM::Options::PARTIAL;  // PARTIAL;//FULL;//LOG;//NONE;
     pwlmod.options.PROD_CUT   = 0;
-    pwlmod.options.USE_SHADOW = 1;  // OpMLP.options.PWLSHADOW;
+    pwlmod.options.USE_SHADOW = 1;  // OpANN.options.PWLSHADOW;
     pwlmod.options.OPT_SHADOW = 1;
     pwlmod.options.MAX_SUBDIV = 16;  // 0;
     std::vector<PWLSV> PWLSVX{
-        PWLSV(pwlmod, 0, I(X1L, X1U), OpMLP.options.PWLINI),
-        PWLSV(pwlmod, 1, I(X2L, X2U), OpMLP.options.PWLINI)},
+        PWLSV(pwlmod, 0, I(X1L, X1U), OpANN.options.PWLINI),
+        PWLSV(pwlmod, 1, I(X2L, X2U), OpANN.options.PWLINI)},
         PWLSVY;
     DAG.eval(SgY, Y, PWLSVY, X, PWLSVX);
     std::cout << "Y = " << PWLSVY[0] << std::endl;
 
 #ifdef SAVE_RESULTS
     // Repeated calculations at grid points
-    std::ofstream resfile("test_MLP.out", std::ios_base::out);
+    std::ofstream resfile("test_ANN.out", std::ios_base::out);
     resfile << std::scientific << std::setprecision(5) << std::right;
 
     int const NPTS = 40;

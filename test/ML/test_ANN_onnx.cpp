@@ -3,8 +3,8 @@
 // This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
-// Networks read from ONNX files by mc::MLP::read_data (mc::NETIO::read_onnx), against their values computed
-// by ONNX Runtime (onnx_values.txt, from test_MLP_onnx.py), and the models that must be refused.
+// Networks read from ONNX files by mc::ANN::read_data (mc::NETIO::read_onnx), against their values computed
+// by ONNX Runtime (onnx_values.txt, from test_ANN_onnx.py), and the models that must be refused.
 
 #include <cmath>
 #include <fstream>
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "ffmlp.hpp"
+#include "ann.hpp"
 #include "interval.hpp"
 
 typedef mc::Interval I;
@@ -33,11 +33,11 @@ main()
   std::ifstream is("onnx_values.txt");
   if (!is)
   {
-    std::cout << "onnx_values.txt not found: run test_MLP_onnx.py\n";
+    std::cout << "onnx_values.txt not found: run test_ANN_onnx.py\n";
     return 1;
   }
   std::string line, last;
-  mc::MLP<I> mlp;
+  mc::ANN<I> ann;
   while (std::getline(is, line))
   {
     std::istringstream ls(line);
@@ -49,15 +49,15 @@ main()
     for (auto& yi : y) ls >> yi;
     if (name != last)
     {
-      bool const ok = mlp.read_data(name);
-      check(ok && mlp.nin() == nin && mlp.nout() == nout,
-            name + ": read, " + std::to_string(mlp.nin()) + " inputs, " +
-                std::to_string(mlp.nhid()) + " hidden layers, " +
-                std::to_string(mlp.nout()) + " outputs");
+      bool const ok = ann.read_data(name);
+      check(ok && ann.nin() == nin && ann.nout() == nout,
+            name + ": read, " + std::to_string(ann.nin()) + " inputs, " +
+                std::to_string(ann.nhid()) + " hidden layers, " +
+                std::to_string(ann.nout()) + " outputs");
       last = name;
     }
-    if (mlp.nin() != nin || mlp.nout() != nout) continue;
-    mlp.eval(x.data(), v.data());
+    if (ann.nin() != nin || ann.nout() != nout) continue;
+    ann.eval(x.data(), v.data());
     // ONNX Runtime evaluates in the precision of the model, single (or half)
     // precision in most of them
     double const tol = (name.find("float16") != std::string::npos ? 2e-2
@@ -86,18 +86,18 @@ main()
   }
 
   // A refused file leaves the network as it was
-  mc::MLP<I> mlp2;
-  mlp2.read_data("onnx_torch_tanh.onnx");
-  size_t const uid = mlp2.uid();
-  check(!mlp2.read_data("onnx_bad_skip.onnx") && mlp2.uid() == uid && mlp2.nin() == 3,
+  mc::ANN<I> ann2;
+  ann2.read_data("onnx_torch_tanh.onnx");
+  size_t const uid = ann2.uid();
+  check(!ann2.read_data("onnx_bad_skip.onnx") && ann2.uid() == uid && ann2.nin() == 3,
         "a refused file leaves the network as it was");
 
   // The network of an ONNX file has no Torch Module: EVALTORCH has no effect
-  mlp2.options.EVALTORCH = true;
+  ann2.options.EVALTORCH = true;
   std::vector<double> x = {0.1, -0.2, 0.3}, y1(2), y2(2);
-  mlp2.eval(x.data(), y1.data());
-  mlp2.options.EVALTORCH = false;
-  mlp2.eval(x.data(), y2.data());
+  ann2.eval(x.data(), y1.data());
+  ann2.options.EVALTORCH = false;
+  ann2.eval(x.data(), y2.data());
   check(y1 == y2, "no Torch Module with an ONNX file: EVALTORCH has no effect");
 
   std::cout << "\n=== Results: " << npass << "/" << npass + nfail << " passed ===\n";

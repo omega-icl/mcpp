@@ -57,7 +57,7 @@ struct ffhome_nooptions
 ////////////////////////////////////////////////////////////////////////
 //! mc::FFHOME is the base class of the external operations of MC++ and of
 //! the libraries built on it that hold an object of type O -- a network
-//! (mc::FFMLP), an expression tree (mc::FFDAGEXT), a solver (CANON's
+//! (mc::FFANN), an expression tree (mc::FFDAGEXT), a solver (CANON's
 //! FFNLPSLV) -- and options of type OPT for the operations on it.
 //!
 //! <b>Home of an object in a DAG.</b> A class of operations that calls
@@ -78,7 +78,7 @@ struct ffhome_nooptions
 //!   identifies an operation. A handle that inserts an object which another
 //!   handle has inserted in the DAG before is attached to the existing home,
 //!   whose options are then reached with home_options();
-//! - the object of the home is returned by object() -- MLP() for mc::FFMLP,
+//! - the object of the home is returned by object() -- ANN() for mc::FFANN,
 //!   DAGEXT() for mc::FFDAGEXT -- for the options that it holds itself:
 //!   they too apply to every operation of the home, from the next
 //!   evaluation or differentiation that reads them. Should the content of a

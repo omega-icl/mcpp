@@ -1,13 +1,13 @@
 // =============================================================================
-// test_MLP_grad.cpp
-// Unit tests for the Jacobian of mc::MLP in double arithmetic, mc::MLP::grad:
+// test_ANN_grad.cpp
+// Unit tests for the Jacobian of mc::ANN in double arithmetic, mc::ANN::grad:
 // a reverse pass through the layers where the outputs are no more than the
 // inputs (or with Options::AUTODIFF = B), a forward pass otherwise. Against
 // central differences, the tangent and adjoint passes, and the Jacobian
-// operation mc::FFGradMLP in a DAG.
+// operation mc::FFGradANN in a DAG.
 //
 // Build (assuming MC++ headers are on the include path):
-//   g++ -std=c++17 -O2 -I<path-to-mc++> -o test_MLP_grad test_MLP_grad.cpp
+//   g++ -std=c++17 -O2 -I<path-to-mc++> -o test_ANN_grad test_ANN_grad.cpp
 //
 // Each test prints PASS or FAIL and a summary is printed at the end.
 // The process exits with code 0 if every test passes, 1 otherwise.
@@ -25,7 +25,7 @@
 #include "interval.hpp"
 typedef mc::Interval I;
 
-#include "ffmlp.hpp"
+#include "ann.hpp"
 
 typedef mc::McCormick<I> MC;
 using mc::FFGraph;
@@ -100,7 +100,7 @@ run(std::string const& name, std::function<Result()> fn)
 // function of the hidden layers; the outputs are linear, or of that function too
 // -----------------------------------------------------------------------------
 static void
-network(mc::MLP<I>& ANN, std::vector<size_t> const& sizes, int const activ, bool const outactiv = false)
+network(mc::ANN<I>& ANN, std::vector<size_t> const& sizes, int const activ, bool const outactiv = false)
 {
   for (size_t l = 1; l < sizes.size(); ++l)
   {
@@ -121,7 +121,7 @@ point(size_t const n, int const k)
 
 // Jacobian by central differences
 static std::vector<double>
-differences(mc::MLP<I>& ANN, std::vector<double> const& x)
+differences(mc::ANN<I>& ANN, std::vector<double> const& x)
 {
   size_t const nin = ANN.nin(), nout = ANN.nout();
   std::vector<double> J(nout * nin), yp(nout), ym(nout), xp = x, xm = x;
@@ -140,7 +140,7 @@ differences(mc::MLP<I>& ANN, std::vector<double> const& x)
 
 // Jacobian by tangent passes (columns) and by adjoint passes (rows)
 static std::vector<double>
-passes(mc::MLP<I>& ANN, std::vector<double> const& x, bool const tangent)
+passes(mc::ANN<I>& ANN, std::vector<double> const& x, bool const tangent)
 {
   size_t const nin = ANN.nin(), nout = ANN.nout();
   std::vector<double> J(nout * nin), d(nin, 0.), t(nout), w(nout, 0.);
@@ -180,7 +180,7 @@ main()
     for (auto const& sizes : shapes)
       for (int const variant : {0, 1, 2, 3, 4, 5})
       {
-        mc::MLP<I> ANN;
+        mc::ANN<I> ANN;
         int const activ = (variant == 0 ? (int)ANN.TANH : variant <= 2 ? (int)ANN.SIGMOID : variant <= 4 ? (int)ANN.RELU : (int)ANN.LINEAR);
         ANN.options.SIG2EXP  = (variant == 2);
         ANN.options.RELU2ABS = (variant == 4);
@@ -210,7 +210,7 @@ main()
   run("the reverse mode asked for with AUTODIFF = B agrees with the forward mode", []() -> Result {
     for (auto const& sizes : shapes)
     {
-      mc::MLP<I> ANN;
+      mc::ANN<I> ANN;
       network(ANN, sizes, ANN.TANH);
       size_t const nin = ANN.nin(), nout = ANN.nout();
       for (int k = 0; k < 3; ++k)
@@ -233,7 +233,7 @@ main()
     for (auto const& sizes : std::vector<std::vector<size_t>>{{3, 4, 2}, {2, 4, 3}})
     {
       // ReLU neurons: the second never active, the third always, and the first input without weights
-      mc::MLP<I> ANN;
+      mc::ANN<I> ANN;
       std::vector<std::vector<double>> layer1(4, std::vector<double>(sizes[0] + 1)), layer2(sizes[2], std::vector<double>(5));
       for (size_t i = 0; i < 4; ++i)
         for (size_t j = 0; j <= sizes[0]; ++j) layer1[i][j] = (j == 1 ? 0. : 0.8 * std::cos(1. + 5. * i + 7. * j));
@@ -260,12 +260,12 @@ main()
   run("the Jacobian operation in a DAG, and the Jacobian in interval arithmetic", []() -> Result {
     for (auto const& sizes : shapes)
     {
-      mc::MLP<I> ANN;
+      mc::ANN<I> ANN;
       network(ANN, sizes, ANN.TANH);
       size_t const nin = ANN.nin(), nout = ANN.nout();
       FFGraph DAG;
       std::vector<FFVar> X = DAG.add_vars(nin);
-      mc::FFMLP<I> Op;
+      mc::FFANN<I> Op;
       std::vector<FFVar> const Y = Op(X, &ANN), dYf = DAG.FAD(Y, X), dYb = DAG.BAD(Y, X);
       std::vector<double> const x = point(nin, 0);
       std::vector<double> J(nout * nin), df(nout * nin), db(nout * nin);
@@ -283,10 +283,10 @@ main()
     return {true, ""};
   });
 
-  run("several threads on one MLP", []() -> Result {
+  run("several threads on one ANN", []() -> Result {
     for (auto const& sizes : std::vector<std::vector<size_t>>{{4, 6, 5, 2}, {2, 5, 4, 7}})
     {
-      mc::MLP<I> ANN;
+      mc::ANN<I> ANN;
       network(ANN, sizes, ANN.TANH);
       size_t const nin = ANN.nin(), nout = ANN.nout(), npts = 5;
       std::vector<std::vector<double>> pts(npts), ref(npts, std::vector<double>(nout * nin));

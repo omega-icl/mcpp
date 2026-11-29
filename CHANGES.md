@@ -3,11 +3,31 @@
 ## 5.2.0 (2026-11-18)
 
 A minor version, by the rule INSTALL.md's "Releasing" states: classes shared with dependent modules changed.
-`FFOp` has four more virtual functions (the tangent and adjoint hooks below), and `FFMLP` and `FFDAGEXT`
-changed layout (1632 to 1168 bytes, now derived from `FFHOME`); `FFMLP` is also another type, an alias of
-`FFMAP` (below).  A module built on `pymcpp` (CRONOS's
-`cronos`) must be rebuilt against 5.2 and require `pymcpp~=5.2.0`.  Code using `MLPREG` follows its new
-interface (below).  The ABI fingerprint for 5.2 is recorded in `tools/abi/`.
+`FFOp` has four more virtual functions (the tangent and adjoint hooks below), and the operation on a
+multilayer perceptron and `FFDAGEXT` changed layout (1632 to 1168 bytes, now derived from `FFHOME`); the
+former is also another type, `FFANN`, an alias of `FFMAP` (below).  A module built on `pymcpp` (CRONOS's
+`cronos`) must be rebuilt against 5.2 and require `pymcpp~=5.2.0`.  Code using `MLPREG` follows the new
+interface of `ANNFit` (below).  The ABI fingerprint for 5.2 is recorded in `tools/abi/`.
+
+### Names: `ANN` and `ANNFit` for `MLP` and `MLPREG`; `ann.hpp`, `annfit.hpp`, `kan.hpp`
+
+The multilayer perceptron `mc::MLP` is now `mc::ANN`, and `mc::MLPREG`, the same network with its weights
+as variables, is `mc::ANNFit` -- beside `mc::KAN` and `mc::KANFit` (below).  Their operations in a DAG, all
+aliases of `FFMAP` (below), are `FFANN`, `FFGradANN`, `FFTanANN`, `FFAdjANN` and `FFANNFit`, `FFGradANNFit`,
+`FFTanANNFit`, `FFAdjANNFit`; the accessors of the network of an operation are `ANN()` and `ANNFit()`,
+beside `map()`; the operations display as `ANN[...]` and `ANNFit[...]`.  The headers are named after the
+networks, the operations being in `ffmap.hpp`: `ann.hpp` (was `ffmlp.hpp`), `annfit.hpp` (was
+`ffmlpreg.hpp`) and `kan.hpp` (was `ffkan.hpp`).  The entries below use the new names.
+
+* Kept for one version, deprecated: the header `ffmlp.hpp`, which includes `ann.hpp` and declares `MLP`,
+  `FFMLP`, `FFGradMLP`, `FFTanMLP` and `FFAdjMLP` as aliases of the new names, and in Python `pymcpp.MLP`
+  and `pymcpp.FFMLP`, which return `ANN` and `FFANN` with a `DeprecationWarning`.  `pMLP()` remains,
+  deprecated since `map()`.
+* Not kept: `MLPREG`, `FFMLPREG` and `ffmlpreg.hpp`, whose interface changes in this version anyway; in
+  Python, the keyword `mlp` of `FFMLP.__call__` is `ann`, the property `FFMLP.MLP` is `FFANN.ANN`, and
+  `RELAX_FFMLP` is `RELAX_FFANN`.
+* The tests and notebooks follow: `test/ML/test_ANN*.cpp`, `test_ANNFit*.cpp`, `notebook/ann.ipynb`,
+  `notebook/tutorial_ann.ipynb`.
 
 ### HSL removed
 
@@ -39,7 +59,7 @@ greatest magnitude for `cosh`.
 ### Constraint propagation through a linear sum in linear time
 
 The backward propagation through `FFLin` summed the terms of the other operands afresh for each operand: a
-number of interval operations quadratic in the number of operands.  The constraint propagation of an `MLP`
+number of interval operations quadratic in the number of operands.  The constraint propagation of an `ANN`
 runs through such sums, about 127,000 interval operations a pass for three hidden layers of 40 neurons.  The
 terms are now summed once, backwards then forwards, which gives the same bounds in a linear number of
 operations.  In CANON's `ann_peaks` example, for the same search, constraint propagation takes 10 s instead
@@ -80,7 +100,7 @@ an array that was `static` in the function, hence shared by all the threads of t
 read the envelope that another thread had just written for another range, and its relaxation or subgradient was
 then that of the other term: not a relaxation of its own.  With two threads on two cores, about one relaxation
 of `tanh` in a thousand differed from the one computed by a thread alone.  In CANON, a set enclosure on eight
-threads of a network with `tanh` activations, relaxed by McCormick propagation (`MLP::Options::MC`), had a part
+threads of a network with `tanh` activations, relaxed by McCormick propagation (`ANN::Options::MC`), had a part
 of the set contracted away for it.  These arrays are now `thread_local`, and so are the iteration counters of
 the golden-section searches in `mccormick.hpp`, `polimage.hpp` and `tmodel.hpp`, which were shared too.  The
 values on one thread are unchanged, and so is the cost.  Test: `test/MCCORMICK/MC_threads`.
@@ -109,15 +129,15 @@ crashed before the change).  CANON's models without objective (`MINLPBND`, `MINL
 
 ### Multilayer perceptrons in the reverse mode of AD
 
-`FFMLP` and `FFMLPREG` could not be evaluated in `BADType<double>` (`mc::B`, or `fadbad::B` under
+`FFANN` and `FFANNFit` could not be evaluated in `BADType<double>` (`mc::B`, or `fadbad::B` under
 `MC__USE_FADBAD`): a numeric reverse-mode gradient of a DAG holding either threw, so that CANON's `NLPSLV`
 with `GRADMETH = BAD` stopped before its first iteration.  Each output of the network is now one node of the
-tape, whose partial derivatives are the Jacobian of the network computed by `MLP::grad` or `MLPREG::grad` in
+tape, whose partial derivatives are the Jacobian of the network computed by `ANN::grad` or `ANNFit::grad` in
 double precision, rather than one node per neuron.  `mc::B::_nary` makes a node with n operands, and
 `mc::bad_node` does so for either reverse-mode type.  On the training loss of a network with 2 inputs, 3
 layers of 40 and one output over 100 samples (3441 weights), the gradient takes 7 ms, against 53 ms for the
 symbolic gradient `FFGraph::BAD` (345,000 operations, 1.8 s to build); the two agree to 2e-17.  No class
-changes layout.  `test/ML/test_MLP_reverse.cpp` compares the reverse mode with the forward mode and the
+changes layout.  `test/ML/test_ANN_reverse.cpp` compares the reverse mode with the forward mode and the
 symbolic gradient, also under `MC__USE_FADBAD`.
 
 ### Piecewise-linear univariates: `PWLU` on the real line, `FFPWLU`
@@ -143,7 +163,7 @@ symbolic gradient, also under `MC__USE_FADBAD`.
 
 ### Kolmogorov-Arnold networks: `KAN`
 
-`mc::KAN` (`ffkan.hpp`) mirrors `mc::MLP` for networks whose layers sum edge functions of one variable:
+`mc::KAN` (`kan.hpp`) mirrors `mc::ANN` for networks whose layers sum edge functions of one variable:
 `set_data`, `append_data` (a layer given as its edges) and `read_data`; evaluation in the arithmetics
 of MC++, each edge as in `FFPWLU`; `grad`, `tang` and `adj`; `reval`; and an expression tree with one
 `FFPWLU` per input of a layer and one `FFLin` per output, whose encoding in a polyhedral image is set
@@ -154,26 +174,27 @@ and 520 segments: 0.4 us for a value, 0.8 us for the Jacobian, 12 us for interva
 
 `test/ML/sim_NN.cpp` and `notebook/sim_NN.ipynb` simulate surrogates of the Ackley function of two
 variables -- three Kolmogorov-Arnold networks and three dense networks, `test/ML/ackley2d_*.pt` -- as
-`FFKAN` and `FFMLP` operations, against the function itself.
+`FFKAN` and `FFANN` operations, against the function itself.
 
-### Networks as external operations: `FFMAP`, with `FFMLP` and `FFKAN`
+### Networks as external operations: `FFMAP`, with `FFANN` and `FFKAN`
 
 `mc::FFMAP<T, MAP>` (`ffmap.hpp`), with `FFGradMAP`, `FFTanMAP` and `FFAdjMAP`, is the external operation
 on a network held by an object of class `MAP`: the former classes `FFMLP`, `FFGradMLP`, `FFTanMLP` and
-`FFAdjMLP`, with the network as a template argument.  `mc::FFMLP<T>` is the alias `FFMAP<T, MLP<T>>`
+`FFAdjMLP`, with the network as a template argument.  `mc::FFANN<T>` is the alias `FFMAP<T, ANN<T>>`
 and `mc::FFKAN<T>` is `FFMAP<T, KAN<T>>`, likewise for the derivative operations, so that a
 Kolmogorov-Arnold network is inserted in a DAG, differentiated, relaxed and propagated backward as a
-multilayer perceptron is.  The network of the DAG is returned by `map()`; `MLP()` remains for an
-`mc::MLP`.  A forward declaration `template <typename T> class FFMLP;` no longer matches the alias.
+multilayer perceptron is.  The network of the DAG is returned by `map()`; `ANN()` remains for an
+`mc::ANN`.  A forward declaration of the operation as a class template, `template <typename T> class FFMLP;` in
+5.1, does not match an alias.
 With `Options::RELAX` set to `AUX`, the relaxation of an `FFKAN` goes through the encodings of its
 edges; it is by McCormick relaxations by default.  Test: `test/ML/test_FFKAN.cpp` (14 checks).
 
 The operands of the operation are those of the map, which gives their number by `nvar()`: the inputs of
-an `MLP` or a `KAN`, and the inputs followed by the weights of an `MLPREG`.  `mc::FFMLPREG<T>` is
-therefore `FFMAP<T, MLPREG<T>>` as well, with `FFGradMLPREG`, `FFTanMLPREG` and `FFAdjMLPREG`; its own
-operation classes are gone from `ffmlpreg.hpp`, with identical results.  The operands may be given in two
+an `ANN` or a `KAN`, and the inputs followed by the weights of an `ANNFit`.  `mc::FFANNFit<T>` is
+therefore `FFMAP<T, ANNFit<T>>` as well, with `FFGradANNFit`, `FFTanANNFit` and `FFAdjANNFit`; its own
+operation classes are gone from `annfit.hpp`, with identical results.  The operands may be given in two
 parts (`Op(X, W, &reg)`), for any map.  A wrong number of operands at the insertion, or an output that
-does not exist, throws `std::runtime_error` for every map, where `FFMLP` and `FFKAN` had an assertion.
+does not exist, throws `std::runtime_error` for every map, where `FFANN` and `FFKAN` had an assertion.
 
 ### Network files: `NETIO`
 
@@ -181,22 +202,22 @@ does not exist, throws `std::runtime_error` for every map, where `FFMLP` and `FF
 TorchScript Modules as before, and now the dictionaries saved by `torch.save` (`model_type`, `config`,
 `state_dict`, `normalization`), with a reader of the zip archive and of the pickle format of its own
 (`read_pickle`, `read_dict`).  A `KANmodel` is read by `KAN::read_data` and an `ANNmodel` by
-`MLP::read_data`, which tells a dictionary from a TorchScript Module by its content.  The min-max
+`ANN::read_data`, which tells a dictionary from a TorchScript Module by its content.  The min-max
 scalings of the file are folded into the first and last layers, so that the network maps raw inputs to
 raw outputs.  The activation of a dense network is the one named in `config`, else the one matching
 the bounds held in the file, else the one given to `read_dict`.  Where the type, the sizes or the
 scalings of the file are also wanted, the file is read once with `NETIO::read_dict` and the dictionary
-given to `KAN::set_data` or `MLP::set_data`; `read_data` does both.  Test: `test/ML/test_KAN.cpp`, on
+given to `KAN::set_data` or `ANN::set_data`; `read_data` does both.  Test: `test/ML/test_KAN.cpp`, on
 files made by `test/ML/test_KAN_dict.py`.
 
 ### Python: `KAN` and `FFKAN`
 
-`pymcpp.KAN` and `pymcpp.FFKAN` mirror `MLP` and `FFMLP`: a network is given by its layers of `PWLU`
+`pymcpp.KAN` and `pymcpp.FFKAN` mirror `ANN` and `FFANN`: a network is given by its layers of `PWLU`
 edges or read from a dictionary of `torch.save`, and inserted in a DAG by `FFKAN()(X, NN)`.  The
-network that the DAG holds is `FFKAN.map` (also `FFKAN.KAN`); `FFMLP.map` is added beside `FFMLP.MLP`.
+network that the DAG holds is `FFKAN.map` (also `FFKAN.KAN`); `FFANN.map` is added beside `FFANN.ANN`.
 `PWLU` gains the constructor from breakpoints, values and end slopes, `relu`, `val(x, extend)`, `slope`
 and `bkpts`.  `pymcpp.NETIO.read_dict` returns the dictionary of a file (`type`, `widths`, scalings),
-which `KAN.set_data` and `MLP.set_data` accept.  `src/pymcpp/check_ffmap.py`, in the `check` target, runs the same checks on `FFMLP` and
+which `KAN.set_data` and `ANN.set_data` accept.  `src/pymcpp/check_ffmap.py`, in the `check` target, runs the same checks on `FFANN` and
 `FFKAN` against their networks evaluated in plain Python.
 
 ### Logo
@@ -234,11 +255,11 @@ exception to the result `FAD` gives.
 
 ### Multilayer perceptrons
 
-* `MLP::Options::TANGENT` and `ADJOINT` (off by default) have the differentiation of an `FFMLP` insert
-  `FFTanMLP` and `FFAdjMLP` -- one pass through the network per sweep -- in place of the Jacobian
-  `FFGradMLP`, where that is estimated to be the cheaper from the sizes of the network and the number of
-  sweeps.  `MLP::tang` and `MLP::adj` are the passes.
-* `MLP::grad` in double computes the Jacobian by passes through the layers -- forward, or one evaluation
+* `ANN::Options::TANGENT` and `ADJOINT` (off by default) have the differentiation of an `FFANN` insert
+  `FFTanANN` and `FFAdjANN` -- one pass through the network per sweep -- in place of the Jacobian
+  `FFGradANN`, where that is estimated to be the cheaper from the sizes of the network and the number of
+  sweeps.  `ANN::tang` and `ANN::adj` are the passes.
+* `ANN::grad` in double computes the Jacobian by passes through the layers -- forward, or one evaluation
   with the rows carried backward where the outputs are no more than the inputs -- instead of FADBAD++'s
   forward mode: 88 to 10 us for 2 inputs and 4 layers of 40, 6.9 to 0.14 ms for 200 inputs and 5 outputs,
   1.1 s to 8 ms for 500 inputs and layers of 1000.  `grad` in interval and other arithmetics is unchanged.
@@ -248,76 +269,76 @@ exception to the result `FAD` gives.
   before its weight wrote out of bounds.  All fixed, and a module is now checked against the network read
   from it at two points.  The parameters no longer accumulate gradients, the Jacobian takes one backward
   pass where the module takes batches, and modules are evaluated in double precision.
-* `MLP` has an assignment operator (the implicit one was deleted).
-* `MLP::Options::RELU2ABS` and `SIG2EXP` changed after the expression tree of the network was built -- after
+* `ANN` has an assignment operator (the implicit one was deleted).
+* `ANN::Options::RELU2ABS` and `SIG2EXP` changed after the expression tree of the network was built -- after
   a polyhedral relaxation or a constraint propagation, say -- were ignored by these, which kept the former
   forms of the ReLU and sigmoid activations while the other evaluations used the new ones.  The tree is built
-  again when they change, in `MLP` and `MLPREG`; all the options of an `MLP` in a DAG can now be changed after
-  the insertion (`Op.MLP().options`).
-* **ONNX as a second front end.** `MLP::read_data` reads a file whose name ends with `.onnx` with a protobuf
+  again when they change, in `ANN` and `ANNFit`; all the options of an `ANN` in a DAG can now be changed after
+  the insertion (`Op.ANN().options`).
+* **ONNX as a second front end.** `ANN::read_data` reads a file whose name ends with `.onnx` with a protobuf
   decoder of its own (`mc::NETIO`, `netio.hpp`) and no other library, so that the pymcpp wheels, built
   without Torch, read trained networks too.  The graph must be a chain from its input to its output: `Gemm`
   (`transA` = 0, any `alpha`, `beta`, `transB`), or `MatMul` and `Add`, for each dense layer, with the weights
   as initializers or `Constant` nodes in float, double or float16; `BatchNormalization` after a dense layer,
   folded into it; `Relu`, `Tanh`, `Sigmoid`; and `Identity`, `Dropout`, `Flatten`, `Reshape`, `Squeeze`,
   `Unsqueeze`, `Cast`.  Anything else -- another node, a skip connection, a second input, weights stored
-  outside the file -- is refused with the reason, and the MLP is left as it was.  This reads the exports of
+  outside the file -- is refused with the reason, and the ANN is left as it was.  This reads the exports of
   PyTorch (`torch.onnx.export`, Gemm or MatMul and Add), scikit-learn (skl2onnx) and Keras (tf2onnx), whose
   values agree with ONNX Runtime to its precision.  A network read from ONNX is evaluated by MC++
   (`EVALTORCH` has no effect).  The reader of TorchScript Modules moved to `NETIO` as well, unchanged.
 
-### Networks whose weights are variables: `MLPREG` and `FFMLPREG` mirror `MLP` and `FFMLP`
+### Networks whose weights are variables: `ANNFit` and `FFANNFit` mirror `ANN` and `FFANN`
 
-* **Wrong derivatives, silently.**  The Jacobian operation of `FFMLPREG` wrote its entries row-wise and
-  `FFMLPREG::deriv` read them column-wise: with more than one output, `FAD`, `BAD` and their variants
+* **Wrong derivatives, silently.**  The Jacobian operation of `FFANNFit` wrote its entries row-wise and
+  `FFANNFit::deriv` read them column-wise: with more than one output, `FAD`, `BAD` and their variants
   returned the derivatives of other outputs in other operands (off by 2.5 on a 2-output test network).  And
-  `FFMLPREG` had no bounds or relaxations at all: an interval or McCormick evaluation threw.
-* `FFMLPREG` is an `FFEXTERN` operation, as `FFMLP` (both are `FFMAP`, see above): interval bounds, McCormick, polyhedral (AUX), spectral,
+  `FFANNFit` had no bounds or relaxations at all: an interval or McCormick evaluation threw.
+* `FFANNFit` is an `FFEXTERN` operation, as `FFANN` (both are `FFMAP`, see above): interval bounds, McCormick, polyhedral (AUX), spectral,
   Chebyshev and superposition relaxations by the options of the handle, constraint propagation, one home per
-  `MLPREG` and per DAG, `MLPREG()` by reference, options changed after the insertion.  Its differentiation
-  inserts the Jacobian `FFGradMLPREG`, or with `MLPREG::Options::TANGENT` and `ADJOINT` (off by default, as
-  for `MLP`) the directional derivative `FFTanMLPREG` and the adjoint `FFAdjMLPREG`, one pass through the
+  `ANNFit` and per DAG, `ANNFit()` by reference, options changed after the insertion.  Its differentiation
+  inserts the Jacobian `FFGradANNFit`, or with `ANNFit::Options::TANGENT` and `ADJOINT` (off by default, as
+  for `ANN`) the directional derivative `FFTanANNFit` and the adjoint `FFAdjANNFit`, one pass through the
   network per sweep -- always the cheaper here, the Jacobian having `nout*(nin+nwei)` entries.
-* `MLPREG::grad`, `tang` and `adj` work by passes through the layers: the Jacobian in the inputs and the
+* `ANNFit::grad`, `tang` and `adj` work by passes through the layers: the Jacobian in the inputs and the
   weights costs one backward pass per output, in place of `FADType` with `nin+nwei` directions (a cost in
   the square of the number of weights).  `AUTODIFF` selects the mode in other arithmetics; its default is
-  `B` for `MLPREG`.
-* `MLPREG::read_data` reads the structure and the weights of a trained network from ONNX or TorchScript, as
-  `MLP::read_data` does; `weights()` holds the weights read, in the ordering of the operands, and
-  `data(w)` gives the layers of `MLP::set_data` for any weights -- a trained `MLPREG` becomes an `MLP`.
-* Torch (`MLPREG::Options::EVALTORCH`, for a Module whose layers have biases): the weights of the operands
+  `B` for `ANNFit`.
+* `ANNFit::read_data` reads the structure and the weights of a trained network from ONNX or TorchScript, as
+  `ANN::read_data` does; `weights()` holds the weights read, in the ordering of the operands, and
+  `data(w)` gives the layers of `ANN::set_data` for any weights -- a trained `ANNFit` becomes an `ANN`.
+* Torch (`ANNFit::Options::EVALTORCH`, for a Module whose layers have biases): the weights of the operands
   are written into a copy of the Module per thread, and the Jacobian, tangent and adjoint come from Torch's
   backward passes; they agree with MC++ to 1e-15.  Writing the weights in costs as much as the pass, and MC++
   is the faster: 63 against 514 us for the Jacobian of 12,705 weights and 5 outputs, 6.7 against 15 ms for
   a million weights.
-* **Interface changed** to that of `MLP`: an `MLPREG` is evaluated on its operands, the inputs then the
-  weights -- `eval(valin, valout)` in place of `eval(y, x, w)`; `set_structure(nin, {{nneu, activ}, ...})`
-  in place of the pair, and `append_layer`; `MLPREG::ACTIV_TYPE` in place of
-  `MLPREG::Options::ACTIVTYPE` (same values); `nvar()`, `uid()`, `layers()`; `FFGRADMLPREG` is
-  `FFGradMLPREG`.  The call operators of `FFMLPREG` keep their arguments, with a copy policy and vector
+* **Interface changed** from that of `MLPREG` in 5.1 to that of `ANN`: an `ANNFit` is evaluated on its
+  operands, the inputs then the weights -- `eval(valin, valout)` in place of `eval(y, x, w)`;
+  `set_structure(nin, {{nneu, activ}, ...})` in place of the pair, and `append_layer`; `ANNFit::ACTIV_TYPE`
+  in place of `MLPREG::Options::ACTIVTYPE` (same values); `nvar()`, `uid()`, `layers()`; `FFGRADMLPREG` is
+  `FFGradANNFit`.  The call operators of `FFANNFit` keep their arguments, with a copy policy and vector
   forms added.
-* Python: `MLPREG` and `FFMLPREG` are bound as `MLP` and `FFMLP` are (`FFMLPREG.MLPREG` and `options` after
-  the insertion, `MLPREG.data` for `MLP.set_data`), and checked by `check_ffextern.py`.  The notebook
-  `notebook/tutorial_mlp.ipynb` samples MATLAB's `peaks` at Sobol points, reads the network from ONNX as an
-  `MLPREG`, trains its 3,441 weights with PyTorch's Adam on the loss and gradient of the MC++ DAG (`bdiff` with
-  `ADJOINT`, `veval` over mini-batches), then evaluates, differentiates, bounds and relaxes the trained `MLP`
+* Python: `ANNFit` and `FFANNFit` are bound as `ANN` and `FFANN` are (`FFANNFit.ANNFit` and `options` after
+  the insertion, `ANNFit.data` for `ANN.set_data`), and checked by `check_ffextern.py`.  The notebook
+  `notebook/tutorial_ann.ipynb` samples MATLAB's `peaks` at Sobol points, reads the network from ONNX as an
+  `ANNFit`, trains its 3,441 weights with PyTorch's Adam on the loss and gradient of the MC++ DAG (`bdiff` with
+  `ADJOINT`, `veval` over mini-batches), then evaluates, differentiates, bounds and relaxes the trained `ANN`
   in a DAG.
 
 ### External operations: one home per object and per DAG
 
-* An `FFMLP` or `FFDAGEXT` operation held its own copy of its network or expression tree, taken at the
+* An `FFANN` or `FFDAGEXT` operation held its own copy of its network or expression tree, taken at the
   insertion, and was identified by the address of the object passed: a network changed and inserted again
   returned the operation of the former network, and **two different expression trees of the same shape on
   the same operands were taken for one operation** (`x0*x1` and `x0+x1` both evaluated to `x0*x1`).
   Silent.  An object now has one home per DAG -- the object, copied once (policy `COPY`) or the one given
   (`SHALLOW`, `TRANSFER`), and the options of the operations on it -- shared by all its operations,
-  derivative operations included.  An object is found again by a stamp of its content (`MLP::uid()`,
+  derivative operations included.  An object is found again by a stamp of its content (`ANN::uid()`,
   `DAGEXT::uid()`), so a changed object is another operation.
 * The options can be changed after the insertion, and every operation of the home follows: the
-  relaxation options through the handle's `options`, the network's or tree's own through `MLP()` or
+  relaxation options through the handle's `options`, the network's or tree's own through `ANN()` or
   `DAGEXT()`, which return the object of the DAG by reference (`pMLP()` and `pDAGEXT()` are deprecated).
   The Jacobian of an expression tree is differentiated once per tree instead of at every call.
-* Python: `FFMLP.options` and `FFDAGEXT.options` can be changed after the call; `FFMLP.MLP`,
+* Python: `FFANN.options` and `FFDAGEXT.options` can be changed after the call; `FFANN.ANN`,
   `FFDAGEXT.DAGEXT` and `attached` are new.  `options` is a reference member now: a binding of a class
   derived from `FFEXTERN` by `def_readwrite("options", ...)` must become a property.
 * The homes are a base class of their own, `mc::FFHOME<O, OPT>` (`ffhome.hpp`), from which `FFEXTERN`
@@ -335,12 +356,12 @@ the variables to their values, with one allocation per variable: on a subgraph w
 network whose weights are variables -- this cost more than the evaluation itself.  Each thread of `veval` now
 builds that map once and keeps it for all its scenarios, through the overload of `eval` that takes it
 (`ndxVar`), which `veval` used only when `MC__VEVAL_USE_NDXVAR` was defined; the macro is gone.  For one
-`FFMLPREG` operation on 3,443 variables, 300 to 130 us per scenario for the loss and its gradient in the
+`FFANNFit` operation on 3,443 variables, 300 to 130 us per scenario for the loss and its gradient in the
 weights.  For repeated calls of `eval` with the same variables, pass `ndxVar` likewise.
 
 ### Compiler warnings
 
-`-Wmaybe-uninitialized` from the default constructor of `mc::B<T>` (`bdiff.hpp`) wherever an `MLP` was
+`-Wmaybe-uninitialized` from the default constructor of `mc::B<T>` (`bdiff.hpp`) wherever an `ANN` was
 differentiated in interval or McCormick arithmetic, and from `inter()` of two `SCVar` (`scmodel.hpp`);
 `-Walloc-size-larger-than=` from GCC 15 on the allocation in the backward sweep through linear operators
 (`ffunc.hpp`); `-Wmaybe-uninitialized` from the constructors of a variable or constant in a DAG (`ffunc.hpp`),
@@ -348,11 +369,11 @@ which copied the object before two of its members were set.
 
 ### Tests
 
-`test/DAG/DAG_tangent`, `DAG_adjoint`, `DAG_doxygen_hooks`, `DAG_dagext_home`; `test/ML/test_MLP_tangent`,
-`test_MLP_adjoint`, `test_MLP_grad`, `test_MLP_copy`, `test_MLP_torch` (with `test_MLP_torch.py` and the
-modules it generates), `test_MLP_ident`, `test_MLP_home`, `test_MLP_onnx` (with `test_MLP_onnx.py` and the ONNX
-models it generates), `test_MLPREG` (rewritten), `test_MLPREG_torch`; `src/pymcpp/check_ffextern.py` in the release
-gate.  `test_MLP`, `DAG_external`, `DAG_unittests` and `FFDAGEXT_2d` print the same output
+`test/DAG/DAG_tangent`, `DAG_adjoint`, `DAG_doxygen_hooks`, `DAG_dagext_home`; `test/ML/test_ANN_tangent`,
+`test_ANN_adjoint`, `test_ANN_grad`, `test_ANN_copy`, `test_ANN_torch` (with `test_ANN_torch.py` and the
+modules it generates), `test_ANN_ident`, `test_ANN_home`, `test_ANN_onnx` (with `test_ANN_onnx.py` and the ONNX
+models it generates), `test_ANNFit` (rewritten), `test_ANNFit_torch`; `src/pymcpp/check_ffextern.py` in the release
+gate.  `test_ANN`, `DAG_external`, `DAG_unittests` and `FFDAGEXT_2d` print the same output
 as 5.1.1.
 
 ## 5.1.1 (2026-11-12)

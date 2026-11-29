@@ -11,7 +11,7 @@ The class mc::KAN holds a Kolmogorov-Arnold network (KAN): a sequence of layers,
 inputs \f$u_1,\ldots,u_n\f$ to the outputs
 \f[ y_j = \sum_{i=1}^{n} f_{ji}(u_i), \quad j=1,\ldots,m, \f]
 where every edge function \f$f_{ji}\f$ is a function of one variable with finitely many parameters.
-It mirrors mc::MLP: the network is set layer by layer (mc::KAN::append_data), all at once
+It mirrors mc::ANN: the network is set layer by layer (mc::KAN::append_data), all at once
 (mc::KAN::set_data) or read from a file (mc::KAN::read_data), and is then evaluated in the
 arithmetics of MC++, differentiated, relaxed and propagated backward.
 
@@ -21,7 +21,7 @@ continuous piecewise-linear edges held as mc::PWLU objects extended beyond their
 0)\f$. Other types -- splines, polynomials -- have their place in mc::KAN::Layer.
 
 \code
-  #include "ffkan.hpp"
+  #include "kan.hpp"
   typedef mc::Interval I;
 
   mc::KAN<I> NN;
@@ -45,7 +45,7 @@ a layer, for the edges leaving it, and one mc::FFLin operation per output; the e
 edges in a polyhedral relaxation is set by mc::KAN::Options::ENCODING and SEPARATE.
 
 mc::FFKAN defines the network as an external operation of a DAG -- it is mc::FFMAP on an mc::KAN,
-as mc::FFMLP is mc::FFMAP on an mc::MLP:
+as mc::FFANN is mc::FFMAP on an mc::ANN:
 
 \code
   mc::FFGraph DAG;
@@ -64,8 +64,8 @@ the DAG inserts the Jacobian of the network (mc::FFGradKAN), or, with mc::KAN::O
 and ADJOINT, its directional derivative (mc::FFTanKAN) and its adjoint (mc::FFAdjKAN).
 */
 
-#ifndef MC__FFKAN_HPP
-#define MC__FFKAN_HPP
+#ifndef MC__KAN_HPP
+#define MC__KAN_HPP
 
 #include <algorithm>
 #include <type_traits>
@@ -88,7 +88,7 @@ namespace mc
 //! Kolmogorov-Arnold networks
 ////////////////////////////////////////////////////////////////////////
 //! mc::KAN is a C++ class for Kolmogorov-Arnold networks (KAN), mirroring
-//! mc::MLP: evaluation in the arithmetics of MC++, Jacobian, directional
+//! mc::ANN: evaluation in the arithmetics of MC++, Jacobian, directional
 //! derivatives and adjoints, expression tree, backward propagation. See
 //! \ref page_KAN.
 ////////////////////////////////////////////////////////////////////////
@@ -219,11 +219,11 @@ class KAN
     int AUTODIFF;
     //! @brief Whether the forward symbolic differentiation of an operation on
     //! the network in a DAG inserts its directional derivative, as
-    //! mc::MLP::Options::TANGENT
+    //! mc::ANN::Options::TANGENT
     bool TANGENT;
     //! @brief Whether the backward symbolic differentiation of an operation
     //! on the network in a DAG inserts its adjoint, as
-    //! mc::MLP::Options::ADJOINT
+    //! mc::ANN::Options::ADJOINT
     bool ADJOINT;
     //! @brief Maximum rounds of constraint propagation
     size_t CPMAX;
@@ -477,7 +477,7 @@ class KAN
   //! @brief Stamp of the network: a number that no other network has had,
   //! drawn again whenever the network is set, appended to, read or reset,
   //! and kept by the copies and by a KAN the network is assigned to. The
-  //! options are not part of it. See mc::MLP::uid
+  //! options are not part of it. See mc::ANN::uid
   size_t
   uid() const
   {

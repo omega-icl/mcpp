@@ -20,26 +20,26 @@
 namespace mc
 {
 
-// For the accessors MLP() and pMLP() of the operations on an mc::MLP, and
-// MLPREG() of the operations on an mc::MLPREG
+// For the accessors ANN() and pMLP() of the operations on an mc::ANN, and
+// ANNFit() of the operations on an mc::ANNFit
 template <typename T>
-class MLP;
+class ANN;
 template <typename T>
-class MLPREG;
+class ANNFit;
 
 //! @brief C++ class defining networks as external DAG operations in MC++.
 ////////////////////////////////////////////////////////////////////////
 //! mc::FFMAP is a C++ class for defining a network -- a map from its
 //! inputs to its outputs held by an object of class MAP -- as an external
-//! DAG operation in MC++: mc::FFMLP<T> is mc::FFMAP<T, mc::MLP<T>>, for a
+//! DAG operation in MC++: mc::FFANN<T> is mc::FFMAP<T, mc::ANN<T>>, for a
 //! multilayer perceptron, and mc::FFKAN<T> is mc::FFMAP<T, mc::KAN<T>>, for
 //! a Kolmogorov-Arnold network. As any mc::FFEXTERN, the operation has the
 //! network as its home object in the DAG, and is evaluated by the network
-//! in the arithmetics of MC++. The class MAP provides, as mc::MLP and
+//! in the arithmetics of MC++. The class MAP provides, as mc::ANN and
 //! mc::KAN do:
 //! - nvar(), the number of operands of the map -- the inputs of a network, or
 //!   its inputs followed by its weights where these are variables
-//!   (mc::MLPREG) -- nout(), nwei() and uid(), and the static tag(), the name
+//!   (mc::ANNFit) -- nout(), nwei() and uid(), and the static tag(), the name
 //!   of the operation;
 //! - eval(U const* x, U* y) in the arithmetics U of mc::FFEXTERN, and
 //!   reval(T* x, T* y), the backward propagation of interval bounds;
@@ -153,7 +153,7 @@ class FFMAP
 
   //! @brief Define the operation on operands given in two parts, one after
   //! the other -- the inputs then the weights of a network whose weights are
-  //! variables (mc::MLPREG)
+  //! variables (mc::ANNFit)
   std::vector<FFVar>
   operator()(std::vector<FFVar> const& vVar1, std::vector<FFVar> const& vVar2,
              MAP* pNet, int policy = COPY)
@@ -201,26 +201,26 @@ class FFMAP
     return this->object();
   }
 
-  //! @brief The same under its name for an mc::MLPREG (mc::FFMLPREG):
-  //! MLPREG()
+  //! @brief The same under its name for an mc::ANNFit (mc::FFANNFit):
+  //! ANNFit()
   template <typename N = MAP, typename = typename std::enable_if<
-                                  std::is_same<N, mc::MLPREG<T>>::value>::type>
+                                  std::is_same<N, mc::ANNFit<T>>::value>::type>
   N&
-  MLPREG() const
+  ANNFit() const
   {
     return this->object();
   }
 
-  //! @brief The same under its name for an mc::MLP (mc::FFMLP): MLP()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   N&
-  MLP() const
+  ANN() const
   {
     return this->object();
   }
 
-  //! @brief Pointer to the MLP object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief Pointer to the ANN object of the DAG, null before any insertion
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   [[deprecated("use map(), which returns a reference")]] N*
   pMLP() const
   {
@@ -548,16 +548,16 @@ class FFGradMAP
     return this->object();
   }
 
-  //! @brief The same under its name for an mc::MLP (mc::FFMLP): MLP()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   N&
-  MLP() const
+  ANN() const
   {
     return this->object();
   }
 
-  //! @brief Pointer to the MLP object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief Pointer to the ANN object of the DAG, null before any insertion
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   [[deprecated("use map(), which returns a reference")]] N*
   pMLP() const
   {
@@ -762,16 +762,16 @@ class FFTanMAP
     return this->object();
   }
 
-  //! @brief The same under its name for an mc::MLP (mc::FFMLP): MLP()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   N&
-  MLP() const
+  ANN() const
   {
     return this->object();
   }
 
-  //! @brief Pointer to the MLP object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief Pointer to the ANN object of the DAG, null before any insertion
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   [[deprecated("use map(), which returns a reference")]] N*
   pMLP() const
   {
@@ -1070,16 +1070,16 @@ class FFAdjMAP
     return this->object();
   }
 
-  //! @brief The same under its name for an mc::MLP (mc::FFMLP): MLP()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   N&
-  MLP() const
+  ANN() const
   {
     return this->object();
   }
 
-  //! @brief Pointer to the MLP object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::MLP<T>>::value>::type>
+  //! @brief Pointer to the ANN object of the DAG, null before any insertion
+  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
   [[deprecated("use map(), which returns a reference")]] N*
   pMLP() const
   {

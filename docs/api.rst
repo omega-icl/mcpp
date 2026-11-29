@@ -93,8 +93,10 @@ Machine-learning models
    :toctree: generated
    :nosignatures:
 
-   MLP
-   FFMLP
+   ANN
+   FFANN
+   ANNFit
+   FFANNFit
    KAN
    FFKAN
    NETIO

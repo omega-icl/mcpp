@@ -416,9 +416,9 @@ set(PYMCPP_SOURCES
     src/pymcpp/slift.cpp
     src/pymcpp/fflin.cpp
     src/pymcpp/netio.cpp
-    src/pymcpp/ffmlp.cpp
-    src/pymcpp/ffkan.cpp
-    src/pymcpp/ffmlpreg.cpp
+    src/pymcpp/ann.cpp
+    src/pymcpp/kan.cpp
+    src/pymcpp/annfit.cpp
     src/pymcpp/ffdagext.cpp
     src/pymcpp/ffvect.cpp
     src/pymcpp/ffcustom.cpp
@@ -592,9 +592,10 @@ set(MC_HEADERS
     ffextern.hpp
     ffdagext.hpp
     ffmap.hpp
+    ann.hpp
     ffmlp.hpp
-    ffmlpreg.hpp
-    ffkan.hpp
+    annfit.hpp
+    kan.hpp
     netio.hpp
     ffcustom.hpp)
 

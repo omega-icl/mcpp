@@ -1,0 +1,1655 @@
+// Copyright (C) Benoit Chachuat, Imperial College London.
+// All Rights Reserved.
+// This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+
+#ifndef MC__ANN_HPP
+#define MC__ANN_HPP
+
+#include <algorithm>
+#include <type_traits>
+#if defined(MC__USE_TORCH)
+  #include <torch/script.h>  // One-stop header for TorchScript
+                             // #include <ATen/cuda/CUDAContext.h>
+  #include <torch/autograd.h>  // torch::autograd::grad, forward-mode AD
+#endif
+
+#include "ffextern.hpp"
+#include "fflin.hpp"
+#include "ffmap.hpp"
+#include "interval.hpp"
+#include "netio.hpp"
+
+// #define MC__ANN_DEBUG
+#define MC__ANN_CHECK
+
+namespace mc
+{
+
+//! @brief C++ class for evaluation and relaxation of multilayer perceptrons
+////////////////////////////////////////////////////////////////////////
+//! mc::ANN is a C++ class for evaluation and relaxation of (trained)
+//! multilayer perceptrons -- dense feed-forward neural networks -- that leverages expression trees and
+//! arithmetics available through MC++
+////////////////////////////////////////////////////////////////////////
+template <typename T = mc::Interval>
+class ANN
+////////////////////////////////////////////////////////////////////////
+{
+ public:
+  //! @brief Enumeration type for activation function
+  enum ACTIV_TYPE
+  {
+    LINEAR = 0,  //!< Linear activation function
+    RELU,        //!< ReLU activation function
+    TANH,        //!< tanh activation function
+    SIGMOID      //!< Sigmoid activation function
+  };
+
+  //! @brief Reset ANN data
+  void reset_data();
+
+  //! @brief Set ANN data
+  bool set_data(
+      std::vector<std::pair<std::vector<std::vector<double>>, int>> const& ann);
+
+  //! @brief Set ANN data from a dictionary saved by torch.save, as read by
+  //! mc::NETIO::read_dict (model of type "ANNmodel"): the file is then read
+  //! once, where its type, sizes or scalings are also wanted. The min-max
+  //! scalings of the dictionary are folded into the first and last layers, as
+  //! by read_data. False, with the ANN unchanged and the reason in <a>msg</a>
+  //! if given, where the dictionary holds anything else
+  //! (a template only so that set_data({}) remains a call with layers)
+  template <typename DICT, typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  bool
+  set_data(DICT const& dict, std::string* msg = nullptr)
+  {
+    return _set_dict(dict, msg);
+  }
+
+  //! @brief Read ANN data from an ONNX file (name ending with .onnx), from a
+  //! dictionary saved by torch.save (model of type "ANNmodel", see
+  //! mc::NETIO::read_dict; read without Torch), or from a TorchScript Module
+  //! (with Torch). A network read from a Torch Module may be evaluated by
+  //! Torch (Options::EVALTORCH); the network of an ONNX file or of a
+  //! dictionary is evaluated by MC++. The min-max scalings held by a dictionary
+  //! are folded into the first and last layers: the network maps the raw
+  //! inputs to the raw outputs. False, with the ANN unchanged, where the file
+  //! cannot be read or holds anything else than dense layers with ReLU, tanh
+  //! or sigmoid activations (see mc::NETIO); the reason is displayed with
+  //! <a>disp</a>
+  bool read_data(std::string const& filename, bool const disp = false);
+
+  //! @brief Append multi-neuron layer to ANN data: outer vector size is
+  //! number of neurons in hidden layer; inner vector has scalar weights multiplying each
+  //! neuron in previous (input or hidden) layer and a bias term and size
+  //! 1 + the number of neurons in previous layer
+  bool append_data(std::vector<std::vector<double>> const& layer,
+                   int const activ = LINEAR, bool const reset = false);
+
+  //! @brief Append single-neuron layer to ANN data: vector has scalar weights
+  //! multiplying each neuron in previous (input or hidden) layer and a bias
+  //! term and size 1 + the number of neurons in previous layer
+  bool append_data(std::vector<double> const& layer, int const activ = LINEAR,
+                   bool const reset = false);
+
+  //! @brief ANN options
+  struct Options
+  {
+    //! @brief Default constructor
+    Options() { reset(); }
+
+    //! @brief Assignment operator
+    Options&
+    operator=(Options const& other)
+    {
+      EVALTORCH = other.EVALTORCH;
+      ZEROTOL   = other.ZEROTOL;
+      RELU2ABS  = other.RELU2ABS;
+      SIG2EXP   = other.SIG2EXP;
+      AUTODIFF  = other.AUTODIFF;
+      TANGENT   = other.TANGENT;
+      ADJOINT   = other.ADJOINT;
+      CPMAX     = other.CPMAX;
+      CPTHRES   = other.CPTHRES;
+      CPINF     = other.CPINF;
+
+      return *this;
+    }
+
+    //! @brief Reset options
+    void
+    reset()
+    {
+      EVALTORCH = false;
+      ZEROTOL   = DBL_EPSILON;
+      RELU2ABS  = false;
+      SIG2EXP   = false;
+      AUTODIFF  = F;
+      TANGENT   = false;
+      ADJOINT   = false;
+      CPMAX =
+          1;  // Leave it to the outer DAG to iterate as necessary by default
+      CPTHRES = 1e4 * DBL_EPSILON;
+      CPINF   = 1e30;
+    }
+
+    //! @brief Enumeration type for AD strategy
+    enum AD_TYPE
+    {
+      F = 0,  //!< Forward differentiation
+      B       //!< Backward differentiation
+    };
+
+    //! @brief Whether to evaluate ANN in floating-point arithemic using Torch,
+    //! in double precision whatever the precision of the Module that was read
+    bool EVALTORCH;
+    //! @brief Threshold for zero coefficient in neural network
+    double ZEROTOL;
+    //! @brief Whether to convert ReLU to abs (true) or max (false) function. It
+    //! may be changed at any time, also on the object of an operation in a DAG:
+    //! the expression tree of the network is built again
+    bool RELU2ABS;
+    //! @brief Whether to convert sigmoid to exp (true) or tanh (false). It may
+    //! be changed at any time, as RELU2ABS
+    bool SIG2EXP;
+    //! @brief Whether to apply forward or reverse automatic differentiation
+    //! for the Jacobian (grad). In double arithmetic the reverse mode is also
+    //! applied with the default (F) where the outputs are no more than the
+    //! inputs, both modes giving the same Jacobian to rounding errors
+    int AUTODIFF;
+    //! @brief Whether the forward symbolic differentiation of an ANN operation
+    //! in a DAG (FAD, SFAD, DFAD) inserts its directional derivative along the
+    //! tangents of its operands, mc::FFTanANN -- one operation with as many
+    //! results as the ANN has outputs per sweep, evaluated in one forward pass
+    //! -- in place of its whole Jacobian, mc::FFGradANN (false). The Jacobian
+    //! is still inserted where it is estimated to be the cheaper, from the
+    //! sizes of the ANN and the number of sweeps through the operation -- as
+    //! many as the independents it depends on, one for a directional
+    //! derivative: see mc::FFANN::has_tangent
+    bool TANGENT;
+    //! @brief Whether the backward symbolic differentiation of an ANN operation
+    //! in a DAG (BAD, SBAD, DBAD) inserts the product of its transposed
+    //! Jacobian with the adjoints of its results, mc::FFAdjANN -- one operation
+    //! with as many results as the ANN has inputs per sweep, evaluated in one
+    //! backward pass -- in place of its whole Jacobian, mc::FFGradANN (false).
+    //! The Jacobian is still inserted where it is estimated to be the cheaper,
+    //! from the sizes of the ANN and the number of sweeps through the
+    //! operation -- as many as the dependents computed from it, one for a
+    //! directional derivative: see mc::FFANN::has_adjoint
+    bool ADJOINT;
+    //! @brief Maximum rounds of constraint propagation
+    size_t CPMAX;
+    //! @brief Threshold for repeating constraint propagation (minimum relative
+    //! reduction in any variable)
+    double CPTHRES;
+    //! @brief Infinite value for unbounded variables in constraint propagation
+    double CPINF;
+  } options;
+
+ private:
+  //! @brief Expression tree
+  FFGraph* _dag;
+  //! @brief Expression tree needs updating
+  bool _update;
+  //! @brief Options RELU2ABS and SIG2EXP with which the expression tree was built: the tree is
+  //! built again when they change
+  std::pair<bool, bool> _dagopt{false, false};
+  //! @brief Number of variables
+  size_t _nin;
+  //! @brief Number of dependents
+  size_t _nout;
+  //! @brief Number of hidden layers
+  size_t _nhid;
+  //! @brief Variables
+  std::vector<FFVar> _varin;
+  //! @brief Dependents
+  std::vector<FFVar> _varout;
+  //! @brief Codelist
+  FFSubgraph _codelist;
+
+  //! @brief Torch Module avaialble
+  bool _hasmodule;
+#if defined(MC__USE_TORCH)
+  //! @brief Torch Device
+  torch::Device _device;
+  //! @brief Torch Module
+  torch::jit::script::Module _module;
+  //! @brief Torch data type
+  torch::Dtype _dtype;
+  //! @brief Whether the Torch Module takes a batch of inputs, one per row
+  bool _batched;
+#endif
+
+  //! @brief ANN data
+  std::vector<std::pair<std::vector<std::vector<double>>, int>> _data;
+
+  //! @brief Stamp of the network: see uid()
+  size_t _uid;
+
+  //! @brief Intermediate storage for DAG evaluation
+  std::vector<std::vector<FFVar>> _wkFF;
+  std::vector<std::vector<double>> _wkD;
+  std::vector<std::vector<FADType<double>>> _wkFD;
+  std::vector<std::vector<BADType<double>>> _wkBD;
+  std::vector<std::vector<T>> _wkI;
+  std::vector<std::vector<McCormick<T>>> _wkMC;
+  std::vector<std::vector<Specbnd<T>>> _wkSB;
+  std::vector<std::vector<SupVar<PWCU>>> _wkPWCS;
+  std::vector<std::vector<SupVar<PWLU>>> _wkPWLS;
+  std::vector<std::vector<SCVar<T>>> _wkSC;
+  std::vector<std::vector<OCVar<double>>> _wkOCD;
+  std::vector<std::vector<OCVar<FADType<double>>>> _wkOCFD;
+  std::vector<PolVar<T>> _wkPOL;
+  std::vector<T> _wkCPI;
+
+  //! @brief ReLU activation
+  template <typename U>
+  U
+  ReLU(U const& x) const
+  {
+    return options.RELU2ABS ? (x + Op<U>::fabs(x)) * 0.5 : Op<U>::max(x, 0.);
+  }
+  template <typename U>
+  FADType<U>
+  ReLU(FADType<U> const& x) const
+  {
+    FADType<U> z = ReLU(x.val());
+    z.setDepend(x);
+    for (unsigned j = 0; j < z.size(); ++j) z[j] = Op<U>::fstep(x.val()) * x[j];
+    return z;
+  }
+
+  //! @brief Set expression tree
+  void _set_dag(std::vector<std::vector<FFVar>>& wkhid);
+
+  //! @brief Evaluate ANN
+  template <typename U>
+  void _eval(U const* valin, U* valout,
+             std::vector<std::vector<U>>& wkhid) const;
+
+  //! @brief Evaluate ANN through expression tree
+  template <typename U>
+  void _eval(U const* valin, U* valout, std::vector<U>& wk);
+
+  //! @brief Evaluate ANN directional derivative: forward pass with the values
+  //! and the tangents of the neurons
+  template <typename U>
+  void _tang(U const* valin, U const* dirin, U* tanout, U* valout) const;
+
+  //! @brief Evaluate ANN adjoint: forward pass keeping the derivative of each
+  //! activation, then backward pass through the layers
+  template <typename U>
+  void _adj(U const* valin, U const* wout, U* adjin, U* valout) const;
+
+  //! @brief Evaluate ANN Jacobian in reverse mode: forward pass keeping the
+  //! derivative of each activation, then all the rows of the Jacobian
+  //! backward through the layers together
+  void _jacrev(double const* valin, double* gradout, double* valout) const;
+
+  //! @brief Evaluate ANN Jacobian in forward mode: one pass through the
+  //! layers with the values of the neurons and their derivatives in all the
+  //! inputs together
+  void _jacfwd(double const* valin, double* gradout, double* valout) const;
+
+  //! @brief Value and derivative of an activation function in double: val
+  //! holds the argument on entry and the value on exit, as _eval computes it
+  double
+  _activate(int const activ, double& val) const
+  {
+    switch (activ)
+    {
+      case LINEAR:
+      default:
+        return 1.;
+      case RELU:
+      {
+        double const der = Op<double>::fstep(val);
+        val              = ReLU(val);
+        return der;
+      }
+      case TANH:
+        val = Op<double>::tanh(val);
+        return 1. - val * val;
+      case SIGMOID:
+        val = (options.SIG2EXP ? Op<double>::inv(Op<double>::exp(-val) + 1.)
+                               : Op<double>::tanh(val * 0.5) * 0.5 + 0.5);
+        return val * (1. - val);
+    }
+  }
+  //    const;
+
+  //! @brief Reverse evaluate ANN through expression tree
+  template <typename U>
+  bool _reval(U* valin, U* valout, std::vector<U>& wk, U const& inf);
+  //    const;
+
+  //! @brief Read ANN data from a TorchScript Module
+  bool _read_torch(std::string const& filename, bool const disp);
+
+  //! @brief Set ANN data from a dictionary read by mc::NETIO::read_dict
+  bool _set_dict(NETIO::Dict const& dict, std::string* msg);
+
+#if defined(MC__USE_TORCH)
+
+  //! @brief Torch tensor of n elements in a given data type, from an array of
+  //! doubles -- which it shares where that type is double precision
+  static torch::Tensor
+  _tensor(double const* val, size_t const n, torch::Dtype const dtype)
+  {
+    return torch::from_blob(const_cast<double*>(val), {(int64_t)n},
+                            torch::TensorOptions().dtype(torch::kFloat64))
+        .to(dtype);
+  }
+
+  //! @brief Torch tensor of n elements in the data type of the Module
+  torch::Tensor
+  _tensor(double const* val, size_t const n) const
+  {
+    return _tensor(val, n, _dtype);
+  }
+
+  //! @brief Check that a Torch tensor has n elements
+  static void
+  _check(torch::Tensor const& t, size_t const n)
+  {
+    if (!t.defined() || (size_t)t.numel() != n)
+      throw std::runtime_error(
+          "ANN: Torch Module returns " +
+          std::to_string(t.defined() ? t.numel() : 0) + " values where " +
+          std::to_string(n) + " are expected\n");
+  }
+
+  //! @brief Copy the n elements of a Torch tensor into an array of doubles
+  static void
+  _copy(torch::Tensor const& t, size_t const n, double* val)
+  {
+    _check(t, n);
+    torch::Tensor const td =
+        t.detach().to(torch::kCPU, torch::kFloat64).contiguous();
+    std::copy(td.data_ptr<double>(), td.data_ptr<double>() + n, val);
+  }
+#endif
+
+ public:
+  //! @brief Default constructor
+  ANN()
+      : _dag(nullptr),
+        _update(false),
+        _nin(0),
+        _nout(0),
+        _nhid(0),
+        _hasmodule(false)
+#if defined(MC__USE_TORCH)
+        ,
+        _device(torch::kCPU),
+        _dtype(torch::kFloat32),
+        _batched(false)
+#endif
+        ,
+        _uid(ffhome_uid())
+  {
+    // Decide device once
+    // if( torch::cuda::is_available() ){
+    //  _device = torch::kCUDA;
+    //}
+    // else{
+    //  _device = torch::kCPU;
+    //}
+  }
+
+  //! @brief Copy constructor
+  ANN(ANN const& other)
+      : options(other.options),
+        _dag(nullptr),
+        _update(false),
+        _nin(other._nin),
+        _nout(other._nout),
+        _nhid(other._nhid),
+        _hasmodule(other._hasmodule),
+#if defined(MC__USE_TORCH)
+        _device(other._device),
+        _module(other._module),
+        _dtype(other._dtype),
+        _batched(other._batched),
+#endif
+        _data(other._data),
+        _uid(other._uid)
+  {
+  }
+
+  virtual ~ANN() { delete _dag; }
+
+  //! @brief Assignment operator: takes the network, the options and the Torch
+  //! Module of another ANN. The expression tree is not copied but built again
+  //! when it is needed, as in the copy constructor. (The implicit operator is
+  //! deleted, FFSubgraph not being copy-assignable.)
+  ANN&
+  operator=(ANN const& other)
+  {
+    if (this == &other) return *this;
+    options = other.options;
+    delete _dag;
+    _dag    = nullptr;
+    _update = false;
+    _nin    = other._nin;
+    _nout   = other._nout;
+    _nhid   = other._nhid;
+    _varin.clear();
+    _varout.clear();
+    _codelist.clear();
+    _hasmodule = other._hasmodule;
+#if defined(MC__USE_TORCH)
+    _device  = other._device;
+    _module  = other._module;
+    _dtype   = other._dtype;
+    _batched = other._batched;
+#endif
+    _data = other._data;
+    _uid  = other._uid;
+    // The work arrays hold variables of the previous expression tree, and
+    // have the sizes of the previous network
+    _wkFF.clear();
+    _wkD.clear();
+    _wkFD.clear();
+    _wkBD.clear();
+    _wkI.clear();
+    _wkMC.clear();
+    _wkSB.clear();
+    _wkPWCS.clear();
+    _wkPWLS.clear();
+    _wkSC.clear();
+    _wkOCD.clear();
+    _wkOCFD.clear();
+    _wkPOL.clear();
+    _wkCPI.clear();
+    return *this;
+  }
+
+  //! @brief Set ANN DAG
+  // void set_dag
+  //   ()
+  //   {
+  //     _set_dag( _wkFF );
+  //   }
+
+  //! @brief ANN automatic differentiation
+  void
+  grad(double const* valin, double* gradout, double* const valout = nullptr)
+  {
+#if defined(MC__USE_TORCH)
+    if (_hasmodule && options.EVALTORCH)
+    {
+      // The parameters of the Module do not require gradients (read_data), so
+      // that the backward passes stop at the inputs
+      if (_batched && _nout > 1)
+      {
+        // One forward pass on as many copies of the inputs as there are
+        // outputs, and one backward pass from the sum of output i of copy i:
+        // the gradient in copy i is the gradient of output i
+        torch::Tensor tensin =
+            _tensor(valin, _nin).repeat({(int64_t)_nout, 1});
+        tensin.set_requires_grad(true);
+        torch::Tensor tensout = _module.forward({tensin}).toTensor();
+        _check(tensout, _nout * _nout);
+        tensout = tensout.view({(int64_t)_nout, (int64_t)_nout});
+        if (valout) _copy(tensout[0], _nout, valout);
+        _copy(torch::autograd::grad({tensout.diagonal().sum()}, {tensin})[0],
+              _nout * _nin, gradout);  // row-major: [i * _nin + j]
+      }
+      else
+      {
+        // One backward pass per output
+        torch::Tensor tensin = _tensor(valin, _nin);
+        tensin.set_requires_grad(true);
+        torch::Tensor tensout = _module.forward({tensin}).toTensor();
+        _check(tensout, _nout);
+        tensout = tensout.view({-1});
+        if (valout) _copy(tensout, _nout, valout);
+        for (size_t i = 0; i < _nout; ++i)
+          _copy(torch::autograd::grad({tensout[i]}, {tensin}, {},
+                                      /*retain_graph=*/(i + 1 < _nout))[0],
+                _nin, gradout + i * _nin);
+      }
+
+#ifdef MC__ANN_DEBUG_EVAL
+      for (size_t k = 0; k < _nout; ++k)
+      {
+        if (valout)
+          std::cout << "valout[" << k << "] = " << valout[k] << std::endl;
+        for (size_t i = 0; i < _nin; ++i)
+          std::cout << "gradout[" << k << "][" << i
+                    << "] = " << gradout[k * _nin + i] << std::endl;
+      }
+#endif
+      return;
+    }
+#endif
+
+#ifdef MC__ANN_DEBUG_EVAL
+    std::cout << "Gradient evaluation separate from Torch\n";
+#endif
+    // In double arithmetic the Jacobian is computed by passes through the
+    // layers, and the mode follows the sizes: the forward mode costs about a
+    // pass per input, the reverse mode a pass per output. AUTODIFF = B asks
+    // for the reverse mode whatever the sizes -- it used to select the tape
+    // of BADType here, a hundred times or so slower. The two modes agree to
+    // rounding errors
+    if (_nout <= _nin || options.AUTODIFF == Options::AD_TYPE::B)
+      _jacrev(valin, gradout, valout);
+    else
+      _jacfwd(valin, gradout, valout);
+
+#ifdef MC__ANN_DEBUG_EVAL
+    for (size_t k = 0; k < _nout; ++k)
+    {
+      for (size_t i = 0; i < _nin; ++i)
+        std::cout << "gradout[" << k << "][" << i
+                  << "] = " << gradout[k * _nin + i] << std::endl;
+    }
+#endif
+  }
+  template <typename U>
+  void
+  grad(U const* valin, U* gradout, U* const valout = nullptr)
+  {
+#ifdef MC__ANN_DEBUG_EVAL
+    std::cout << "Gradient evaluation separate from Torch\n";
+#endif
+    switch (options.AUTODIFF)
+    {
+      default:
+      case Options::AD_TYPE::F:
+      {
+        static thread_local std::vector<std::vector<FADType<U>>> wkFU;
+        std::vector<FADType<U>> vFvalin(_nin);
+        for (size_t i = 0; i < _nin; ++i)
+        {
+          vFvalin[i] = valin[i];
+          vFvalin[i].diff(i, _nin);
+        }
+        std::vector<FADType<U>> vFvalout(_nout);
+        _eval(vFvalin.data(), vFvalout.data(), wkFU);
+        for (size_t k = 0; k < _nout; ++k)
+        {
+          if (valout) valout[k] = vFvalout[k].x();
+          for (size_t i = 0; i < _nin; ++i)
+            gradout[k * _nin + i] = vFvalout[k].d(i);
+          // gradout[i*_nout+k] = vFvalout[k].d(i);
+        }
+        break;
+      }
+
+      case Options::AD_TYPE::B:
+      {
+        static thread_local std::vector<std::vector<BADType<U>>> wkBU;
+        std::vector<BADType<U>> vBvalin(_nin);
+        for (size_t i = 0; i < _nin; ++i) vBvalin[i] = valin[i];
+        std::vector<BADType<U>> vBvalout(_nout);
+        _eval(vBvalin.data(), vBvalout.data(), wkBU);
+        for (size_t k = 0; k < _nout; ++k) vBvalout[k].diff(k, _nout);
+        // Release hidden-layer reverse-AD nodes before reading input adjoints.
+        wkBU.clear();
+        for (size_t k = 0; k < _nout; ++k)
+        {
+          if (valout) valout[k] = vBvalout[k].x();
+          for (size_t i = 0; i < _nin; ++i)
+            gradout[k * _nin + i] = vBvalin[i].d(k);
+          // gradout[i*_nout+k] = vBvalin[i].d(k);
+        }
+        break;
+      }
+    }
+
+#ifdef MC__ANN_DEBUG_EVAL
+    for (size_t k = 0; k < _nout; ++k)
+    {
+      for (size_t i = 0; i < _nin; ++i)
+        std::cout << "gradout[" << k << "][" << i
+                  << "] = " << gradout[k * _nin + i] << std::endl;
+    }
+#endif
+  }
+
+  //! @brief ANN directional derivative: tanout (size nout) is the derivative
+  //! of the outputs at valin along the direction dirin (size nin)
+  void
+  tang(double const* valin, double const* dirin, double* tanout,
+       double* const valout = nullptr)
+  {
+#if defined(MC__USE_TORCH)
+    if (_hasmodule && options.EVALTORCH)
+    {
+      // By backward passes only, which are safe across threads -- the dual
+      // level of the forward-mode AD of Torch is global to the process. With
+      // few outputs, the product with the Jacobian
+      if (_nout == 1 || (_batched && _nout <= 8))
+      {
+        std::vector<double> J(_nout * _nin);
+        grad(valin, J.data(), valout);
+        for (size_t k = 0; k < _nout; ++k)
+        {
+          tanout[k] = 0.;
+          for (size_t i = 0; i < _nin; ++i)
+            tanout[k] += J[k * _nin + i] * dirin[i];
+        }
+        return;
+      }
+      // Otherwise two backward passes: the adjoint J^T v as a function of the
+      // weights v, then its derivative in v along the direction, which is J d
+      torch::Tensor tensin = _tensor(valin, _nin);
+      tensin.set_requires_grad(true);
+      torch::Tensor tensout = _module.forward({tensin}).toTensor();
+      _check(tensout, _nout);
+      tensout = tensout.view({-1});
+      if (valout) _copy(tensout, _nout, valout);
+      torch::Tensor v = torch::zeros({(int64_t)_nout},
+                                     torch::TensorOptions().dtype(_dtype));
+      v.set_requires_grad(true);
+      torch::Tensor const adj = torch::autograd::grad(
+          {tensout}, {tensin}, {v}, /*retain_graph=*/true,
+          /*create_graph=*/true)[0];
+      _copy(torch::autograd::grad({adj}, {v}, {_tensor(dirin, _nin)})[0], _nout,
+            tanout);
+      return;
+    }
+#endif
+    _tang(valin, dirin, tanout, valout);
+  }
+  template <typename U>
+  void
+  tang(U const* valin, U const* dirin, U* tanout, U* const valout = nullptr)
+  {
+    _tang(valin, dirin, tanout, valout);
+  }
+
+  //! @brief ANN adjoint: adjin (size nin) is the product of the transposed
+  //! Jacobian of the outputs at valin with the weights wout (size nout), i.e.
+  //! the gradient of the weighted sum of the outputs
+  void
+  adj(double const* valin, double const* wout, double* adjin,
+      double* const valout = nullptr)
+  {
+#if defined(MC__USE_TORCH)
+    if (_hasmodule && options.EVALTORCH)
+    {
+      // One backward pass from the outputs, with the weights as their
+      // gradient
+      torch::Tensor tensin = _tensor(valin, _nin);
+      tensin.set_requires_grad(true);
+      torch::Tensor tensout = _module.forward({tensin}).toTensor();
+      _check(tensout, _nout);
+      tensout = tensout.view({-1});
+      if (valout) _copy(tensout, _nout, valout);
+      _copy(torch::autograd::grad({tensout}, {tensin},
+                                  {_tensor(wout, _nout)})[0],
+            _nin, adjin);
+      return;
+    }
+#endif
+    _adj(valin, wout, adjin, valout);
+  }
+  template <typename U>
+  void
+  adj(U const* valin, U const* wout, U* adjin, U* const valout = nullptr)
+  {
+    _adj(valin, wout, adjin, valout);
+  }
+
+  //! @brief ANN evaluation
+  void
+  eval(double const* valin, double* valout)
+  {
+#if defined(MC__USE_TORCH)
+    if (_hasmodule && options.EVALTORCH)
+    {
+      // No graph is needed for the value alone
+      torch::NoGradGuard nograd;
+      _copy(_module.forward({_tensor(valin, _nin)}).toTensor(), _nout, valout);
+
+#ifdef MC__ANN_DEBUG_EVAL
+      for (size_t i = 0; i < _nout; ++i)
+        std::cout << "valout[" << i << "] = " << valout[i] << std::endl;
+#endif
+      return;
+    }
+#endif
+
+    _eval(valin, valout, _wkD);
+#ifdef MC__ANN_DEBUG_EVAL
+    for (size_t i = 0; i < _nout; ++i)
+      std::cout << "valout[" << i << "] = " << valout[i] << std::endl;
+#endif
+  }
+  void
+  eval(FADType<double> const* valin, FADType<double>* valout)
+  {
+    _eval(valin, valout, _wkFD);
+  }
+  void
+  eval(BADType<double> const* valin, BADType<double>* valout)
+  {
+    _eval(valin, valout, _wkBD);
+  }
+  void
+  eval(T const* valin, T* valout)
+  {
+    _eval(valin, valout, _wkI);
+  }
+  void
+  eval(McCormick<T> const* valin, McCormick<T>* valout)
+  {
+    _eval(valin, valout, _wkMC);
+  }
+  void
+  eval(Specbnd<T> const* valin, Specbnd<T>* valout)
+  {
+    _eval(valin, valout, _wkSB);
+  }
+  void
+  eval(SCVar<T> const* valin, SCVar<T>* valout)
+  {
+    _eval(valin, valout, _wkSC);
+  }
+  void
+  eval(SupVar<PWCU> const* valin, SupVar<PWCU>* valout)
+  {
+    _eval(valin, valout, _wkPWCS);
+  }
+  void
+  eval(SupVar<PWLU> const* valin, SupVar<PWLU>* valout)
+  {
+    _eval(valin, valout, _wkPWLS);
+  }
+  void
+  eval(PolVar<T> const* valin, PolVar<T>* valout)
+  {
+    // Update ANN DAG first
+    _set_dag(_wkFF);
+    _eval(valin, valout, _wkPOL);
+  }
+  void
+  eval(OCVar<double> const* valin, OCVar<double>* valout)
+  {
+    _eval(valin, valout, _wkOCD);
+  }
+  void
+  eval(OCVar<FADType<double>> const* valin, OCVar<FADType<double>>* valout)
+  {
+    _eval(valin, valout, _wkOCFD);
+  }
+  template <typename U>
+  void
+  eval(U const* valin, U* valout)
+  {
+    static thread_local std::vector<std::vector<U>> wkU;
+    _eval(valin, valout, wkU);
+  }
+
+  //! @brief ANN reverse evaluation
+  bool
+  reval(T* valin, T* valout)
+  {
+    // Update ANN DAG first
+    _set_dag(_wkFF);
+    return _reval(valin, valout, _wkCPI, options.CPINF * T(-1, 1));
+  }
+
+  //! @brief Name of the external operations on the network (mc::FFMAP)
+  static std::string
+  tag()
+  {
+    return "ANN";
+  }
+
+  //! @brief Number of operands of the map (mc::FFMAP): the inputs
+  size_t
+  nvar() const
+  {
+    return nin();
+  }
+
+  //! @brief Query members
+  size_t
+  nin() const
+  {
+    return _nin;
+  }
+  size_t
+  nout() const
+  {
+    return _nout;
+  }
+  //! @brief Stamp of the network -- its layers, and its Torch Module if any:
+  //! a number that no other network has had, drawn again whenever the network
+  //! is set, appended to, read or reset, and kept by the copies and by an ANN
+  //! the network is assigned to. The options are not part of it. An ANN
+  //! operation that holds a copy of the network is identified in a DAG by
+  //! this stamp: see mc::FFEXTERN::lt
+  size_t
+  uid() const
+  {
+    return _uid;
+  }
+
+  //! @brief Number of weights, biases aside
+  size_t
+  nwei() const
+  {
+    size_t n = 0;
+    for (auto const& [layer, activ] : _data)
+      n += layer.size() * (layer[0].size() - 1);
+    return n;
+  }
+  size_t
+  nhid() const
+  {
+    return _nhid;
+  }
+  std::vector<FFVar> const&
+  varin()
+  // const
+  {
+    _set_dag(_wkFF);
+    return _varin;
+  }
+  std::vector<FFVar> const&
+  varout()
+  // const
+  {
+    _set_dag(_wkFF);
+    return _varout;
+  }
+  FFGraph*
+  dag()
+  // const
+  {
+    _set_dag(_wkFF);
+    return _dag;
+  }
+};
+
+template <typename T>
+inline bool
+ANN<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
+{
+  std::string why;
+  NETIO::t_Data data = dict.ann;
+  bool ok = (dict.type == "ANNmodel");
+  if (!ok)
+    why = "model of type '" + dict.type + "' where ANNmodel is expected";
+  else if (!(ok = NETIO::fold_scaling(data, dict, why)))
+    ;
+  else if (!(ok = set_data(data)))
+    why = "inconsistent layers";
+  if (!ok)
+  {
+    if (msg) *msg = why;
+    return false;
+  }
+  _hasmodule = false;
+#if defined(MC__USE_TORCH)
+  _module  = torch::jit::script::Module();
+  _batched = false;
+#endif
+  return true;
+}
+
+template <typename T>
+inline bool
+ANN<T>::read_data(std::string const& filename, bool const disp)
+{
+  bool const onnx = NETIO::is_onnx(filename);
+  if (!onnx && !NETIO::is_torch_dict(filename)) return _read_torch(filename, disp);
+
+  // The network of an ONNX file or of a dictionary of torch.save, without Torch Module
+  NETIO::t_Data data;
+  std::string msg;
+  if (onnx)
+  {
+    if (!NETIO::read_onnx(filename, data, msg))
+    {
+      if (disp) std::cerr << "Error reading ONNX model: " << msg << "\n";
+      return false;
+    }
+    if (disp)
+      std::cout << "ONNX model read from " << filename << ": " << data.size()
+                << " dense layers\n";
+  }
+  else
+  {
+    NETIO::Dict dict;
+    if (!NETIO::read_dict(filename, dict, msg) || !set_data(dict, &msg))
+    {
+      if (disp) std::cerr << "Error reading " << filename << ": " << msg << "\n";
+      return false;
+    }
+    if (disp)
+      std::cout << "Network read from " << filename << ": " << dict.ann.size() << " dense layers\n";
+    return true;
+  }
+  if (!set_data(data)) return false;
+  _hasmodule = false;
+#if defined(MC__USE_TORCH)
+  _module  = torch::jit::script::Module();
+  _batched = false;
+#endif
+  return true;
+}
+
+#if defined(MC__USE_TORCH)
+template <typename T>
+inline bool
+ANN<T>::_read_torch(std::string const& filename, bool const disp)
+{
+  // The Module is read into local objects, and the ANN is only changed once
+  // it has been read in full and checked: a failure leaves the ANN as it was
+  torch::jit::script::Module module;
+  torch::Dtype const dtype = torch::kFloat64;
+  std::vector<std::pair<std::vector<std::vector<double>>, int>> data;
+  bool batched = false;
+
+  try
+  {
+    if (disp) std::cout << "Loading Torch Module from " << filename << "...\n";
+    module = torch::jit::load(filename);
+    module.to(_device);
+    // Double precision, whatever the precision of the Module: the conversion
+    // of its parameters is exact, and Torch then evaluates the very network
+    // that MC++ bounds and relaxes, to rounding errors -- in single
+    // precision its values lie some 1e-7 off, outside the bounds of MC++ at
+    // the same point
+    if (disp)
+      for (auto const& p : module.parameters())
+      {
+        std::cout << "Model parameter dtype: " << p.scalar_type()
+                  << ", converted to " << dtype << "\n";
+        break;
+      }
+    module.to(dtype);
+    // Evaluation mode, and no gradients with respect to the parameters: the
+    // backward passes of grad and adj stop at the inputs, and a forward pass
+    // records no graph unless the inputs require one
+    module.eval();
+    for (auto const& p : module.parameters()) p.set_requires_grad(false);
+    if (disp) std::cout << "Model loaded successfully.\n\n";
+
+    std::string msg;
+    if (!NETIO::read_torch_net(module, data, msg, disp))
+    {
+      if (disp) std::cerr << msg << "\n";
+      return false;
+    }
+
+    // Check that the Module computes what was read from it, at two points:
+    // its forward method may do more than go through 'net'. The second check
+    // is whether it takes a batch of inputs, one per row
+    ANN<T> ann;
+    ann.options           = options;
+    ann.options.EVALTORCH = false;
+    if (!ann.set_data(data)) return false;
+    size_t const nin = ann.nin(), nout = ann.nout();
+    std::vector<double> valin(2 * nin, 0.), valout(2 * nout), refout(2 * nout);
+    for (size_t i = 0; i < nin; ++i) valin[nin + i] = 0.5 * std::cos(i + 1.);
+    torch::NoGradGuard nograd;
+    for (size_t k = 0; k < 2; ++k)
+    {
+      ann.eval(valin.data() + k * nin, refout.data() + k * nout);
+      _copy(module.forward({_tensor(valin.data() + k * nin, nin, dtype)})
+                .toTensor(),
+            nout, valout.data() + k * nout);
+    }
+    for (size_t k = 0; k < 2 * nout; ++k)
+      if (!(std::fabs(valout[k] - refout[k]) <=
+            1e-8 * (1. + std::fabs(refout[k]))))
+      {
+        if (disp)
+          std::cerr << "Module does not evaluate as its 'net' submodule: "
+                    << valout[k] << " against " << refout[k] << "\n";
+        return false;
+      }
+    try
+    {
+      torch::Tensor const tensin =
+          _tensor(valin.data(), 2 * nin, dtype).view({2, (int64_t)nin});
+      std::vector<double> batout(2 * nout);
+      _copy(module.forward({tensin}).toTensor(), 2 * nout, batout.data());
+      batched = true;
+      for (size_t k = 0; k < 2 * nout; ++k)
+        if (!(std::fabs(batout[k] - refout[k]) <=
+              1e-8 * (1. + std::fabs(refout[k]))))
+          batched = false;
+    }
+    catch (std::exception const&)
+    {
+      batched = false;
+    }
+    if (disp)
+      std::cout << "Model " << (batched ? "takes" : "does not take")
+                << " batches of inputs\n";
+  }
+
+  catch (std::exception const& e)  // c10::Error among them
+  {
+    if (disp)
+      std::cerr << "Error reading Torch Module from " << filename << ":\n"
+                << e.what() << std::endl;
+    return false;
+  }
+
+  // Commit
+  if (!set_data(data)) return false;
+  _module    = module;
+  _dtype     = dtype;
+  _batched   = batched;
+  _hasmodule = true;
+  return true;
+}
+
+#else
+template <typename T>
+inline bool
+ANN<T>::_read_torch(std::string const& filename, bool const disp)
+{
+  if (disp)
+    std::cout << "Program compiled without Torch library: " << filename
+              << " cannot be read.\n";
+  return false;
+}
+#endif
+
+template <typename T>
+inline bool
+ANN<T>::set_data(
+    std::vector<std::pair<std::vector<std::vector<double>>, int>> const& ann)
+{
+  if (!ann.size() || !ann[0].first.size() || (ann[0].first)[0].size() <= 1)
+    return false;
+
+  // Set data
+  _data   = ann;
+  _nin    = _data.front().first.front().size() - 1;
+  _nout   = _data.back().first.size();
+  _nhid   = _data.size() - 1;
+  _update = true;
+  _uid    = ffhome_uid();
+
+  // Cleanse data
+  for (auto& [layer, activ] : _data)
+    for (auto& neuron : layer)
+      for (auto& weight : neuron)
+        if (std::fabs(weight) < options.ZEROTOL) weight = 0.;
+
+  return true;
+}
+
+template <typename T>
+inline void
+ANN<T>::reset_data()
+{
+  // Reset data
+  _nin = _nout = _nhid = 0;
+  _data.clear();
+  _update = true;
+  _uid    = ffhome_uid();
+}
+
+template <typename T>
+inline bool
+ANN<T>::append_data(std::vector<std::vector<double>> const& layer,
+                    int const activ, bool const reset)
+{
+  if (reset)
+  {
+    reset_data();
+    _update = true;
+  }
+  if (!layer.size() || layer[0].size() <= 1 ||
+      (!_data.empty() && _data.back().first.size() != layer[0].size() - 1))
+    return false;
+
+  // Set data
+  _data.push_back(std::make_pair(layer, activ));
+  _nin    = _data.front().first.front().size() - 1;
+  _nout   = _data.back().first.size();
+  _nhid   = _data.size() - 1;
+  _update = true;
+  _uid    = ffhome_uid();
+
+  // Cleanse data
+  for (auto& neuron : _data.back().first)
+    for (auto& weight : neuron)
+      if (std::fabs(weight) < options.ZEROTOL) weight = 0.;
+
+  return true;
+}
+
+template <typename T>
+inline bool
+ANN<T>::append_data(std::vector<double> const& layer, int const activ,
+                    bool const reset)
+{
+  return append_data(std::vector<std::vector<double>>({layer}), activ, reset);
+}
+
+template <typename T>
+inline void
+ANN<T>::_set_dag(std::vector<std::vector<FFVar>>& wkhid)
+{
+  // Nothing to be updated: the same network, and the same forms of ReLU and
+  // sigmoid activations
+  std::pair<bool, bool> const dagopt(options.RELU2ABS, options.SIG2EXP);
+  if (_dag && !_update && _dagopt == dagopt) return;
+  _dagopt = dagopt;
+
+  delete _dag;
+  _dag = nullptr;
+  if (!_nin || !_nout) return;
+
+  // Created new DAG for ANN
+  _dag    = new FFGraph;
+  _varin  = _dag->add_vars(_nin, "X");
+  _varout = _dag->add_vars(_nout, "Y");
+
+  // Propagate DAG through hidden layers
+  wkhid.resize(_nhid);
+#ifdef MC__ANN_DEBUG
+  std::cerr << "No hidden layers: " << _nhid << std::endl;
+#endif
+  for (unsigned l = 0; l < _nhid; ++l)
+  {
+    size_t const nneu = _data[l].first.size();
+#ifdef MC__ANN_CHECK
+    assert(nneu);  // number of neurons in hidden layer l+1
+#endif
+    wkhid[l].resize(nneu);
+#ifdef MC__ANN_DEBUG
+    std::cerr << "No neurons in layer " << l << ": " << nneu << std::endl;
+#endif
+    for (unsigned i = 0; i < nneu; ++i)
+    {
+      FFLin<T> sum;
+      // Need to clean data beforehand
+      wkhid[l][i] = sum((_data[l].first)[i].size() - 1,
+                        l ? wkhid[l - 1].data() : _varin.data(),
+                        (_data[l].first)[i].data() + 1, (_data[l].first)[i][0],
+                        FFLin<T>::SHALLOW);
+      // #ifdef MC__ANN_DEBUG
+      //       std::cerr << "No inputs to neuron " << i << " in layer " << l <<
+      //       ": " << (_data[l].first)[i].size()-1 << std::endl;
+      // #endif
+      switch (_data[l].second)
+      {
+        case LINEAR:
+        default:
+          break;
+        case RELU:
+          wkhid[l][i] = ReLU(wkhid[l][i]);
+          break;
+        case TANH:
+          wkhid[l][i] = tanh(wkhid[l][i]);
+          break;
+        case SIGMOID:
+          wkhid[l][i] = (options.SIG2EXP ? 1. / (exp(-wkhid[l][i]) + 1.)
+                                         : tanh(wkhid[l][i] * 0.5) * 0.5 + 0.5);
+          break;
+      }
+    }
+  }
+
+  // Propagate DAG through output layer
+#ifdef MC__ANN_CHECK
+  assert(_data.back().first.size() ==
+         _nout);  // number of neurons in output layer
+#endif
+#ifdef MC__ANN_DEBUG
+  std::cerr << "No neurons in layer " << _nhid << ": " << _nout << std::endl;
+#endif
+  for (unsigned i = 0; i < _nout; ++i)
+  {
+    FFLin<T> sum;
+    // Need to clean data beforehand
+    _varout[i] = sum((_data.back().first)[i].size() - 1,
+                     _nhid ? wkhid[_nhid - 1].data() : _varin.data(),
+                     (_data.back().first)[i].data() + 1,
+                     (_data.back().first)[i][0], FFLin<T>::SHALLOW);
+#ifdef MC__ANN_DEBUG
+    std::cerr << "No inputs to neuron " << i << " in layer " << _nhid << ": "
+              << (_data.back().first)[i].size() - 1 << std::endl;
+#endif
+    switch (_data.back().second)
+    {
+      case LINEAR:
+      default:
+        break;
+      case RELU:
+        _varout[i] = ReLU(_varout[i]);
+        break;
+      case TANH:
+        _varout[i] = tanh(_varout[i]);
+        break;
+      case SIGMOID:
+        _varout[i] = (options.SIG2EXP ? 1. / (exp(-_varout[i]) + 1.)
+                                      : tanh(_varout[i] * 0.5) * 0.5 + 0.5);
+        break;
+    }
+  }
+
+#ifdef MC__ANN_DEBUG
+  _codelist = _dag->subgraph(_varout);
+  //  _dag->output( _codelist );
+  std::vector<FFExpr> strout = FFExpr::subgraph(_dag, _codelist);
+  for (size_t i = 0; i < _nout; ++i)
+    std::cout << "F" << i << ": " << strout[i] << std::endl;
+//  std::ofstream oFile( "ANN.dot", std::ios_base::out );
+//  _dag->dot_script( _varout, oFile );
+//  oFile.close();
+#else
+  _codelist.clear();
+#endif
+  _update = false;
+}
+
+template <typename T>
+template <typename U>
+inline void
+ANN<T>::_eval(U const* valin, U* valout,
+              std::vector<std::vector<U>>& wkhid) const
+{
+  // Propagate through hidden layers
+  wkhid.resize(_nhid);
+#ifdef MC__ANN_DEBUG
+  std::cerr << "No hidden layers: " << _nhid << std::endl;
+#endif
+  for (unsigned l = 0; l < _nhid; ++l)
+  {
+#ifdef MC__ANN_CHECK
+    assert(_data[l].first.size());  // number of neurons in layer l+1
+#endif
+    size_t const nneu = _data[l].first.size();
+    wkhid[l].resize(nneu);
+#ifdef MC__ANN_DEBUG
+    std::cerr << "No neurons in layer " << l << ": " << nneu << std::endl;
+#endif
+    for (unsigned i = 0; i < nneu; ++i)
+    {
+      wkhid[l][i] = (_data[l].first)[i][0];  // bias term
+#ifdef MC__ANN_DEBUG
+      std::cerr << "No inputs to neuron " << i << " in layer " << l << ": "
+                << (_data[l].first)[i].size() - 1 << std::endl;
+#endif
+      for (unsigned j = 0; j < (_data[l].first)[i].size() - 1; ++j)
+      {
+        // #ifdef MC__ANN_DEBUG
+        //         std::cout << "layer:" << l << " neuron:" << i << " input:" <<
+        //         j << std::endl;
+        // #endif
+        if (std::fabs((_data[l].first)[i][1 + j]) < options.ZEROTOL) continue;
+        wkhid[l][i] +=
+            (l ? wkhid[l - 1][j] : valin[j]) * (_data[l].first)[i][1 + j];
+      }
+      switch (_data[l].second)
+      {
+        case LINEAR:
+        default:
+          break;
+        case RELU:
+          wkhid[l][i] = ReLU(wkhid[l][i]);
+          break;
+        case TANH:
+          wkhid[l][i] = Op<U>::tanh(wkhid[l][i]);
+          break;
+        case SIGMOID:
+          wkhid[l][i] =
+              (options.SIG2EXP ? 1. / (Op<U>::exp(-wkhid[l][i]) + 1.)
+                               : Op<U>::tanh(wkhid[l][i] * 0.5) * 0.5 + 0.5);
+          break;
+      }
+    }
+  }
+
+  // Propagate through output layers
+#ifdef MC__ANN_CHECK
+  assert(_data.back().first.size());  // number of neurons in layer l+1
+#endif
+  size_t const nneu = _data.back().first.size();
+#ifdef MC__ANN_DEBUG
+  std::cerr << "No neurons in layer " << _nhid << ": " << nneu << std::endl;
+#endif
+  for (unsigned i = 0; i < nneu; ++i)
+  {
+    valout[i] = (_data.back().first)[i][0];  // bias term
+#ifdef MC__ANN_DEBUG
+    std::cerr << "No inputs to neuron " << i << " in layer " << _nhid << ": "
+              << (_data.back().first)[i].size() - 1 << std::endl;
+#endif
+    for (unsigned j = 0; j < (_data.back().first)[i].size() - 1; ++j)
+    {
+      // #ifdef MC__ANN_DEBUG
+      //       std::cout << "layer:" << _nhid << " neuron:" << i << " input:" <<
+      //       j << std::endl;
+      // #endif
+      if (std::fabs((_data.back().first)[i][1 + j]) < options.ZEROTOL) continue;
+      valout[i] += (_nhid ? wkhid[_nhid - 1][j] : valin[j]) *
+                   (_data.back().first)[i][1 + j];
+    }
+    switch (_data.back().second)
+    {
+      case LINEAR:
+      default:
+        break;
+      case RELU:
+        valout[i] = ReLU(valout[i]);
+        break;
+      case TANH:
+        valout[i] = Op<U>::tanh(valout[i]);
+        break;
+      case SIGMOID:
+        valout[i] =
+            (options.SIG2EXP ? Op<U>::inv(Op<U>::exp(-valout[i]) + 1.)
+                             : Op<U>::tanh(valout[i] * 0.5) * 0.5 + 0.5);
+        break;
+    }
+  }
+}
+
+template <typename T>
+template <typename U>
+inline void
+ANN<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
+{
+  // Work arrays: values and tangents of the neurons of two consecutive layers
+  static thread_local std::vector<U> wkval, wktan, wkvalprv, wktanprv;
+  size_t const nlay = _data.size();
+
+  for (size_t l = 0; l < nlay; ++l)
+  {
+    auto const& [layer, activ] = _data[l];
+    size_t const nneu = layer.size();
+    wkval.swap(wkvalprv);
+    wktan.swap(wktanprv);
+    wkval.resize(nneu);
+    wktan.resize(nneu);
+    for (size_t i = 0; i < nneu; ++i)
+    {
+      U& val = wkval[i];
+      U& tan = wktan[i];
+      val    = layer[i][0];  // bias term
+      tan    = 0.;
+      for (size_t j = 0; j + 1 < layer[i].size(); ++j)
+      {
+        if (std::fabs(layer[i][1 + j]) < options.ZEROTOL) continue;
+        val += (l ? wkvalprv[j] : valin[j]) * layer[i][1 + j];
+        tan += (l ? wktanprv[j] : dirin[j]) * layer[i][1 + j];
+      }
+      switch (activ)
+      {
+        case LINEAR:
+        default:
+          break;
+        case RELU:
+          tan *= Op<U>::fstep(val);
+          val = ReLU(val);
+          break;
+        case TANH:
+          val = Op<U>::tanh(val);
+          tan *= -Op<U>::sqr(val) + 1.;
+          break;
+        case SIGMOID:
+          val = (options.SIG2EXP ? Op<U>::inv(Op<U>::exp(-val) + 1.)
+                                 : Op<U>::tanh(val * 0.5) * 0.5 + 0.5);
+          // s (1-s), written with a single occurrence of s
+          tan *= (-Op<U>::sqr(val * 2. - 1.) + 1.) * 0.25;
+          break;
+      }
+    }
+  }
+  for (size_t k = 0; k < _nout; ++k)
+  {
+    if (valout) valout[k] = wkval[k];
+    tanout[k] = wktan[k];
+  }
+}
+
+template <typename T>
+template <typename U>
+inline void
+ANN<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
+{
+  // Work arrays: values and activation derivatives of the neurons, layer by
+  // layer, and the adjoints of two consecutive layers
+  static thread_local std::vector<std::vector<U>> wkval, wkder;
+  static thread_local std::vector<U> wkadj, wkprv;
+  size_t const nlay = _data.size();
+  wkval.resize(nlay);
+  wkder.resize(nlay);
+
+  // Forward pass, as in _eval
+  for (size_t l = 0; l < nlay; ++l)
+  {
+    auto const& [layer, activ] = _data[l];
+    size_t const nneu = layer.size();
+    wkval[l].resize(nneu);
+    wkder[l].resize(nneu);
+    for (size_t i = 0; i < nneu; ++i)
+    {
+      U& val = wkval[l][i];
+      val    = layer[i][0];  // bias term
+      for (size_t j = 0; j + 1 < layer[i].size(); ++j)
+      {
+        if (std::fabs(layer[i][1 + j]) < options.ZEROTOL) continue;
+        val += (l ? wkval[l - 1][j] : valin[j]) * layer[i][1 + j];
+      }
+      switch (activ)
+      {
+        case LINEAR:
+        default:
+          break;
+        case RELU:
+          wkder[l][i] = Op<U>::fstep(val);
+          val         = ReLU(val);
+          break;
+        case TANH:
+          val         = Op<U>::tanh(val);
+          wkder[l][i] = -Op<U>::sqr(val) + 1.;
+          break;
+        case SIGMOID:
+          val = (options.SIG2EXP ? Op<U>::inv(Op<U>::exp(-val) + 1.)
+                                 : Op<U>::tanh(val * 0.5) * 0.5 + 0.5);
+          // s (1-s), written with a single occurrence of s
+          wkder[l][i] = (-Op<U>::sqr(val * 2. - 1.) + 1.) * 0.25;
+          break;
+      }
+    }
+  }
+  if (valout)
+    for (size_t k = 0; k < _nout; ++k) valout[k] = wkval[nlay - 1][k];
+
+  // Backward pass: the adjoints of the outputs of a layer give those of its
+  // inputs
+  wkadj.assign(wout, wout + _nout);
+  for (size_t l = nlay; l-- > 0;)
+  {
+    auto const& [layer, activ] = _data[l];
+    size_t const nneu = layer.size(), nprv = layer[0].size() - 1;
+    if (activ == RELU || activ == TANH || activ == SIGMOID)
+      for (size_t i = 0; i < nneu; ++i) wkadj[i] *= wkder[l][i];
+    wkprv.resize(nprv);
+    for (size_t j = 0; j < nprv; ++j) wkprv[j] = 0.;
+    // one neuron after the other, along its weights: each adjoint is still
+    // summed over the neurons in their order
+    for (size_t i = 0; i < nneu; ++i)
+      for (size_t j = 0; j < nprv; ++j)
+      {
+        if (std::fabs(layer[i][1 + j]) < options.ZEROTOL) continue;
+        wkprv[j] += wkadj[i] * layer[i][1 + j];
+      }
+    wkadj.swap(wkprv);
+  }
+  for (size_t i = 0; i < _nin; ++i) adjin[i] = wkadj[i];
+}
+
+template <typename T>
+inline void
+ANN<T>::_jacrev(double const* valin, double* gradout, double* valout) const
+{
+  // Work arrays: values and activation derivatives of the neurons, layer by
+  // layer, and the adjoints of two consecutive layers for every output -- a
+  // row per output
+  static thread_local std::vector<std::vector<double>> wkval, wkder;
+  static thread_local std::vector<double> wkadj, wkprv;
+  size_t const nlay = _data.size();
+  wkval.resize(nlay);
+  wkder.resize(nlay);
+
+  // Forward pass, with the operations of _eval so that the values are the same
+  for (size_t l = 0; l < nlay; ++l)
+  {
+    auto const& [layer, activ] = _data[l];
+    size_t const nneu = layer.size();
+    wkval[l].resize(nneu);
+    wkder[l].resize(nneu);
+    double const* prv = (l ? wkval[l - 1].data() : valin);
+    for (size_t i = 0; i < nneu; ++i)
+    {
+      double val = layer[i][0];  // bias term
+      for (size_t j = 0; j + 1 < layer[i].size(); ++j)
+      {
+        if (std::fabs(layer[i][1 + j]) < options.ZEROTOL) continue;
+        val += prv[j] * layer[i][1 + j];
+      }
+      wkder[l][i] = _activate(activ, val);
+      wkval[l][i] = val;
+    }
+  }
+  if (valout)
+    for (size_t k = 0; k < _nout; ++k) valout[k] = wkval[nlay - 1][k];
+
+  // Backward pass: row k holds the adjoints of the outputs of a layer for
+  // output k -- the identity to begin with -- and gives those of its inputs
+  size_t ncur = _nout;
+  wkadj.assign(_nout * _nout, 0.);
+  for (size_t k = 0; k < _nout; ++k) wkadj[k * _nout + k] = 1.;
+  for (size_t l = nlay; l-- > 0;)
+  {
+    auto const& [layer, activ] = _data[l];
+    size_t const nneu = layer.size(), nprv = layer[0].size() - 1;
+    wkprv.assign(_nout * nprv, 0.);
+    for (size_t k = 0; k < _nout; ++k)
+    {
+      double const* adj = wkadj.data() + k * ncur;
+      double* prv       = wkprv.data() + k * nprv;
+      for (size_t i = 0; i < nneu; ++i)
+      {
+        // a neuron that does not reach output k, or whose activation is flat
+        double const a = adj[i] * wkder[l][i];
+        if (a == 0.) continue;
+        double const* weight = layer[i].data() + 1;
+        for (size_t j = 0; j < nprv; ++j) prv[j] += a * weight[j];
+      }
+    }
+    wkadj.swap(wkprv);
+    ncur = nprv;
+  }
+  std::copy(wkadj.begin(), wkadj.begin() + _nout * _nin, gradout);
+}
+
+template <typename T>
+inline void
+ANN<T>::_jacfwd(double const* valin, double* gradout, double* valout) const
+{
+  // Work arrays: values of the neurons of two consecutive layers, and their
+  // derivatives in the inputs -- a row per neuron
+  static thread_local std::vector<double> wkval, wkprv, wktan, wktanprv;
+  size_t const nlay = _data.size();
+
+  for (size_t l = 0; l < nlay; ++l)
+  {
+    auto const& [layer, activ] = _data[l];
+    size_t const nneu = layer.size(), nprv = layer[0].size() - 1;
+    wkval.swap(wkprv);
+    wktan.swap(wktanprv);
+    wkval.resize(nneu);
+    wktan.assign(nneu * _nin, 0.);
+    double const* prv = (l ? wkprv.data() : valin);
+    for (size_t i = 0; i < nneu; ++i)
+    {
+      double val  = layer[i][0];  // bias term
+      double* tan = wktan.data() + i * _nin;
+      double const* weight = layer[i].data() + 1;
+      for (size_t j = 0; j < nprv; ++j)
+      {
+        if (std::fabs(weight[j]) < options.ZEROTOL) continue;
+        val += prv[j] * weight[j];
+        // the derivatives of the inputs themselves are the identity
+        if (!l)
+        {
+          tan[j] = weight[j];
+          continue;
+        }
+        double const* tanprv = wktanprv.data() + j * _nin;
+        for (size_t c = 0; c < _nin; ++c) tan[c] += weight[j] * tanprv[c];
+      }
+      double const der = _activate(activ, val);
+      if (der != 1.)
+        for (size_t c = 0; c < _nin; ++c) tan[c] *= der;
+      wkval[i] = val;
+    }
+  }
+  if (valout) std::copy(wkval.begin(), wkval.begin() + _nout, valout);
+  std::copy(wktan.begin(), wktan.begin() + _nout * _nin, gradout);
+}
+
+template <typename T>
+template <typename U>
+inline void
+ANN<T>::_eval(U const* valin, U* valout, std::vector<U>& wk)
+// const
+{
+  // Run eval on ANN DAG
+  _dag->eval(_codelist, wk, _varout.size(), _varout.data(), valout,
+             _varin.size(), _varin.data(), valin);
+}
+
+template <typename T>
+template <typename U>
+inline bool
+ANN<T>::_reval(U* valin, U* valout, std::vector<U>& wk, U const& inf)
+// const
+{
+  // Run reval on ANN DAG
+  int flag = _dag->reval(_codelist, wk, _varout.size(), _varout.data(), valout,
+                         _varin.size(), _varin.data(), valin, inf,
+                         options.CPMAX, options.CPTHRES);
+
+#ifdef MC__ANN_DEBUG
+  std::cout << "ANN:: Work array: " << flag << " passes\n";
+  for (unsigned i = 0; i < _codelist.len_tap - _codelist.len_wrk; i++)
+    std::cout << "wk[" << i << "] = " << wk[i] << std::endl;
+  for (unsigned i = 0; i < _varin.size(); i++)
+    std::cout << "valin[" << i << "] = " << valin[i] << std::endl;
+#endif
+
+  return (flag < 0 ? false : true);
+}
+//! @brief Multilayer perceptron as an external DAG operation: mc::FFMAP on
+//! an mc::ANN
+template <typename T = mc::Interval>
+using FFANN = FFMAP<T, ANN<T>>;
+
+//! @brief Jacobian of a multilayer perceptron as an external DAG operation
+template <typename T = mc::Interval>
+using FFGradANN = FFGradMAP<T, ANN<T>>;
+
+//! @brief Directional derivative of a multilayer perceptron as an external
+//! DAG operation
+template <typename T = mc::Interval>
+using FFTanANN = FFTanMAP<T, ANN<T>>;
+
+//! @brief Adjoint of a multilayer perceptron as an external DAG operation
+template <typename T = mc::Interval>
+using FFAdjANN = FFAdjMAP<T, ANN<T>>;
+
+}  // end namespace mc
+
+#endif

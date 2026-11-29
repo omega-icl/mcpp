@@ -16,5 +16,5 @@ notebook/*.so
 src/pymcpp/interface/*.so
 
 
-# Written by notebook/tutorial_mlp.ipynb
+# Written by notebook/tutorial_ann.ipynb
 notebook/peaks_mlp.onnx

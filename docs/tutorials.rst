@@ -19,4 +19,4 @@ repository.
    notebooks/supmodel
    notebooks/polimage
    notebooks/ellimage
-   notebooks/ffmlp
+   notebooks/ann

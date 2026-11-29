@@ -34,12 +34,12 @@ splot 'test_Torch.out' u 1:2:($11-$3) tit 'overestimation error' w l lt 1 lc 7
 
 pause -1 "<ENTER> TO CONTINUE"
 
-# MLP MAXIMUM
+# ANN MAXIMUM
 # X[0]:  LEVEL = -1.497271e-02  MARGINAL =  3.763823e-01
 # X[1]:  LEVEL =  1.617562e+00  MARGINAL =  2.075424e-01
 # F[0]:  LEVEL =  8.124853e+00  MARGINAL = -1.000000e+00
 
-# MLP MINIMUM
+# ANN MINIMUM
 # X[0]:  LEVEL =  2.034074e-01  MARGINAL =  4.778095e-01
 # X[1]:  LEVEL = -1.637012e+00  MARGINAL = -4.296992e-01
 # F[0]:  LEVEL = -6.599811e+00  MARGINAL = -1.000000e+00

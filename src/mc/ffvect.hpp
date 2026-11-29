@@ -324,7 +324,7 @@ class Vect
     return _vFun;
   }
 
-  //! @brief MLP options
+  //! @brief FFVect options
   struct Options
   {
     //! @brief Default constructor

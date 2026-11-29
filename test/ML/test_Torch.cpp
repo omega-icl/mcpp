@@ -3,8 +3,8 @@
 #undef ANALYSE_RATE     // <-- specify whether to analyse rate of convergence
 #undef ANALYSE_TIME     // <-- specify whether to analyse computational time
 
-#undef MC__FFMLP_CHECK
-#undef MC__FFMLP_DEBUG
+#undef MC__ANN_CHECK
+#undef MC__ANN_DEBUG
 
 ////////////////////////////////////////////////////////////////////////
 
@@ -33,7 +33,7 @@ typedef boost::numeric::interval<double, T_boost_policy> I;
 typedef mc::Interval I;
 #endif
 
-#include "ffmlp.hpp"
+#include "ann.hpp"
 
 typedef mc::McCormick<I> MC;
 typedef mc::SupModel<mc::PWCU> PWCSM;
@@ -49,7 +49,7 @@ main()
   try
   {
     // Import ANN from TorchScript file
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     ANN.options.EVALTORCH = false;
 
 #if defined(PEAK_TANH_20L2)
@@ -89,7 +89,7 @@ main()
     mc::FFGraph DAG;
     std::vector<mc::FFVar> X = DAG.add_vars(NX, "X");
 
-    mc::FFMLP<I> OpNN;
+    mc::FFANN<I> OpNN;
     std::vector<mc::FFVar> Y{OpNN(0, X, &ANN, OpNN.COPY)};
 
     // Create and display subgraph

@@ -122,7 +122,7 @@ those classes' binary layout, hence the rule for **patch releases** (x.y.z to x.
 * **allowed**: bug fixes inside functions, new free functions, new classes, documentation;
 * **a new minor version** (x.y+1.0) for anything else that a dependent module can see: a member added, removed or
   reordered in a class shared with other modules (`FFBase`, `FFGraph`, `FFVar`, `FFNum`, `FFOp`, `FFSubgraph`, the
-  operation classes `FFPartial`, `FFEval`, `FFIntegral`, `FFCustom`, `FFDAGEXT`, `FFLin`, `FFMLP`, `FFVect`, ...), a
+  operation classes `FFPartial`, `FFEval`, `FFIntegral`, `FFCustom`, `FFDAGEXT`, `FFLin`, `FFANN`, `FFVect`, ...), a
   virtual function added or reordered in one, a change of the configuration macros above, or **another pybind11
   release** (pinned in `pyproject.toml`).
 

@@ -33,7 +33,7 @@ typedef mc::Interval I;
 #endif
 #endif
 
-#include "ffkan.hpp"
+#include "kan.hpp"
 
 namespace py = pybind11;
 
@@ -41,7 +41,7 @@ namespace py = pybind11;
 PYBIND11_MAKE_OPAQUE(std::set<mc::FFKAN<I>::Options::RELAX_TYPE>);
 
 void
-mc_ffkan(py::module_& m)
+mc_kan(py::module_& m)
 {
   typedef mc::KAN<I> KAN;
   typedef mc::FFPWLU<I>::Options ENC;

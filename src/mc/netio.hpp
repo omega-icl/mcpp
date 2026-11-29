@@ -31,7 +31,7 @@ namespace mc
 //! or a Kolmogorov-Arnold network -- from a file
 ////////////////////////////////////////////////////////////////////////
 //! mc::NETIO reads the dense layers of a multilayer perceptron, and their
-//! activation functions, for mc::MLP and mc::MLPREG:
+//! activation functions, for mc::ANN and mc::ANNFit:
 //! - from an ONNX file (read_onnx), with a decoder of the protobuf format
 //!   of its own and no other library. The graph must be a chain of nodes
 //!   from its single input to its single output: Gemm (transA = 0), or
@@ -53,16 +53,16 @@ namespace mc
 //!   dense network (ANNmodel) or a Kolmogorov-Arnold network with
 //!   piecewise-linear edges (KANmodel, for mc::KAN), with the scalings of
 //!   its inputs and outputs.
-//! A network is returned as the data of mc::MLP::set_data: one entry per
+//! A network is returned as the data of mc::ANN::set_data: one entry per
 //! layer, holding one row per neuron -- its bias followed by its weights --
 //! and its activation function (LINEAR, RELU, TANH, SIGMOID, with the
-//! values of mc::MLP::ACTIV_TYPE and mc::MLPREG::ACTIV_TYPE).
+//! values of mc::ANN::ACTIV_TYPE and mc::ANNFit::ACTIV_TYPE).
 ////////////////////////////////////////////////////////////////////////
 class NETIO
 ////////////////////////////////////////////////////////////////////////
 {
  public:
-  //! @brief Activation functions, with the values of mc::MLP::ACTIV_TYPE
+  //! @brief Activation functions, with the values of mc::ANN::ACTIV_TYPE
   enum ACTIV_TYPE
   {
     LINEAR = 0,  //!< Linear activation function
@@ -201,7 +201,7 @@ class NETIO
     std::vector<size_t> widths;
     //! @brief Layers of a KANmodel
     std::vector<KANLayer> kan;
-    //! @brief Layers of an ANNmodel, as for mc::MLP::set_data
+    //! @brief Layers of an ANNmodel, as for mc::ANN::set_data
     t_Data ann;
     //! @brief Min-max scaling of the inputs, u = (x - xlower) / (xupper -
     //! xlower): empty where the inputs are not scaled

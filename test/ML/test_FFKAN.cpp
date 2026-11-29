@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
 // A Kolmogorov-Arnold network as an external operation of a DAG: mc::FFKAN, which is mc::FFMAP on
-// an mc::KAN, as mc::FFMLP is mc::FFMAP on an mc::MLP. The operation is checked against the network
+// an mc::KAN, as mc::FFANN is mc::FFMAP on an mc::ANN. The operation is checked against the network
 // itself (mc::KAN, see test_KAN.cpp): values, interval and McCormick bounds, the Jacobian, tangent
 // and adjoint operations that the differentiation of the DAG inserts, the polyhedral relaxation
 // with each encoding of the edges, the backward propagation of bounds, and the network that the
-// DAG holds under each policy. The last checks are on an mc::MLP through the same class.
+// DAG holds under each policy. The last checks are on an mc::ANN through the same class.
 // The program returns the number of failed checks.
 
 #include <cmath>
@@ -19,8 +19,8 @@
 #include <type_traits>
 #include <vector>
 
-#include "ffkan.hpp"
-#include "ffmlp.hpp"
+#include "kan.hpp"
+#include "ann.hpp"
 #include "interval.hpp"
 #include "mccormick.hpp"
 #include "polimage.hpp"
@@ -33,9 +33,9 @@ using mc::FFVar;
 using mc::PWLU;
 
 static_assert(std::is_same<mc::FFKAN<I>, mc::FFMAP<I, mc::KAN<I>>>::value, "FFKAN is FFMAP on a KAN");
-static_assert(std::is_same<mc::FFMLP<I>, mc::FFMAP<I, mc::MLP<I>>>::value, "FFMLP is FFMAP on an MLP");
+static_assert(std::is_same<mc::FFANN<I>, mc::FFMAP<I, mc::ANN<I>>>::value, "FFANN is FFMAP on an ANN");
 static_assert(std::is_same<mc::FFGradKAN<I>, mc::FFGradMAP<I, mc::KAN<I>>>::value, "FFGradKAN");
-static_assert(std::is_same<mc::FFTanMLP<>, mc::FFTanMAP<I, mc::MLP<I>>>::value, "FFTanMLP");
+static_assert(std::is_same<mc::FFTanANN<>, mc::FFTanMAP<I, mc::ANN<I>>>::value, "FFTanANN");
 
 static int npass = 0, nfail = 0;
 static void
@@ -280,14 +280,14 @@ main()
   // The same class on a multilayer perceptron
   std::cout << "Multilayer perceptron through the same class" << std::endl;
   {
-    mc::MLP<I> ANN;
+    mc::ANN<I> ANN;
     typedef std::vector<std::vector<double>> t_layer;
-    ANN.append_data(t_layer{{0.1, 0.5, -0.3}, {-0.2, 0.8, 0.4}, {0.3, -0.6, 0.7}}, mc::MLP<I>::TANH);
+    ANN.append_data(t_layer{{0.1, 0.5, -0.3}, {-0.2, 0.8, 0.4}, {0.3, -0.6, 0.7}}, mc::ANN<I>::TANH);
     ANN.append_data(t_layer{{0.05, 1.2, -0.7, 0.4}});
     FFGraph DAGM;
     std::vector<FFVar> XM(2);
     for (auto& Xi : XM) Xi.set(&DAGM);
-    mc::FFMLP<I> OpM;
+    mc::FFANN<I> OpM;
     std::vector<FFVar> const YM = OpM(XM, &ANN), dYM = DAGM.FAD(YM, XM);
     double err = 0., errj = 0.;
     for (auto const& x : pts)
@@ -298,10 +298,10 @@ main()
       errj = std::max(errj, dist(evaluate(DAGM, dYM, XM, x), J));
     }
     std::ostringstream os;
-    os << "FFMLP: operations " << operations(DAGM, YM) << "and " << operations(DAGM, dYM) << ", values " << err
+    os << "FFANN: operations " << operations(DAGM, YM) << "and " << operations(DAGM, dYM) << ", values " << err
        << ", Jacobian " << errj;
-    check(operations(DAGM, YM) == "MLP " && has(operations(DAGM, dYM), "GradMLP") && err < 1e-14 && errj < 1e-13 &&
-              &OpM.MLP() == &OpM.map() && &OpM.map() != &ANN,
+    check(operations(DAGM, YM) == "ANN " && has(operations(DAGM, dYM), "GradANN") && err < 1e-14 && errj < 1e-13 &&
+              &OpM.ANN() == &OpM.map() && &OpM.map() != &ANN,
           os.str());
   }
 

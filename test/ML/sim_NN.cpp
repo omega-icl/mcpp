@@ -7,9 +7,9 @@
 // torch.save: a piecewise-linear Kolmogorov-Arnold network (ackley2d_KAN-*.pt) or a dense ReLU network
 // (ackley2d_ANN-*.pt).
 //  1. The file is read once by MC++, without Torch (mc::NETIO::read_dict), and the dictionary is given to an
-//     mc::KAN or an mc::MLP (set_data), which maps the raw inputs to the raw outputs: the scalings of the
+//     mc::KAN or an mc::ANN (set_data), which maps the raw inputs to the raw outputs: the scalings of the
 //     file are folded in.
-//  2. The network is inserted in a DAG as an FFKAN or FFMLP operation.
+//  2. The network is inserted in a DAG as an FFKAN or FFANN operation.
 //  3. The DAG is evaluated at N random points of [0,1]^2, written to <file>.out with the values of the
 //     Ackley function: x1, x2, network, Ackley. For gnuplot:
 //       gnuplot -p -e 'file="ackley2d_KAN-TITO-h5-g8x8.out"' sim_NN.gnu
@@ -25,8 +25,8 @@
 #include <vector>
 
 #include "interval.hpp"
-#include "ffkan.hpp"
-#include "ffmlp.hpp"
+#include "kan.hpp"
+#include "ann.hpp"
 
 typedef mc::Interval I;
 
@@ -49,7 +49,7 @@ int main( int argc, char** argv )
   if( !mc::NETIO::read_dict( file, D, msg ) ){ std::cerr << file << ": " << msg << std::endl; return 1; }
   bool const isKAN = ( D.type == "KANmodel" );
   mc::KAN<I> KAN;
-  mc::MLP<I> ANN;
+  mc::ANN<I> ANN;
   if( !( isKAN? KAN.set_data( D, &msg ): ANN.set_data( D, &msg ) ) ){ std::cerr << file << ": " << msg << std::endl; return 1; }
   std::cout << file << ": " << D.type << ", widths";
   for( size_t n : D.widths ) std::cout << " " << n;
@@ -60,7 +60,7 @@ int main( int argc, char** argv )
   mc::FFGraph DAG;
   std::vector<mc::FFVar> X = DAG.add_vars( 2, "X" );
   mc::FFKAN<I> OpKAN;
-  mc::FFMLP<I> OpANN;
+  mc::FFANN<I> OpANN;
   std::vector<mc::FFVar> Z = ( isKAN? OpKAN( X, &KAN ): OpANN( X, &ANN ) );
 
   // Simulation at N random points of [0,1]^2

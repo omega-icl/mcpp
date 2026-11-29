@@ -16,7 +16,7 @@ is imported as `pymcpp`).
 
 Expression trees in MC++ can comprise any finite combination of unary and binary operations from a default
 library and are described by directed acyclic graphs (DAGs).  MC++ also features a mechanism to extend DAGs with
-*external operations*, currently including affine and polynomial subexpressions, multi-layer perceptrons (MLP) and
+*external operations*, currently including affine and polynomial subexpressions, multi-layer perceptrons (`ANN`) and
 nested DAGs.  Through the library [CRONOS](https://github.com/omega-icl/cronos), MC++ can also be extended with
 systems of algebraic and differential equations.  Expression trees generated with MC++ are used by the library
 [CANON](https://github.com/omega-icl/canon) for local and global numerical optimization, and by the library

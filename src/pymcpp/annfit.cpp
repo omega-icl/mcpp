@@ -33,54 +33,54 @@ typedef mc::Interval I;
 #endif
 #endif
 
-#include "ffmlpreg.hpp"
+#include "annfit.hpp"
 
 namespace py = pybind11;
 
-typedef mc::MLPREG<I> REG;
-typedef mc::FFMLPREG<I> FFREG;
+typedef mc::ANNFit<I> REG;
+typedef mc::FFANNFit<I> FFREG;
 typedef FFREG::Options OPT;
 typedef OPT::RELAX_TYPE RELAX;
 
 // Tells pybind11 to not copy this std::set, but wrap it directly
 PYBIND11_MAKE_OPAQUE(std::set<OPT::RELAX_TYPE>);
 
-// operands of an MLPREG given as a list: checked against its size
+// operands of an ANNFit given as a list: checked against its size
 static void
 check_size(std::vector<double> const& v, size_t const n, char const* what)
 {
   if (v.size() != n)
-    throw std::invalid_argument(std::string("MLPREG.") + what + ": " +
+    throw std::invalid_argument(std::string("ANNFit.") + what + ": " +
                                 std::to_string(v.size()) + " values where " +
                                 std::to_string(n) + " are expected");
 }
 
 void
-mc_ffmlpreg(py::module_& m)
+mc_annfit(py::module_& m)
 {
-  py::class_<REG, std::shared_ptr<REG>> pyREG(m, "MLPREG", R"doc(
+  py::class_<REG, std::shared_ptr<REG>> pyREG(m, "ANNFit", R"doc(
 Multilayer perceptron whose weights are variables, for training.
 
-An ``MLPREG`` holds the structure of a feedforward network -- its number
+An ``ANNFit`` holds the structure of a feedforward network -- its number
 of inputs, and the number of neurons and the activation function of each
 layer -- and is a function of its *operands*: the network inputs followed
 by its weights. The weights are ordered layer after layer and, in each
 layer, neuron after neuron: the bias of the neuron followed by its weights,
-one per neuron of the previous layer (the rows of :meth:`MLP.set_data`, end
-to end). It mirrors :class:`MLP`, whose weights are data, and is embedded
-in a DAG by :class:`FFMLPREG`.
+one per neuron of the previous layer (the rows of :meth:`ANN.set_data`, end
+to end). It mirrors :class:`ANN`, whose weights are data, and is embedded
+in a DAG by :class:`FFANNFit`.
 
 The structure is set with :meth:`set_structure` or :meth:`append_layer`,
 or read with the weights of a network from an ONNX file (or a TorchScript
 file, where pymcpp was built with Torch) with :meth:`read_data`. The
 weights read are in :attr:`weights`, and :meth:`data` gives the layers of
-:meth:`MLP.set_data` for any weights -- a trained ``MLPREG`` becomes an
-:class:`MLP`.
+:meth:`ANN.set_data` for any weights -- a trained ``ANNFit`` becomes an
+:class:`ANN`.
 
 Examples
 --------
 >>> import pymcpp
->>> R = pymcpp.MLPREG(2, [(3, pymcpp.MLPREG.TANH), (1, pymcpp.MLPREG.LINEAR)])
+>>> R = pymcpp.ANNFit(2, [(3, pymcpp.ANNFit.TANH), (1, pymcpp.ANNFit.LINEAR)])
 >>> R.nin, R.nout, R.nwei, R.nvar
 (2, 1, 13, 15)
 )doc");
@@ -93,14 +93,14 @@ Examples
       .export_values();
 
   py::class_<REG::Options> pyREGOptions(pyREG, "Options", R"doc(
-Options controlling how an MLPREG is expressed, evaluated and
-differentiated. Set the fields on the :attr:`MLPREG.options` attribute,
+Options controlling how an ANNFit is expressed, evaluated and
+differentiated. Set the fields on the :attr:`ANNFit.options` attribute,
 e.g. ``R.options.ADJOINT = True``.
 )doc");
 
   pyREG
       .def(py::init<>(), R"doc(
-Construct an empty MLPREG; set its structure with set_structure,
+Construct an empty ANNFit; set its structure with set_structure,
 append_layer or read_data.
 )doc")
       .def(py::init(
@@ -108,15 +108,15 @@ append_layer or read_data.
                {
                  auto reg = std::make_shared<REG>();
                  if (!reg->set_structure(nin, layers))
-                   throw std::invalid_argument("MLPREG: invalid structure");
+                   throw std::invalid_argument("ANNFit: invalid structure");
                  return reg;
                }),
            py::arg("nin"), py::arg("layers"), R"doc(
-Construct an MLPREG of `nin` inputs and the layers `layers`: see
+Construct an ANNFit of `nin` inputs and the layers `layers`: see
 :meth:`set_structure`.
 )doc")
       .def_readwrite("options", &REG::options, R"doc(
-MLPREG.Options: Options controlling how the network is expressed,
+ANNFit.Options: Options controlling how the network is expressed,
 evaluated and differentiated.
 )doc")
       .def(
@@ -124,7 +124,7 @@ evaluated and differentiated.
           [](REG& self, size_t const nin, std::vector<std::pair<size_t, int>> const& layers)
           {
             if (!self.set_structure(nin, layers))
-              throw std::invalid_argument("MLPREG.set_structure: invalid structure");
+              throw std::invalid_argument("ANNFit.set_structure: invalid structure");
           },
           py::arg("nin"), py::arg("layers"), R"doc(
 Set the structure of the network.
@@ -133,7 +133,7 @@ Parameters
 ----------
 nin : int
     Number of network inputs.
-layers : list of tuple of (int, MLPREG.ACTIV_TYPE)
+layers : list of tuple of (int, ANNFit.ACTIV_TYPE)
     Number of neurons and activation function of each layer, hidden layers
     first, output layer last.
 )doc")
@@ -143,10 +143,10 @@ layers : list of tuple of (int, MLPREG.ACTIV_TYPE)
           {
             if (!self.append_layer(nneu, activ))
               throw std::invalid_argument(
-                  "MLPREG.append_layer: invalid layer, or no inputs (call "
+                  "ANNFit.append_layer: invalid layer, or no inputs (call "
                   "set_structure first)");
           },
-          py::arg("nneu"), py::arg_v("activ", REG::LINEAR, "MLPREG.ACTIV_TYPE.LINEAR"),
+          py::arg("nneu"), py::arg_v("activ", REG::LINEAR, "ANNFit.ACTIV_TYPE.LINEAR"),
           R"doc(
 Append a layer of `nneu` neurons with the activation function `activ`,
 after :meth:`set_structure` has given the number of inputs.
@@ -162,21 +162,21 @@ Discard the structure.
           {
             if (!self.read_data(filename, disp))
               throw std::runtime_error(
-                  "MLPREG.read_data: failed to load network data from " + filename +
+                  "ANNFit.read_data: failed to load network data from " + filename +
                   " (call with disp=True for the reason; a TorchScript file "
                   "needs pymcpp compiled with Torch support)");
           },
           py::arg("filename"), py::arg("disp") = false, R"doc(
 Read the structure and the weights of a network from an ONNX file (name
 ending with ``.onnx``) or from a TorchScript file (where pymcpp was built
-with Torch), as :meth:`MLP.read_data` does. The weights read are then in
+with Torch), as :meth:`ANN.read_data` does. The weights read are then in
 :attr:`weights`.
 
 Raises
 ------
 RuntimeError
     If the file cannot be read or holds anything else than a network of
-    dense layers with ReLU, Tanh or Sigmoid activations. The MLPREG is
+    dense layers with ReLU, Tanh or Sigmoid activations. The ANNFit is
     then left as it was.
 )doc")
       .def_property_readonly(
@@ -194,7 +194,7 @@ of the operands; empty if none.
           },
           py::arg("wei"), R"doc(
 Layers of the network for the weights `wei`, in the form taken by
-:meth:`MLP.set_data`: ``MLP().set_data(R.data(w))`` is the network with
+:meth:`ANN.set_data`: ``ANN().set_data(R.data(w))`` is the network with
 these weights.
 )doc")
       .def(
@@ -293,7 +293,7 @@ FFGraph: Internal DAG expressing the network, with variables named "X"
                      "bool: Whether to express sigmoid activations via exp (True) "
                      "or tanh (False). Default is False.")
       .def_readwrite("AUTODIFF", &REG::Options::AUTODIFF,
-                     "MLPREG.Options.AD_TYPE: Mode of the Jacobian in arithmetics "
+                     "ANNFit.Options.AD_TYPE: Mode of the Jacobian in arithmetics "
                      "other than float: a backward pass per output (B) or forward "
                      "AD (F). Default is B.")
       .def_readwrite("TANGENT", &REG::Options::TANGENT,
@@ -319,65 +319,65 @@ FFGraph: Internal DAG expressing the network, with variables named "X"
       .value("B", REG::Options::AD_TYPE::B, "Backward differentiation")
       .export_values();
 
-  py::class_<FFREG, mc::FFOp> pyFFREG(m, "FFMLPREG", R"doc(
+  py::class_<FFREG, mc::FFOp> pyFFREG(m, "FFANNFit", R"doc(
 Multilayer perceptron whose weights are variables, embedded as a single
 external DAG operation.
 
-FFMLPREG inserts an :class:`MLPREG` into a host :class:`FFGraph` DAG as one
+FFANNFit inserts an :class:`ANNFit` into a host :class:`FFGraph` DAG as one
 node mapping the network inputs and weights to its outputs. As
-:class:`FFMLP`, it supports evaluation in float and validated arithmetics,
-symbolic differentiation -- the Jacobian, or with ``MLPREG.options.TANGENT``
+:class:`FFANN`, it supports evaluation in float and validated arithmetics,
+symbolic differentiation -- the Jacobian, or with ``ANNFit.options.TANGENT``
 and ``ADJOINT`` one forward or backward pass per sweep -- polyhedral
-relaxation and reverse constraint propagation. The MLPREG is copied into
-the DAG, once per DAG, and returned by :attr:`MLPREG`; options may be
+relaxation and reverse constraint propagation. The ANNFit is copied into
+the DAG, once per DAG, and returned by :attr:`ANNFit`; options may be
 changed after the insertion.
 
 Examples
 --------
 >>> import pymcpp
->>> R = pymcpp.MLPREG(1, [(2, pymcpp.MLPREG.TANH), (1, pymcpp.MLPREG.LINEAR)])
+>>> R = pymcpp.ANNFit(1, [(2, pymcpp.ANNFit.TANH), (1, pymcpp.ANNFit.LINEAR)])
 >>> DAG = pymcpp.FFGraph()
 >>> X = DAG.add_vars(R.nin); W = DAG.add_vars(R.nwei)
->>> Y = pymcpp.FFMLPREG()(X, W, R)
+>>> Y = pymcpp.FFANNFit()(X, W, R)
 )doc");
 
   py::class_<OPT, std::shared_ptr<OPT>> pyOPT(pyFFREG, "Options", R"doc(
-Options controlling the relaxation of an FFMLPREG operation; see
-:class:`FFMLP.Options`.
+Options controlling the relaxation of an FFANNFit operation; see
+:class:`FFANN.Options`.
 )doc");
 
   pyFFREG
-      .def(py::init<>(), "Construct an unattached MLPREG operation.")
+      .def(py::init<>(), "Construct an unattached ANNFit operation.")
       .def(
           "__call__",
           [](FFREG& self, std::vector<mc::FFVar> const& vIn,
              std::vector<mc::FFVar> const& vWei, REG* pREG)
           {
             if (!pREG || !pREG->nout())
-              throw std::runtime_error("FFMLPREG.__call__: empty network");
+              throw std::runtime_error("FFANNFit.__call__: empty network");
             if (vIn.size() != pREG->nin() || vWei.size() != pREG->nwei())
               throw std::invalid_argument(
-                  "FFMLPREG.__call__: var and wei must have lengths mlpreg.nin "
-                  "and mlpreg.nwei");
+                  "FFANNFit.__call__: var and wei must have lengths annfit.nin "
+                  "and annfit.nwei");
             return self(vIn, vWei, pREG, FFREG::COPY);
           },
-          py::arg("var"), py::arg("wei"), py::arg("mlpreg"), R"doc(
-Insert the MLPREG operation into the DAG and return all network outputs.
+          py::arg("var"), py::arg("wei"), py::arg("annfit"), R"doc(
+Insert the ANNFit operation into the DAG and return all network outputs.
 
 Parameters
 ----------
 var : list of FFVar
-    Network inputs (variables or constants); length ``mlpreg.nin``.
+    Network inputs (variables or constants); length ``annfit.nin``.
 wei : list of FFVar
     Network weights, in the ordering of the operands; length
-    ``mlpreg.nwei``.
-mlpreg : MLPREG
+    ``annfit.nwei``.
+annfit : ANNFit
     Network structure; copied into the DAG.
 
 Returns
 -------
 dep : list of FFVar
-    The ``mlpreg.nout`` network outputs.
+    The ``annfit.nout`` network outputs.
 )doc")
       .def(
           "__call__",
@@ -385,18 +385,18 @@ dep : list of FFVar
              std::vector<mc::FFVar> const& vWei, REG* pREG)
           {
             if (!pREG || !pREG->nout())
-              throw std::runtime_error("FFMLPREG.__call__: empty network");
+              throw std::runtime_error("FFANNFit.__call__: empty network");
             if (vIn.size() != pREG->nin() || vWei.size() != pREG->nwei())
               throw std::invalid_argument(
-                  "FFMLPREG.__call__: var and wei must have lengths mlpreg.nin "
-                  "and mlpreg.nwei");
+                  "FFANNFit.__call__: var and wei must have lengths annfit.nin "
+                  "and annfit.nwei");
             if (idep >= pREG->nout())
               throw std::invalid_argument(
-                  "FFMLPREG.__call__: dep must be smaller than mlpreg.nout");
+                  "FFANNFit.__call__: dep must be smaller than annfit.nout");
             return self(idep, vIn, vWei, pREG, FFREG::COPY);
           },
-          py::arg("dep"), py::arg("var"), py::arg("wei"), py::arg("mlpreg"),
-          "Insert the MLPREG operation into the DAG and return output `dep` only.")
+          py::arg("dep"), py::arg("var"), py::arg("wei"), py::arg("annfit"),
+          "Insert the ANNFit operation into the DAG and return output `dep` only.")
       .def_property_readonly(
           "name", [](FFREG const& self) { return self.name(); },
           "str: Name of this operation as displayed in the DAG.")
@@ -411,15 +411,15 @@ dep : list of FFVar
           "options", [](FFREG& self) { return self.share_options(); },
           [](FFREG& self, OPT const& opt) { self.home_options() = opt; },
           R"doc(
-FFMLPREG.Options: Options controlling the relaxation of the operation, as
-for :attr:`FFMLP.options`.
+FFANNFit.Options: Options controlling the relaxation of the operation, as
+for :attr:`FFANN.options`.
 )doc")
       .def_property_readonly(
-          "MLPREG", [](FFREG& self) { return self.share_object(); },
+          "ANNFit", [](FFREG& self) { return self.share_object(); },
           R"doc(
-MLPREG or None: The copy held by the DAG of the network inserted last,
+ANNFit or None: The copy held by the DAG of the network inserted last,
 None before the first call. Its options can be changed, e.g.
-``Op.MLPREG.options.ADJOINT = True``: the operations follow.
+``Op.ANNFit.options.ADJOINT = True``: the operations follow.
 )doc")
       .def_property_readonly(
           "attached", [](FFREG const& self) { return self.attached(); },
@@ -435,9 +435,9 @@ None before the first call. Its options can be changed, e.g.
       .value("PWLS", RELAX::PWLS, "Piecewise-linear superposition bounds")
       .export_values();
 
-  py::class_<std::set<RELAX>>(m, "RELAX_FFMLPREG", py::module_local(), R"doc(
-Set of relaxation strategies for FFMLPREG operations; see
-:class:`RELAX_FFMLP`.
+  py::class_<std::set<RELAX>>(m, "RELAX_FFANNFit", py::module_local(), R"doc(
+Set of relaxation strategies for FFANNFit operations; see
+:class:`RELAX_FFANN`.
 )doc")
       .def(py::init<>())
       .def("add", [](std::set<RELAX>& s, RELAX const& k) { s.insert(k); })
@@ -468,7 +468,7 @@ Set of relaxation strategies for FFMLPREG operations; see
             }
             throw py::type_error("RELAX: expected an iterable of RELAX_TYPE values");
           },
-          "RELAX_FFMLPREG: Relaxation strategies of the operation. Default is {MC}.")
+          "RELAX_FFANNFit: Relaxation strategies of the operation. Default is {MC}.")
       .def_readwrite("POLDEF", &OPT::POLDEF)
       .def_readwrite("POLIMG", &OPT::POLIMG)
       .def_readwrite("SBLIN", &OPT::SBLIN)

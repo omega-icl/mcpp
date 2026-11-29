@@ -12,10 +12,11 @@ manipulating and bounding factorable functions. It provides:
   McCormick relaxations (``McCormick``), dense and sparse Taylor/Chebyshev
   models (``TModel``, ``CModel``, ``SCModel``), spectral bounds (``Specbnd``),
   interval superposition models and polyhedral relaxations (``PolImg``).
-- **Machine-learning models in DAGs**: multilayer perceptrons (``MLP``,
-  ``FFMLP``), read from ONNX or PyTorch files, and Kolmogorov-Arnold networks
+- **Machine-learning models in DAGs**: multilayer perceptrons (``ANN``,
+  ``FFANN``), read from ONNX or PyTorch files, and Kolmogorov-Arnold networks
   with piecewise-linear edges (``KAN``, ``FFKAN``), for evaluation,
-  differentiation and bounding.
+  differentiation and bounding; the same networks with their weights as
+  variables (``ANNFit``, ``FFANNFit``), for training.
 
 Why PyMC++
 ----------

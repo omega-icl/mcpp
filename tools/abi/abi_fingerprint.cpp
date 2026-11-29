@@ -31,7 +31,7 @@ typedef boost::numeric::interval<double, T_boost_policy> I;
 #include "ffcustom.hpp"
 #include "ffdagext.hpp"
 #include "fflin.hpp"
-#include "ffmlp.hpp"
+#include "ann.hpp"
 #include "ffvect.hpp"
 
 #define FP( T ) std::printf( "%-22s %4zu %2zu %d\n", #T, sizeof( T ), alignof( T ), (int)std::is_polymorphic<T>::value )
@@ -57,7 +57,7 @@ int main(){
   FP( mc::FFBase );   FP( mc::FFGraph );  FP( mc::FFGraph::Options );  FP( mc::FFVar );  FP( mc::FFNum );
   FP( mc::FFOp );     FP( mc::FFSubgraph );
   FP( mc::FFPartial ); FP( mc::FFEval );  FP( mc::FFIntegral );
-  FP( mc::FFCustom<I> ); FP( mc::FFDAGEXT<I> );  FP( mc::FFLin<I> );  FP( mc::FFMLP<I> );  FP( mc::FFVect<I> );
+  FP( mc::FFCustom<I> ); FP( mc::FFDAGEXT<I> );  FP( mc::FFLin<I> );  FP( mc::FFANN<I> );  FP( mc::FFVect<I> );
   std::printf( "pybind11 %d.%d.%d internals %d\n", PYBIND11_VERSION_MAJOR, PYBIND11_VERSION_MINOR,
                PYBIND11_VERSION_PATCH, PYBIND11_INTERNALS_VERSION );
   return 0;

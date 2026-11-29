@@ -1,6 +1,6 @@
-# Generates the TorchScript models read by test_MLP_torch.cpp:
-#   python3 test_MLP_torch.py
-# Models that mc::MLP::read_data reads, and models that it must refuse.
+# Generates the TorchScript models read by test_ANN_torch.cpp:
+#   python3 test_ANN_torch.py
+# Models that mc::ANN::read_data reads, and models that it must refuse.
 import torch, torch.nn as nn
 
 torch.manual_seed(1)
@@ -61,7 +61,7 @@ def save(name, module, double=False, train=False):
     torch.jit.script(module).save("torch_" + name + ".pt")
 
 
-def mlp(activ, nin=2, nhid=5, nout=2):
+def ann(activ, nin=2, nhid=5, nout=2):
     return nn.Sequential(nn.Linear(nin, nhid), activ, nn.Linear(nhid, nout))
 
 
@@ -74,11 +74,11 @@ save("nobias", Net(nn.Sequential(nn.Linear(3, 5, bias=False), nn.Tanh(), nn.Line
 save("dropout", Net(nn.Sequential(nn.Linear(2, 6), nn.Tanh(), nn.Dropout(0.5), nn.Linear(6, 2))), train=True)
 save("nobatch", NoBatch(nn.Sequential(nn.Linear(3, 5), nn.ReLU(), nn.Linear(5, 4), nn.Tanh(), nn.Linear(4, 2))))
 # refused
-save("leakyrelu", Net(mlp(nn.LeakyReLU(0.3))))
-save("tanhshrink", Net(mlp(nn.Tanhshrink())))
-save("softplus", Net(mlp(nn.Softplus())))
-save("scaled", Scaled(mlp(nn.Tanh())))
-save("nonet", NoNet(mlp(nn.Tanh())))
+save("leakyrelu", Net(ann(nn.LeakyReLU(0.3))))
+save("tanhshrink", Net(ann(nn.Tanhshrink())))
+save("softplus", Net(ann(nn.Softplus())))
+save("scaled", Scaled(ann(nn.Tanh())))
+save("nonet", NoNet(ann(nn.Tanh())))
 save("mylinear", Net(nn.Sequential(MyLinear(2, 5), nn.Tanh(), MyLinear(5, 2))))
-# read by test_MLPREG_torch.cpp, for timings: 20 inputs, 2 layers of 100, 5 outputs
+# read by test_ANNFit_torch.cpp, for timings: 20 inputs, 2 layers of 100, 5 outputs
 save("wide", Net(nn.Sequential(nn.Linear(20, 100), nn.Tanh(), nn.Linear(100, 100), nn.Tanh(), nn.Linear(100, 5))))

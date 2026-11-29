@@ -46,8 +46,8 @@ and for the C++ headers.
   polynomial and univariate subexpressions (`SLift`).
 * **External operations**, with their own evaluation, differentiation and relaxation rules: affine expressions
   (`FFLin`), a graph nested in another (`FFDAGEXT`), operations written in Python (`FFCustom`).
-* **Neural networks as operations of a graph**: multilayer perceptrons (`MLP`, `FFMLP`), read from ONNX or
-  PyTorch files; networks whose weights are variables, to train on the graph (`MLPREG`, `FFMLPREG`); and
+* **Neural networks as operations of a graph**: multilayer perceptrons (`ANN`, `FFANN`), read from ONNX or
+  PyTorch files; networks whose weights are variables, to train on the graph (`ANNFit`, `FFANNFit`); and
   Kolmogorov-Arnold networks with piecewise-linear edges (`KAN`, `FFKAN`).  Each is evaluated, differentiated,
   bounded and relaxed like any other operation.
 
@@ -106,8 +106,8 @@ folder, one per module:
 * [polimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/polimage.ipynb),
   [ellimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ellimage.ipynb) -- polyhedral
   relaxations, ellipsoidal enclosures;
-* [ffmlp](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffmlp.ipynb),
-  [tutorial_mlp](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_mlp.ipynb),
+* [ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ann.ipynb),
+  [tutorial_ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_ann.ipynb),
   [sim_NN](https://github.com/omega-icl/mcpp/blob/version-5/notebook/sim_NN.ipynb) -- neural networks in a
   graph: a multilayer perceptron as an operation, training one on the graph, and simulating Kolmogorov-Arnold
   and dense surrogates of a test function.

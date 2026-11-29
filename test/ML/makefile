@@ -5,45 +5,45 @@ include $(PATH_MC)/src/makeoptions.mk
 
 #####
 
-all : test_MLP test_Torch test_MLPREG test_MLP_tangent test_MLP_adjoint test_MLP_grad test_MLP_copy test_MLP_ident test_MLP_home test_MLP_torch test_MLP_onnx test_MLPREG_torch test_MLP_reverse test_KAN test_FFKAN sim_NN
+all : test_ANN test_Torch test_ANNFit test_ANN_tangent test_ANN_adjoint test_ANN_grad test_ANN_copy test_ANN_ident test_ANN_home test_ANN_torch test_ANN_onnx test_ANNFit_torch test_ANN_reverse test_KAN test_FFKAN sim_NN
 
-test_MLP : test_MLP.o
+test_ANN : test_ANN.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
 test_Torch : test_Torch.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLPREG : test_MLPREG.o
+test_ANNFit : test_ANNFit.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_tangent : test_MLP_tangent.o
+test_ANN_tangent : test_ANN_tangent.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_adjoint : test_MLP_adjoint.o
+test_ANN_adjoint : test_ANN_adjoint.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_grad : test_MLP_grad.o
+test_ANN_grad : test_ANN_grad.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_copy : test_MLP_copy.o
+test_ANN_copy : test_ANN_copy.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_ident : test_MLP_ident.o
+test_ANN_ident : test_ANN_ident.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_home : test_MLP_home.o
+test_ANN_home : test_ANN_home.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_torch : test_MLP_torch.o
+test_ANN_torch : test_ANN_torch.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_onnx : test_MLP_onnx.o
+test_ANN_onnx : test_ANN_onnx.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLPREG_torch : test_MLPREG_torch.o
+test_ANNFit_torch : test_ANNFit_torch.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
-test_MLP_reverse : test_MLP_reverse.o
+test_ANN_reverse : test_ANN_reverse.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
 test_KAN : test_KAN.o
@@ -75,5 +75,5 @@ gensvg :
 #####
 
 clean :
-	rm -f test_MLP test_Torch test_MLPREG test_MLP_tangent test_MLP_adjoint test_MLP_grad test_MLP_copy test_MLP_ident test_MLP_home test_MLP_torch test_MLP_onnx test_MLPREG_torch test_MLP_reverse test_KAN test_FFKAN sim_NN
+	rm -f test_ANN test_Torch test_ANNFit test_ANN_tangent test_ANN_adjoint test_ANN_grad test_ANN_copy test_ANN_ident test_ANN_home test_ANN_torch test_ANN_onnx test_ANNFit_torch test_ANN_reverse test_KAN test_FFKAN sim_NN
 	-(rm -f *.o *.out *.eps *.dot *.png *.lp *~)

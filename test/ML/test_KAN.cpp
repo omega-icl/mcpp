@@ -6,7 +6,7 @@
 // Kolmogorov-Arnold networks (mc::KAN): data, evaluation in double, interval, McCormick and
 // superposition arithmetics, Jacobian, directional derivative and adjoint, expression tree,
 // polyhedral image and backward propagation; and the networks read without Torch from
-// dictionaries of torch.save (mc::NETIO::read_dict) by mc::KAN::read_data and mc::MLP::read_data,
+// dictionaries of torch.save (mc::NETIO::read_dict) by mc::KAN::read_data and mc::ANN::read_data,
 // against their values and bounds computed in Python (dict_values.txt, from test_KAN_dict.py),
 // with the files that must be refused.
 
@@ -19,8 +19,8 @@
 #include <string>
 #include <vector>
 
-#include "ffkan.hpp"
-#include "ffmlp.hpp"
+#include "kan.hpp"
+#include "ann.hpp"
 #include "interval.hpp"
 
 typedef mc::Interval I;
@@ -353,7 +353,7 @@ main()
     }
     std::string line, last;
     KAN kan, kanm;
-    mc::MLP<I> mlp, mlpm;
+    mc::ANN<I> ann, annm;
     bool iskan = false, read = false;
     double err = 0., errm = 0.;
     auto report = [&]() {
@@ -379,9 +379,9 @@ main()
         {
           mc::NETIO::Dict D;
           std::string msg;
-          bool const refused = !mlp.read_data(name) && !mc::NETIO::read_dict(name, D, msg);
-          read               = mc::NETIO::read_dict(name, D, msg, mc::NETIO::RELU) && mlpm.set_data(D.ann) &&
-                 mc::NETIO::fold_scaling(D.ann, D, msg) && mlp.set_data(D.ann);
+          bool const refused = !ann.read_data(name) && !mc::NETIO::read_dict(name, D, msg);
+          read               = mc::NETIO::read_dict(name, D, msg, mc::NETIO::RELU) && annm.set_data(D.ann) &&
+                 mc::NETIO::fold_scaling(D.ann, D, msg) && ann.set_data(D.ann);
           check(refused && read, name + ": refused where the activation is neither named nor given, read with it given");
         }
         else
@@ -403,14 +403,14 @@ main()
             read = kan.read_data(name) && kanm.set_data(L);
           }
           else if (read)
-            read = mlp.read_data(name) && mlpm.set_data(D.ann);
+            read = ann.read_data(name) && annm.set_data(D.ann);
           std::ostringstream os;
           os << name << ": read, ";
           if (iskan)
             os << kan.nin() << " inputs, " << kan.nlay() << " layers, " << kan.nout() << " outputs, "
                << kan.nwei() << " segments";
           else
-            os << mlp.nin() << " inputs, " << mlp.nhid() << " hidden layers, " << mlp.nout() << " outputs";
+            os << ann.nin() << " inputs, " << ann.nhid() << " hidden layers, " << ann.nout() << " outputs";
           check(read, os.str());
         }
       }
@@ -436,8 +436,8 @@ main()
         }
         else
         {
-          mlp.eval(x.data(), v.data());
-          mlpm.eval(u.data(), vm.data());
+          ann.eval(x.data(), v.data());
+          annm.eval(u.data(), vm.data());
         }
         for (size_t k = 0; k < nout; ++k)
         {
@@ -454,12 +454,12 @@ main()
         std::vector<double> lo(nout), up(nout);
         for (auto& l : lo) ls >> l;
         for (auto& u : up) ls >> u;
-        size_t const nin = (iskan ? kanm.nin() : mlpm.nin());
+        size_t const nin = (iskan ? kanm.nin() : annm.nin());
         std::vector<I> IX(nin, I(0., 1.)), IY(nout);
         if (iskan)
           kanm.eval(IX.data(), IY.data());
         else
-          mlpm.eval(IX.data(), IY.data());
+          annm.eval(IX.data(), IY.data());
         double eb = 0.;
         for (size_t k = 0; k < nout; ++k)
           eb = std::max({eb, std::fabs(mc::Op<I>::l(IY[k]) - lo[k]) / (1. + std::fabs(lo[k])),
@@ -490,11 +490,11 @@ main()
     check(!kan.read_data("dict_bad_shape.pt") && !kan.read_data("dict_ann_tanh.pt") && kan.uid() == uid &&
               kan.nin() == 3,
           "a refused file, or a dense network, leaves the KAN as it was");
-    mc::MLP<I> mlp;
-    mlp.read_data("dict_ann_tanh.pt");
-    size_t const uid2 = mlp.uid();
-    check(!mlp.read_data("dict_kan_two.pt") && mlp.uid() == uid2 && mlp.nin() == 3,
-          "a Kolmogorov-Arnold network leaves the MLP as it was");
+    mc::ANN<I> ann;
+    ann.read_data("dict_ann_tanh.pt");
+    size_t const uid2 = ann.uid();
+    check(!ann.read_data("dict_kan_two.pt") && ann.uid() == uid2 && ann.nin() == 3,
+          "a Kolmogorov-Arnold network leaves the ANN as it was");
     check(mc::NETIO::is_torch_dict("dict_kan_two.pt") && !mc::NETIO::is_torch_dict("torch_tanh.pt") &&
               !mc::NETIO::is_torch_dict("onnx_torch_tanh.onnx") && !mc::NETIO::is_torch_dict("dict_missing.pt"),
           "a dictionary is told from a TorchScript Module, an ONNX file and a missing file");
@@ -506,9 +506,9 @@ main()
     std::string msg;
     bool const read = mc::NETIO::read_dict("dict_kan_scaled.pt", DK, msg) && mc::NETIO::read_dict("dict_ann_relu.pt", DA, msg);
     KAN kanf, kand;
-    mc::MLP<I> mlpf, mlpd;
-    bool const set = read && kanf.read_data("dict_kan_scaled.pt") && kand.set_data(DK) && mlpf.read_data("dict_ann_relu.pt") &&
-                     mlpd.set_data(DA);
+    mc::ANN<I> annf, annd;
+    bool const set = read && kanf.read_data("dict_kan_scaled.pt") && kand.set_data(DK) && annf.read_data("dict_ann_relu.pt") &&
+                     annd.set_data(DA);
     double d = 0.;
     if (set)
     {
@@ -517,15 +517,15 @@ main()
       kanf.eval(x.data(), yf.data());
       kand.eval(x.data(), yd.data());
       for (size_t k = 0; k < yf.size(); ++k) d = std::max(d, std::fabs(yf[k] - yd[k]));
-      std::vector<double> u(mlpf.nin(), 0.4), zf(mlpf.nout()), zd(mlpf.nout());
-      mlpf.eval(u.data(), zf.data());
-      mlpd.eval(u.data(), zd.data());
+      std::vector<double> u(annf.nin(), 0.4), zf(annf.nout()), zd(annf.nout());
+      annf.eval(u.data(), zf.data());
+      annd.eval(u.data(), zd.data());
       for (size_t k = 0; k < zf.size(); ++k) d = std::max(d, std::fabs(zf[k] - zd[k]));
     }
     check(set && d == 0., "set_data(dict): the network of read_data, for a KAN and for a dense network");
-    size_t const nk = kand.nwei(), nm = mlpd.nin();
+    size_t const nk = kand.nwei(), nm = annd.nin();
     std::string why;
-    bool const refused = !kand.set_data(DA, &why) && !why.empty() && kand.nwei() == nk && !mlpd.set_data(DK) && mlpd.nin() == nm;
+    bool const refused = !kand.set_data(DA, &why) && !why.empty() && kand.nwei() == nk && !annd.set_data(DK) && annd.nin() == nm;
     check(refused, "set_data(dict) of the other type of network is refused: " + why);
     check(!kand.set_data({}) && kand.nwei() == nk, "set_data({}) remains a call with layers, refused");
   }
