@@ -53,6 +53,13 @@ class ANN
   bool set_data(
       std::vector<std::pair<std::vector<std::vector<double>>, int>> const& ann);
 
+  //! @brief Layers of the network, in the form of set_data
+  std::vector<std::pair<std::vector<std::vector<double>>, int>> const&
+  data() const
+  {
+    return _data;
+  }
+
   //! @brief Set ANN data from a dictionary saved by torch.save, as read by
   //! mc::NETIO::read_dict (model of type "ANNmodel"): the file is then read
   //! once, where its type, sizes or scalings are also wanted. The min-max

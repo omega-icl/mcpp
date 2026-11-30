@@ -304,9 +304,12 @@ exception to the result `FAD` gives.
   weights costs one backward pass per output, in place of `FADType` with `nin+nwei` directions (a cost in
   the square of the number of weights).  `AUTODIFF` selects the mode in other arithmetics; its default is
   `B` for `ANNFit`.
-* `ANNFit::read_data` reads the structure and the weights of a trained network from ONNX or TorchScript, as
-  `ANN::read_data` does; `weights()` holds the weights read, in the ordering of the operands, and
-  `data(w)` gives the layers of `ANN::set_data` for any weights -- a trained `ANNFit` becomes an `ANN`.
+* `ANNFit::read_data` reads the structure and the weights of a trained network from ONNX, from a `torch.save`
+  dictionary (scalings folded into the first and last layers) or from TorchScript, as `ANN::read_data` does;
+  `set_data(ann.data())` takes them from the layers of an `ANN` -- `ANN::data()` is new -- and `set_data(dict)`
+  from a dictionary read beforehand.  `weights()` holds the weights read or taken, in the ordering of the
+  operands, and `data(w)` gives the layers of `ANN::set_data` for any weights -- a trained `ANNFit` becomes an
+  `ANN`, and an `ANN` the starting point of an `ANNFit`.
 * Torch (`ANNFit::Options::EVALTORCH`, for a Module whose layers have biases): the weights of the operands
   are written into a copy of the Module per thread, and the Jacobian, tangent and adjoint come from Torch's
   backward passes; they agree with MC++ to 1e-15.  Writing the weights in costs as much as the pass, and MC++

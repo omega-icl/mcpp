@@ -253,6 +253,13 @@ FFGraph: Internal DAG expressing the network, with inputs named "X" and
 outputs named "Y". Built (or refreshed) on access.
 )doc")
       .def_property_readonly(
+          "data", [](mc::ANN<I> const& self) { return self.data(); },
+          R"doc(
+list of tuple of (list of list of float, int): Copy of the layers, in the
+form of :meth:`set_data`; :meth:`ANNFit.set_data` takes them, with the
+weights, as the starting point of a training.
+)doc")
+      .def_property_readonly(
           "nin", [](mc::ANN<I> const& self) { return self.nin(); },
           py::return_value_policy::reference_internal, R"doc(
 int: Number of network inputs.

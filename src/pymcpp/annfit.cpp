@@ -71,9 +71,10 @@ to end). It mirrors :class:`ANN`, whose weights are data, and is embedded
 in a DAG by :class:`FFANNFit`.
 
 The structure is set with :meth:`set_structure` or :meth:`append_layer`,
-or read with the weights of a network from an ONNX file (or a TorchScript
-file, where pymcpp was built with Torch) with :meth:`read_data`. The
-weights read are in :attr:`weights`, and :meth:`data` gives the layers of
+or read with the weights of a network with :meth:`read_data` -- from an
+ONNX file, a dictionary saved by ``torch.save``, or a TorchScript file where
+pymcpp was built with Torch -- or taken with them from an :class:`ANN` or a
+dictionary with :meth:`set_data`. The weights are in :attr:`weights`, and :meth:`data` gives the layers of
 :meth:`ANN.set_data` for any weights -- a trained ``ANNFit`` becomes an
 :class:`ANN`.
 
@@ -157,6 +158,33 @@ after :meth:`set_structure` has given the number of inputs.
 Discard the structure.
 )doc")
       .def(
+          "set_data",
+          [](REG& self, mc::NETIO::t_Data const& ann)
+          {
+            if (!self.set_data(ann))
+              throw std::invalid_argument("ANNFit.set_data: inconsistent layers");
+          },
+          py::arg("ann"), R"doc(
+Take the structure and the weights from the layers of an :class:`ANN`
+(``ANN.data``, the form of :meth:`ANN.set_data`). The weights are in
+:attr:`weights`, and ``data(weights)`` gives the same layers. Raises
+ValueError, with the ANNFit unchanged, if the layers are inconsistent.
+)doc")
+      .def(
+          "set_data",
+          [](REG& self, mc::NETIO::Dict const& dict)
+          {
+            std::string msg;
+            if (!self.set_data(dict, &msg))
+              throw std::invalid_argument("ANNFit.set_data: " + msg);
+          },
+          py::arg("dict"), R"doc(
+Take the structure and the weights from a dictionary read by
+:meth:`NETIO.read_dict` (type ``"ANNmodel"``), its scalings folded into the
+first and last layers. Raises ValueError, with the ANNFit unchanged, if the
+dictionary holds anything else.
+)doc")
+      .def(
           "read_data",
           [](REG& self, std::string const& filename, bool const disp)
           {
@@ -168,8 +196,9 @@ Discard the structure.
           },
           py::arg("filename"), py::arg("disp") = false, R"doc(
 Read the structure and the weights of a network from an ONNX file (name
-ending with ``.onnx``) or from a TorchScript file (where pymcpp was built
-with Torch), as :meth:`ANN.read_data` does. The weights read are then in
+ending with ``.onnx``), from a dictionary saved by ``torch.save``, or from
+a TorchScript file (where pymcpp was built with Torch), as
+:meth:`ANN.read_data` does. The weights read are then in
 :attr:`weights`.
 
 Raises

@@ -514,6 +514,50 @@ main()
     return {bad == std::vector<int>(4, 0), ""};
   });
 
+  run("from an mc::ANN and from dictionaries: structure and weights, values as mc::ANN gives them", []() -> Result {
+    // layers of an ANN: the same network back, in both directions
+    REG reg = structure(), fit;
+    std::vector<double> v = operands(reg, 0.7);
+    mc::ANN<I> ann;
+    ann.options.ZEROTOL = 0.;
+    ann.set_data(reg.data(v.data() + reg.nin()));
+    bool ok = fit.set_data(ann.data()) && fit.nin() == reg.nin() && fit.layers() == reg.layers() &&
+              fit.weights() == std::vector<double>(v.begin() + reg.nin(), v.end()) &&
+              fit.data(fit.weights().data()) == ann.data();
+    // dictionaries, with and without scalings: as mc::ANN reads them
+    double err = 0.;
+    std::string msg;
+    for (std::string const file : {"dict_ann_tanh.pt", "dict_ann_relu.pt", "dict_ann_sigmoid.pt",
+                                   "ackley2d_ANN-TW-h16x16.pt"})
+    {
+      mc::ANN<I> net;
+      REG rd, rs;
+      mc::NETIO::Dict dict;
+      std::string why;
+      if (!net.read_data(file) || !rd.read_data(file) || !mc::NETIO::read_dict(file, dict, why) ||
+          !rs.set_data(dict))
+        return {false, file + " not read"};
+      ok = ok && rd.nin() == net.nin() && rd.nout() == net.nout() && rd.weights().size() == rd.nwei() &&
+           rs.weights() == rd.weights();
+      std::vector<double> x(rd.nvar()), y(rd.nout()), yn(rd.nout());
+      std::copy(rd.weights().begin(), rd.weights().end(), x.begin() + rd.nin());
+      for (int s = 0; s < 20; ++s)
+      {
+        for (size_t i = 0; i < rd.nin(); ++i) x[i] = 0.5 + 0.6 * std::sin(1.7 * s + 2.3 * i);
+        rd.eval(x.data(), y.data());
+        net.eval(x.data(), yn.data());
+        err = std::max(err, relerr(y, yn));
+      }
+      msg += file + " (" + std::to_string(rd.nwei()) + ") ";
+    }
+    // refused, the ANNFit left as it was: a Kolmogorov-Arnold network, layers that do not fit
+    size_t const uid = fit.uid();
+    mc::NETIO::t_Data bad = ann.data();
+    bad[1].first[0].pop_back();
+    ok = ok && !fit.read_data("dict_kan_two.pt") && !fit.set_data(bad) && fit.uid() == uid;
+    return {ok && err <= 1e-13, msg + "relative error " + sci(err)};
+  });
+
   run("one operation class with mc::FFANN: operands in one or two parts, wrong counts refused", []() -> Result {
     REG reg = structure();
     FFGraph DAG;

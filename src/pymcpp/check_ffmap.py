@@ -389,5 +389,32 @@ RN.set_data(mc.NETIO.read_dict(os.path.join(data, "dict_kan_scaled.pt")))
 check("from a dictionary read once", RN.weights, RD.weights)
 check("read_data of a dense network is refused", mc.KANFit().read_data(os.path.join(data, "dict_ann_tanh.pt")), False)
 
+section("K. ANNFit from an ANN or a dictionary")
+
+NA = ann_network()
+RA = mc.ANNFit()
+RA.set_data(NA.data)
+check("from the layers of an ANN: sizes", (RA.nin, RA.nout, RA.nwei, len(RA.weights)), (NA.nin, NA.nout, 17, 17))
+check("the layers back", RA.data(RA.weights), NA.data)
+xa = [0.3, -0.4]
+G = mc.FFGraph()
+Z = G.add_vars(2)
+check("values as the ANN gives them", dist(RA.eval(xa + RA.weights), G.eval(mc.FFANN()(Z, NA), Z, xa)), 0., 1e-14)
+fname = os.path.join(data, "dict_ann_tanh.pt")
+RF, RS, NF = mc.ANNFit(), mc.ANNFit(), mc.ANN()
+RF.read_data(fname)
+RS.set_data(mc.NETIO.read_dict(fname))
+NF.read_data(fname)
+check("read_data of a dictionary, and set_data of one read beforehand", RF.weights, RS.weights)
+xf = [0.3] * RF.nin
+G = mc.FFGraph()
+Z = G.add_vars(RF.nin)
+check("the network read, as ANN reads it", dist(RF.eval(xf + RF.weights), G.eval(mc.FFANN()(Z, NF), Z, xf)), 0., 1e-14)
+try:
+    mc.ANNFit().set_data(mc.NETIO.read_dict(os.path.join(data, "dict_kan_scaled.pt")))
+    check("set_data of a Kolmogorov-Arnold network raises", False, True)
+except ValueError:
+    check("set_data of a Kolmogorov-Arnold network raises", True, True)
+
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

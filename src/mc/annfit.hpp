@@ -42,10 +42,12 @@ namespace mc
 //! previous layer -- the rows of mc::ANN::set_data, end to end.
 //!
 //! The structure is set (set_structure, append_layer) or read with the
-//! weights of a trained network (read_data): from an ONNX file, or from a
-//! TorchScript Module, which can then be evaluated by Torch
-//! (Options::EVALTORCH). The weights read are kept (weights()), and
-//! data() gives the layers of mc::ANN::set_data for any weights.
+//! weights of a trained network (read_data): from an ONNX file, from a
+//! dictionary saved by torch.save, or from a TorchScript Module, which can
+//! then be evaluated by Torch (Options::EVALTORCH). It is also taken with
+//! the weights from the layers of an mc::ANN or from a dictionary read
+//! beforehand (set_data). The weights read or taken are kept (weights()),
+//! and data() gives the layers of mc::ANN::set_data for any weights.
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class ANNFit
@@ -326,6 +328,13 @@ class ANNFit
   //! layers
   bool _resize();
 
+  //! @brief Set the structure and the weights from the layers of a network,
+  //! without Torch Module
+  bool _set_layers(NETIO::t_Data const& dat, std::string* msg);
+
+  //! @brief Set the structure and the weights from a dictionary
+  bool _set_dict(NETIO::Dict const& dict, std::string* msg);
+
   //! @brief Set expression tree
   void _set_dag();
 
@@ -475,8 +484,10 @@ class ANNFit
   }
 
   //! @brief Read the structure and the weights of a network from an ONNX
-  //! file (name ending with .onnx), or from a TorchScript Module (with
-  //! Torch), as mc::ANN::read_data does: the weights read are in weights().
+  //! file (name ending with .onnx), from a dictionary saved by torch.save
+  //! (its scalings folded into the first and last layers), or from a
+  //! TorchScript Module (with Torch), as mc::ANN::read_data does: the weights
+  //! read are in weights().
   //! A Module whose layers all have biases may then be evaluated by Torch
   //! (Options::EVALTORCH). False, with the ANNFit unchanged, where the file
   //! cannot be read or holds anything else than dense layers with ReLU, tanh
@@ -484,8 +495,28 @@ class ANNFit
   //! disp
   bool read_data(std::string const& filename, bool const disp = false);
 
-  //! @brief Weights read with the structure (read_data), in the ordering of
-  //! the operands; empty if none
+  //! @brief Set the structure and the weights from the layers of an mc::ANN
+  //! (mc::ANN::data, the form of mc::ANN::set_data): the weights are in
+  //! weights(), and data(weights()) gives the same layers. False, with the
+  //! ANNFit unchanged, where the layers do not fit one another
+  bool set_data(NETIO::t_Data const& ann);
+
+  //! @brief Set the structure and the weights from a dictionary read by
+  //! mc::NETIO::read_dict (model of type "ANNmodel"), as mc::ANN::set_data
+  //! does: the min-max scalings of the dictionary are folded into the weights
+  //! of the first and last layers. False, with the ANNFit unchanged and the
+  //! reason in <a>msg</a> if given, where the dictionary holds anything else
+  //! (a template only so that set_data({}) remains a call with layers)
+  template <typename DICT,
+            typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  bool
+  set_data(DICT const& dict, std::string* msg = nullptr)
+  {
+    return _set_dict(dict, msg);
+  }
+
+  //! @brief Weights taken or read with the structure (set_data, read_data),
+  //! in the ordering of the operands; empty if none
   std::vector<double> const&
   weights() const
   {
@@ -692,11 +723,81 @@ ANNFit<T>::_resize()
 
 template <typename T>
 inline bool
+ANNFit<T>::_set_layers(NETIO::t_Data const& dat, std::string* msg)
+{
+  std::string why;
+  t_Layers layers;
+  std::vector<double> wei;
+  for (auto const& [layer, activ] : dat)
+  {
+    layers.push_back(std::make_pair(layer.size(), activ));
+    for (auto const& neuron : layer) wei.insert(wei.end(), neuron.begin(), neuron.end());
+  }
+  ANNFit<T> reg;
+  if (!NETIO::check(dat, why) || !reg.set_structure(dat[0].first[0].size() - 1, layers) ||
+      wei.size() != reg.nwei())
+  {
+    if (msg) *msg = "inconsistent layers" + (why.empty() ? why : ": " + why);
+    return false;
+  }
+  set_structure(reg.nin(), layers);
+  _wei = wei;
+#if defined(MC__USE_TORCH)
+  _module = torch::jit::script::Module();
+  _pool   = std::make_shared<TorchPool>();
+#endif
+  return true;
+}
+
+template <typename T>
+inline bool
+ANNFit<T>::set_data(NETIO::t_Data const& ann)
+{
+  return _set_layers(ann, nullptr);
+}
+
+template <typename T>
+inline bool
+ANNFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
+{
+  std::string why;
+  NETIO::t_Data dat = dict.ann;
+  if (dict.type != "ANNmodel")
+  {
+    if (msg) *msg = "model of type '" + dict.type + "' where ANNmodel is expected";
+    return false;
+  }
+  if (!NETIO::fold_scaling(dat, dict, why))
+  {
+    if (msg) *msg = why;
+    return false;
+  }
+  return _set_layers(dat, msg);
+}
+
+template <typename T>
+inline bool
 ANNFit<T>::read_data(std::string const& filename, bool const disp)
 {
   NETIO::t_Data dat;
   std::string msg;
   bool hasmodule = false;
+
+  // A dictionary saved by torch.save, read without Torch
+  if (!NETIO::is_onnx(filename) && NETIO::is_torch_dict(filename))
+  {
+    NETIO::Dict dict;
+    if (!NETIO::read_dict(filename, dict, msg) || !_set_dict(dict, &msg))
+    {
+      if (disp) std::cerr << "ANNFit::read_data: " << filename << ": " << msg << std::endl;
+      return false;
+    }
+    if (disp)
+      std::cout << "Network read from " << filename << ": " << _nin << " inputs, "
+                << _layers.size() << " layers, " << _nout << " outputs, " << _nwei
+                << " weights\n";
+    return true;
+  }
 #if defined(MC__USE_TORCH)
   torch::jit::script::Module module;
 #endif
