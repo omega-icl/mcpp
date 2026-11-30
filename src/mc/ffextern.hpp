@@ -16,6 +16,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
+#include <string>
 
 #include "ffdep.hpp"
 #include "ffexpr.hpp"
@@ -184,9 +186,10 @@ struct FFEXTERN_OPTIONS
 //! mc::FFEXTERN is the base class of the external operations on an object
 //! of type O that MC++ bounds and relaxes, for the interval type T. It is
 //! the middle one of three layers (see also \ref sec_FFUNC_obj):
-//! - its base mc::FFHOME<O,OPT> gives the object and the options of the
-//!   operations on it one home per object and per DAG, shared by all the
-//!   operations on that object in that DAG;
+//! - its base mc::FFHOME<O,OPT> keeps the options of the operations on the
+//!   object, and the object, in one home per object and per DAG, shared by
+//!   all the operations on that object in that DAG: the options stay
+//!   accessible and can be changed after an operation has been inserted;
 //! - mc::FFEXTERN<T,O> adds the relaxation of the operation: the options
 //!   FFEXTERN_OPTIONS -- which relaxations (RELAX) and how -- and what turns
 //!   evaluations of the object into the polyhedral image of the operation
@@ -214,7 +217,8 @@ struct FFEXTERN_OPTIONS
 //!   the function that the object holds, and eval(mc::PolVar<T> const* x,
 //!   mc::PolVar<T>* y), which evaluates that tree. This is an overload of
 //!   its own: a member template applied to mc::PolVar<T> has no tree to
-//!   refer to, and fails;
+//!   refer to, and the relaxation is refused with a std::runtime_error that
+//!   says so;
 //! - grad(double const* x, double* J, double* y), the Jacobian (row-major)
 //!   and the values, for the cuts of the relaxation SB.
 ////////////////////////////////////////////////////////////////////////
@@ -553,6 +557,9 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
 
   // track any exceptions thrown
   _excpEval.clear();
+  // a relaxation that the object cannot provide at all, as opposed to one
+  // that fails in this box: reported once the others are done
+  std::string misuse;
 
   // Forward-propagate relaxations through object
   bool firstEval = true, needEval = false;
@@ -596,7 +603,34 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
                              true);
               _POLMap[&_POLVar[i]] = vVar[i];
             }
-            _ptrObj->eval(_POLVar.data(), _POLRes.data());
+            // The object evaluates an expression tree of its own, whose
+            // operations become those of the image. Evaluations that go
+            // another way -- a member template applied to PolVar<T> -- have no
+            // operation for their results: with no current operation left in
+            // the tree from an earlier evaluation, they are refused
+            FFBase* const tree          = (nin ? _ptrObj->varin()[0].dag() : nullptr);
+            FFOp const* const lastop    = (tree ? tree->curOp() : nullptr);
+            if (tree) tree->curOp() = nullptr;
+            try
+            {
+              _ptrObj->eval(_POLVar.data(), _POLRes.data());
+            }
+            catch (typename PolImg<T>::Exceptions& e)
+            {
+              if (tree) tree->curOp() = lastop;
+              if (e.ierr() == PolImg<T>::Exceptions::NOTALLOWED)
+                misuse = "FFEXTERN: the relaxation AUX needs an object that evaluates an "
+                         "expression tree of its own in PolVar<T> -- eval(PolVar<T> const*, "
+                         "PolVar<T>*), with the variables of the tree in varin() -- where this "
+                         "one evaluates in PolVar<T> outside of a DAG, as a member template does\n";
+              throw;
+            }
+            catch (...)
+            {
+              if (tree) tree->curOp() = lastop;
+              throw;
+            }
+            if (tree) tree->curOp() = lastop;
             // COULD DO CONSTRAINT PROPAGATION BASED ON vRes.range() - NEEDS A
             // PRIORI BoUNDS IN vRes? Update stored bounds
             _POLRng.resize(nin);
@@ -812,6 +846,9 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
       continue;
     }
   }
+
+  // A relaxation asked for that the object cannot provide
+  if (!misuse.empty()) throw std::runtime_error(misuse);
 
   // No relaxation could be evaluated in this box: the bounds in _IRes are those of an earlier
   // call (or default-constructed) and do not hold here

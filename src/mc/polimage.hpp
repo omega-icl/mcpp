@@ -2382,8 +2382,10 @@ class PolImg
       BADCUT  = -2,     //!< Error due to an error during cut generation
       UNAVAIL = -3,     //!< Error due to calling a function/feature not yet
                         //!< implemented in MC++
-      NOTALLOWED = -4,  //!< Error due to calling a function/feature not yet
-                        //!< implemented in MC++
+      NOTALLOWED = -4,  //!< Error due to an operation that is not allowed: in
+                        //!< particular one between variables of a polyhedral
+                        //!< image outside the evaluation of the DAG that
+                        //!< their results belong to
       EXTERNAL = -5,    //!< Invalid external operation
       INTERNAL = -6,    //!< Internal error
       UNDEF    = -33    //!< Undocumented error
@@ -2417,7 +2419,8 @@ class PolImg
         case UNAVAIL:
           return "Unavailable feature";
         case NOTALLOWED:
-          return "Operation not allowed";
+          return "Operation not allowed (variables of a polyhedral image are operated on in the "
+                 "evaluation of a DAG only)";
         case INTERNAL:
           return "Internal error";
         case EXTERNAL:
@@ -4475,10 +4478,8 @@ inline PolVar<T>
 sqr(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -4581,10 +4582,8 @@ inline PolVar<T>
 sqrt(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -4642,10 +4641,8 @@ inline PolVar<T>
 pow(const PolVar<T>& Var1, const double dExp)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -4720,10 +4717,8 @@ pow(const PolVar<T>& Var1, const int iExp)
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
 #endif
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -4960,10 +4955,8 @@ cheb(const PolVar<T>& Var1, const unsigned iOrd)
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
 #endif
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
 #ifdef MC__POLIMG_DEBUG_CHEB
@@ -5053,10 +5046,8 @@ prod(const unsigned nVar, const PolVar<T>* pVar)
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
 #endif
   FFBase* dag = pVar->_var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   std::vector<T> IVar;
@@ -5210,10 +5201,8 @@ inline PolVar<T>
 exp(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -5263,10 +5252,8 @@ inline PolVar<T>
 log(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -5321,10 +5308,8 @@ inline PolVar<T>
 xlog(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -5367,10 +5352,8 @@ inline PolVar<T>
 cos(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -5613,10 +5596,8 @@ inline PolVar<T>
 sin(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -5863,10 +5844,8 @@ inline PolVar<T>
 tan(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -6049,10 +6028,8 @@ inline PolVar<T>
 acos(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -6248,10 +6225,8 @@ inline PolVar<T>
 asin(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -6447,10 +6422,8 @@ inline PolVar<T>
 atan(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -6644,10 +6617,8 @@ inline PolVar<T>
 cosh(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -6697,10 +6668,8 @@ inline PolVar<T>
 sinh(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -6880,10 +6849,8 @@ inline PolVar<T>
 tanh(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -7077,10 +7044,8 @@ inline PolVar<T>
 erf(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -7279,10 +7244,8 @@ inline PolVar<T>
 fabs(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =
@@ -7388,10 +7351,8 @@ inline PolVar<T>
 fstep(const PolVar<T>& Var1)
 {
   FFBase* dag = Var1._var->dag();
-#ifdef MC__POLIMG_CHECK
   if (!dag || !dag->curOp())
     throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::NOTALLOWED);
-#endif
 
   FFVar* pFFVarR = dag->curOp()->varout[0];
   PolVar<T>* pVarR =

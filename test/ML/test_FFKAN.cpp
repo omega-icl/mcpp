@@ -15,6 +15,7 @@
 #include <iostream>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -36,6 +37,47 @@ static_assert(std::is_same<mc::FFKAN<I>, mc::FFMAP<I, mc::KAN<I>>>::value, "FFKA
 static_assert(std::is_same<mc::FFANN<I>, mc::FFMAP<I, mc::ANN<I>>>::value, "FFANN is FFMAP on an ANN");
 static_assert(std::is_same<mc::FFGradKAN<I>, mc::FFGradMAP<I, mc::KAN<I>>>::value, "FFGradKAN");
 static_assert(std::is_same<mc::FFTanANN<>, mc::FFTanMAP<I, mc::ANN<I>>>::value, "FFTanANN");
+
+// A map without an expression tree of its own to evaluate in PolVar: its only
+// evaluation is a member template. Its tree has been evaluated before, in
+// double precision, so that it holds a current operation
+struct TemplateOnly
+{
+  struct Options { bool TANGENT = false, ADJOINT = false; } options;
+  FFGraph dag;
+  std::vector<FFVar> X;
+  TemplateOnly()
+  {
+    X = dag.add_vars(2);
+    std::vector<double> x = {1., 2.}, y(1);
+    dag.eval({X[0] * X[1]}, y, X, x);
+  }
+  TemplateOnly(TemplateOnly const&) : TemplateOnly() {}
+  size_t nvar() const { return 2; }
+  size_t nout() const { return 1; }
+  size_t nwei() const { return 0; }
+  static std::string tag() { return "TPL"; }
+  std::vector<FFVar> const& varin() const { return X; }
+  template <typename U> void eval(U const* x, U* y) const { y[0] = mc::Op<U>::sqr(x[0]) + x[1]; }
+  bool reval(I*, I*) const { return true; }
+  template <typename U> void grad(U const* x, U* J, U* y = nullptr) const
+  {
+    if (y) eval(x, y);
+    J[0] = x[0] * 2.;
+    J[1] = U(1.);
+  }
+  template <typename U> void tang(U const* x, U const* dx, U* dy, U* y = nullptr) const
+  {
+    if (y) eval(x, y);
+    dy[0] = x[0] * dx[0] * 2. + dx[1];
+  }
+  template <typename U> void adj(U const* x, U const* ay, U* ax, U* y = nullptr) const
+  {
+    if (y) eval(x, y);
+    ax[0] = x[0] * ay[0] * 2.;
+    ax[1] = ay[0];
+  }
+};
 
 static int npass = 0, nfail = 0;
 static void
@@ -303,6 +345,48 @@ main()
     check(operations(DAGM, YM) == "ANN " && has(operations(DAGM, dYM), "GradANN") && err < 1e-14 && errj < 1e-13 &&
               &OpM.ANN() == &OpM.map() && &OpM.map() != &ANN,
           os.str());
+  }
+
+  // A map that evaluates in PolVar outside of a DAG: the relaxation AUX is refused with an error that
+  // says so, where it used to read through a null pointer; the other relaxations go on
+  {
+    typedef mc::FFMAP<I, TemplateOnly> FFTPL;
+    FFGraph DAG;
+    std::vector<FFVar> X = DAG.add_vars(2);
+    TemplateOnly map;
+    FFTPL Op;
+    std::vector<FFVar> const Y = Op(X, &map);
+    std::vector<I> IX = {I(0.5, 1.5), I(-1., 2.)};
+    auto image = [&](size_t& ncut) {
+      mc::PolImg<I> IMG;
+      std::vector<PV> PX, PY(1);
+      for (size_t i = 0; i < 2; ++i) PX.push_back(PV(&IMG, X[i], IX[i]));
+      DAG.eval(Y, PY, X, PX);
+      IMG.generate_cuts(PY);
+      ncut = IMG.Cuts().size();
+    };
+    size_t ncut = 0, nmc = 0;
+    std::string msg;
+    bool refused = false;
+    Op.options.RELAX = {FFTPL::Options::AUX};
+    try { image(ncut); }
+    catch (std::runtime_error const& e) { refused = true; msg = e.what(); }
+    Op.options.RELAX = {FFTPL::Options::MC};
+    image(nmc);
+    // and directly: an operation between variables of an image outside of a DAG evaluation
+    bool notallowed = false;
+    try
+    {
+      mc::PolImg<I> IMG;
+      PV P0(&IMG, map.X[0], I(0., 1.));
+      map.dag.curOp() = nullptr;
+      PV const P1 = mc::sqr(P0);
+    }
+    catch (mc::PolImg<I>::Exceptions& e) { notallowed = (e.ierr() == mc::PolImg<I>::Exceptions::NOTALLOWED); }
+    std::ostringstream os;
+    os << "a map evaluating in PolVar outside of a DAG: AUX refused (" << (refused ? "runtime_error" : "no error")
+       << "), " << nmc << " cuts with MC, PolVar operation outside of a DAG " << (notallowed ? "refused" : "not refused");
+    check(refused && msg.find("relaxation AUX") != std::string::npos && nmc > 0 && notallowed, os.str());
   }
 
   std::cout << "=== Results: " << npass << "/" << npass + nfail << " passed ===" << std::endl;

@@ -865,12 +865,16 @@ problem -- and MC++ provides for them in layers, each a base class of the next:
 - mc::FFOp is an operation of a DAG: operands, results, evaluation and
   differentiation. An operation without an object derives from it, as
   mc::FFnorm2 above.
-- mc::FFHOME<O,OPT> adds the object, of class O, and the options of the
-  operations on it, with one <i>home</i> per object and per DAG: one copy of
-  the object for all the operations on it in that DAG, found again by the stamp
-  of its content, with options that may be changed after the insertion. An
-  operation that has an object but no bounds or relaxations derives from it:
-  the solution of a nonlinear program in CANON (FFNLPSLV) does.
+- mc::FFHOME<O,OPT> adds the options of the operations on an object of class O,
+  and the object, kept in one <i>home</i> per object and per DAG. It is there
+  for the options: an operation that copied them at its insertion would leave
+  them out of reach, whereas those of a home can be read and changed after the
+  insertion -- the options of the operation and those that the object holds --
+  and every operation on that object in that DAG follows. The home also holds
+  one copy of the object for all these operations, found again by the stamp of
+  its content. An operation that has an object but no bounds or relaxations
+  derives from it: the solution of a nonlinear program in CANON (FFNLPSLV)
+  does.
 - mc::FFEXTERN<T,O> adds the bounds and relaxations of the operation for the
   interval type T: the choice of relaxations (mc::FFEXTERN_OPTIONS::RELAX --
   interval bounds, McCormick relaxations, spectral bounds, Chebyshev or
@@ -1002,7 +1006,9 @@ relaxation AUX of mc::FFEXTERN builds the polyhedral image of the map itself,
 with one auxiliary variable per operation of the map, and needs an expression
 tree of the map for that -- hence the tree that the class keeps, and its
 variables <a>varin()</a>. The member template cannot serve: applied to
-mc::PolVar it has no tree to refer to, and fails.
+mc::PolVar it has no tree to refer to, and a map without the overload has the
+relaxation AUX refused with an error that says so, its other relaxations
+remaining available.
 
 
 \section sec_FFUNC_err What errors may I encounter while creating or

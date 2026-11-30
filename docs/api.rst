@@ -94,9 +94,10 @@ Each model comes with the operation that embeds it in a DAG. ``FFANN``, ``FFKAN`
 a function of its operands -- on four classes of object; ``FFDAGEXT`` is the operation on an expression tree
 (``DAGEXT``), which it differentiates symbolically. They share what their common base classes give them:
 
-* the object has one home per DAG -- a copy made at its first insertion there, shared by all the operations on
-  it and reached from an operation as ``Op.ANN``, ``Op.KAN``, ``Op.ANNFit``, ``Op.KANFit`` or ``Op.DAGEXT``
-  (``FFHOME`` in MC++);
+* the options can be changed after the call, and every operation on the object in that DAG follows: those of
+  the operation in ``Op.options``, and those of the object through ``Op.ANN``, ``Op.KAN``, ``Op.ANNFit``,
+  ``Op.KANFit`` or ``Op.DAGEXT`` -- the object of the DAG, a copy made at its first insertion there and shared
+  by all the operations on it (``FFHOME`` in MC++);
 * the relaxations of the operation are selected with ``Op.options.RELAX`` (``FFEXTERN`` in MC++).
 
 A new class of operation is defined in C++: see "How do I define an external operation on an object?" in the

@@ -45,9 +45,11 @@ class ANNFit;
 //!
 //! <b>Layers.</b> mc::FFMAP derives from mc::FFEXTERN<T,MAP>, which gives
 //! it the relaxations of the operation and their options (Options::RELAX),
-//! itself derived from mc::FFHOME, which gives the map one home per DAG:
-//! the copy that the DAG holds (policy COPY) or the object given, shared by
-//! every operation on that map in that DAG and reached with map(). The
+//! itself derived from mc::FFHOME, which keeps these options and the map in
+//! one home per DAG so that they remain within reach after the insertion:
+//! options for those of the operation, and map() for the map -- the copy
+//! that the DAG holds (policy COPY) or the object given -- and the options
+//! that it holds, shared by every operation on that map in that DAG. The
 //! derivative operations mc::FFGradMAP, mc::FFTanMAP and mc::FFAdjMAP are
 //! three further classes on mc::FFEXTERN<T,MAP>, in the same home. Where
 //! an operation is not a function evaluated by its object in this way --
@@ -70,7 +72,8 @@ class ANNFit;
 //!   mc::OCVar;
 //! - varin() and eval(mc::PolVar<T> const* x, mc::PolVar<T>* y), an
 //!   expression tree of the function and its evaluation, for the relaxation
-//!   AUX of mc::FFEXTERN;
+//!   AUX of mc::FFEXTERN (without them, that relaxation is refused with an
+//!   error; the others do not need them);
 //! - reval(T* x, T* y), the backward propagation of interval bounds: true
 //!   unless it finds the bounds inconsistent, and true without doing
 //!   anything is valid;

@@ -60,15 +60,27 @@ struct ffhome_nooptions
 //! (mc::FFANN), an expression tree (mc::FFDAGEXT), a solver (CANON's
 //! FFNLPSLV) -- and options of type OPT for the operations on it.
 //!
+//! <b>Purpose.</b> Its reason for being is the options of an external
+//! operation: those of the operation, of type OPT, and those that its
+//! object holds. An operation that keeps a copy of them, taken when it is
+//! inserted in a DAG, leaves them out of reach afterwards. mc::FFHOME keeps
+//! them in one place per object and per DAG instead, its home, where they
+//! can be read and changed after the insertion -- through options and
+//! home_options() for the former, object() for the latter -- with every
+//! operation on that object in that DAG following, the operations made by
+//! differentiation included. The home also holds the object once per DAG,
+//! however many operations use it, and finds it again by its content.
+//!
 //! <b>Layers.</b> The operations on an object are built in layers,
 //! each a base of the next (see also \ref sec_FFUNC_obj):
 //! - mc::FFOp, an operation of a DAG: operands, results, evaluation,
 //!   differentiation. An external operation without an object derives from
 //!   it directly;
-//! - mc::FFHOME<O,OPT>, this class: the object of the operation and the
-//!   options of the operations on it, with one home per object and per DAG.
-//!   An operation that has an object but no bounds or relaxations derives
-//!   from it directly, as CANON's FFNLPSLV does;
+//! - mc::FFHOME<O,OPT>, this class: the options of the operations on an
+//!   object, and the object, in one home per object and per DAG, so that
+//!   they stay accessible and can be changed after the insertion. An
+//!   operation that has an object but no bounds or relaxations derives from
+//!   it directly, as CANON's FFNLPSLV does;
 //! - mc::FFEXTERN<T,O>: the bounds and relaxations of the operation, drawn
 //!   from evaluations of the object in the arithmetics of MC++. A class of
 //!   operations with an evaluation and a differentiation of its own derives

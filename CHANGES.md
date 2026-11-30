@@ -453,14 +453,24 @@ far: `c`, `v` and `a_r`, `w_r`, `b_r` of each term, as the dictionaries have the
   `Home::aux` keeps what the operations of a class share on the object (a cache of solutions, the tree of
   a Jacobian).  `FFEXTERN<T, O>::Options` is `FFEXTERN_OPTIONS<T, O>`, now at namespace scope, and
   `ffextern_uid()` is `ffhome_uid()`.
-* Documentation: the layers of the operations on an object -- `FFOp`, `FFHOME` (the object and its home),
-  `FFEXTERN` (bounds and relaxations), `FFMAP` (a complete operation on any object that is a function of
-  its operands), with `FFDAGEXT` beside it -- are stated in the comments of these classes, with what each
-  asks of the object, and in a new section of the page on expression trees, "How do I define an external
-  operation on an object?".  Its example, the 2-norm as a map, is `test/DAG/DAG_doxygen_map.cpp`.  The
-  comment of `FFMAP` said that `grad`, `tang` and `adj` were needed in double precision only; they are member
-  templates in the arithmetics of the operation, and a map also provides `varin()` and an evaluation of its
-  own expression tree in `PolVar` for the relaxation `AUX`.
+* Documentation: the layers of the operations on an object -- `FFOp`, `FFHOME` (options that stay accessible
+  and can be changed after the insertion, in one home per object and per DAG), `FFEXTERN` (bounds and
+  relaxations), `FFMAP` (a complete operation on any object that is a function of its operands), with
+  `FFDAGEXT` beside it -- are stated in the comments of these classes, with what each asks of the object,
+  and in a new section of the page on expression trees, "How do I define an external operation on an
+  object?".  Its example, the 2-norm as a map, is `test/DAG/DAG_doxygen_map.cpp`.  The comment of `FFMAP`
+  said that `grad`, `tang` and `adj` were needed in double precision only; they are member templates in the
+  arithmetics of the operation, and a map also provides `varin()` and an evaluation of its own expression
+  tree in `PolVar` for the relaxation `AUX`.
+* **A map without that evaluation crashed under `RELAX = AUX`**: a member template `eval` applied to
+  `PolVar` operates on variables of a polyhedral image outside of any DAG evaluation, and read through a
+  null pointer (`polimage.hpp`).  The 21 operations of `PolVar` that checked for this only with
+  `MC__POLIMG_CHECK` defined now always do, as the compound assignments did, and throw
+  `PolImg::Exceptions::NOTALLOWED`; `FFEXTERN` clears the current operation of the object's tree before
+  the evaluation, so that one left by an earlier evaluation cannot hide the case, and reports the
+  relaxation `AUX` as one that the object cannot provide with a `std::runtime_error` that says what is
+  missing -- also where other relaxations of the operation succeed.  The image of a DAG of 2537
+  operations takes the same time (0.47 ms).  Test: a check more in `test/ML/test_FFKAN.cpp` (15).
 
 ### DAG evaluation
 
