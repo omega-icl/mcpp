@@ -467,5 +467,112 @@ for what, a, b in (("too few bounds", [0.], [1.]), ("crossed bounds", xl, [1., -
     except ValueError:
         check("%s raise ValueError" % what, True, True)
 
+section("M. KANFit: the forms RELU1 (w = 1) and KNOT (values at knots, normalised within the map)")
+
+F0 = mc.KANFit(2, [(3, 2), (1, 3)])
+F1 = mc.KANFit(2, [(3, 2), (1, 3)], mc.KANFit.RELU1)
+check("RELU1: form, sizes", (F0.form, F1.form, F1.nwei, F1.nvar), (mc.KANFit.RELU, mc.KANFit.RELU1, 3*2*6 + 1*3*8, 2 + 60))
+check("RELU1: positions in the second layer, no w", F1.offsets(1), [38, 41, 44, 53, 53, 62])
+w1 = [0.8 * math.cos(0.3 + 1.7 * i + 0.01 * i * i) for i in range(F1.nwei)]
+w0 = []
+for l in range(2):
+    o = [k - 2 for k in F1.offsets(l)]
+    w0 += w1[o[0]:o[3]] + [1.] * (o[5] - o[4]) + w1[o[4]:o[5]]
+check("RELU1: values as the form RELU with w = 1", F1.eval(xk + w1)[0], F0.eval(xk + w0)[0], 1e-14)
+J1 = F1.grad(xk + w1)[0]
+fd = []
+for i in (0, 1, 7, 30, 45, 61):
+    vp = xk + w1; vm = xk + w1; vp[i] += 1e-6; vm[i] -= 1e-6
+    fd.append(abs((F1.eval(vp)[0] - F1.eval(vm)[0]) / 2e-6 - J1[i]))
+check("RELU1: Jacobian by passes against differences", max(fd), 0., 1e-6)
+check("RELU1: adjoint pass", dist(F1.adj(xk + w1, [2.]), [2. * a for a in J1]), 0., 1e-12)
+FD = mc.KANFit()
+check("RELU1: read_data of a dictionary", FD.read_data(os.path.join(data, "dict_kan_scaled.pt"), form=mc.KANFit.RELU1), True)
+check("RELU1: the network read, fewer parameters", (FD.form, FD.nwei < RD.nwei), (mc.KANFit.RELU1, True))
+check("RELU1: its values, as the form RELU reads it", dist(FD.eval(xs + FD.weights), RD.eval(xs + RD.weights)), 0., 1e-10)
+FD.set_data(KD.data, mc.KANFit.RELU1)
+check("RELU1: from the layers of a KAN", dist(FD.eval(xs + FD.weights), kan_eval(KD, xs)) if FD.form == mc.KANFit.RELU1 else 1., 0., 1e-10)
+FD.options.ADJOINT = True
+FD.read_data(os.path.join(data, "dict_kan_scaled.pt"))
+check("the options are kept by read_data", FD.options.ADJOINT, True)
+
+FK = mc.KANFit(2, [(3, 4), (3, 2), (1, 3)], mc.KANFit.KNOT)
+check("KNOT: form, sizes, positions", (FK.form, FK.nwei, FK.offsets(1)), (mc.KANFit.KNOT, 6*6 + 9*4 + 3*5, [38, 74]))
+check("KNOT: ranges of the inputs, [-1,1] to begin with", (FK.xlower, FK.xupper), ([-1., -1.], [1., 1.]))
+FK.set_range([0., -2.], [1., 3.])
+check("KNOT: set_range", (FK.xlower, FK.xupper), ([0., -2.], [1., 3.]))
+try:
+    FK.set_range([0., 1.], [1., 1.])
+    check("KNOT: ranges out of order raise ValueError", False, True)
+except ValueError:
+    check("KNOT: ranges out of order raise ValueError", True, True)
+
+def knot_eval(F, x, w, squash):
+    """the network on its own: values at the knots interpolated, hidden nodes as averages"""
+    u = list(x); hmax = 0.
+    for l, (nnod, R) in enumerate(F.layers):
+        nin = len(u); hid = l + 1 < F.nlay; o = F.offsets(l)[0] - F.nin; y = [0.] * nnod
+        for e in range(nnod * nin):
+            i = e % nin
+            lo, up = (F.xlower[i], F.xupper[i]) if l == 0 else (-1., 1.)
+            sx = (u[i] - lo) / (up - lo) * (R + 1); k = min(max(int(math.floor(sx)), 0), R)
+            v = [w[o + e * (R + 2) + k + m] for m in (0, 1)]
+            if hid: v = [squash(t) for t in v]
+            y[e // nin] += (v[0] + (sx - k) * (v[1] - v[0])) / (nin if hid else 1.)
+        u = y
+        if hid: hmax = max(hmax, max(abs(t) for t in u))
+    return u, hmax
+
+wn = [1.5 * math.cos(0.3 + 1.7 * i + 0.01 * i * i) for i in range(FK.nwei)]
+xn = [0.37, 1.21]
+for name, sq, fun in (("TANH", mc.KANFit.Options.TANH, math.tanh), ("CLIP", mc.KANFit.Options.CLIP, lambda t: min(max(t, -1.), 1.)), ("NONE", mc.KANFit.Options.NONE, lambda t: t)):
+    FK.options.SQUASH = sq
+    wq = wn if name != "NONE" else [t / 1.5 for t in wn]
+    ref, hmax = knot_eval(FK, xn, wq, fun)
+    check("KNOT %s: values against the interpolation of the values at the knots" % name, FK.eval(xn + wq)[0], ref[0], 1e-13)
+    check("KNOT %s: hidden nodes within [-1,1]" % name, hmax <= 1., True)
+    KK = mc.KAN(); KK.set_data(FK.data(wq))
+    check("KNOT %s: the KAN of data(wei)" % name, kan_eval(KK, xn)[0], ref[0], 1e-12)
+    Jn = FK.grad(xn + wq)[0]
+    fd = []
+    for i in range(0, FK.nvar, 5):
+        vp = xn + wq; vm = xn + wq; vp[i] += 1e-6; vm[i] -= 1e-6
+        fd.append(abs((FK.eval(vp)[0] - FK.eval(vm)[0]) / 2e-6 - Jn[i]))
+    check("KNOT %s: Jacobian by passes against differences" % name, max(fd), 0., 1e-6)
+    d = [math.sin(0.7 * i) for i in range(FK.nvar)]
+    check("KNOT %s: tangent pass" % name, FK.tang(xn + wq, d)[0], sum(a * b for a, b in zip(Jn, d)), 1e-12)
+    check("KNOT %s: adjoint pass" % name, dist(FK.adj(xn + wq, [2.]), [2. * a for a in Jn]), 0., 1e-12)
+FK.options.SQUASH = mc.KANFit.Options.TANH
+G = mc.FFGraph()
+Z = G.add_vars(2); P = G.add_vars(FK.nwei)
+Op = mc.FFKANFit()
+Y = Op(Z, P, FK)
+check("KNOT: FFKANFit in a DAG", G.eval(Y, Z + P, xn + wn)[0], FK.eval(xn + wn)[0], 1e-13)
+Op.KANFit.options.ADJOINT = True
+Jd, ops = jacobian(G, Y, Z + P, xn + wn, backward=True)
+check("KNOT: gradient in a DAG with ADJOINT", dist(Jd[0], FK.grad(xn + wn)[0]), 0., 1e-12)
+check("KNOT: by the adjoint operation", "AdjKANFit" in ops and "GradKANFit" not in ops, True)
+p0 = FK.initial(3)
+check("KNOT: initial(seed), a seed gives the same parameters, another seed others", (len(p0), p0 == FK.initial(3), p0 == FK.initial(4), p0 == FK.initial([0., -2.], [1., 3.], 3)), (FK.nwei, True, False, True))
+check("KNOT: first parameters of seed 0, as the generator gives them", dist(FK.initial()[:2], [3.8002011672501994, 0.18061972520396596]), 0., 1e-13)
+try:
+    FK.initial([0., -2.], [1., 2.], 3)
+    check("KNOT: initial over other ranges raises ValueError", False, True)
+except ValueError:
+    check("KNOT: initial over other ranges raises ValueError", True, True)
+lo, up = FK.bounds()
+check("KNOT: no bounds with TANH", (len(lo), max(lo), min(up)), (FK.nwei, -math.inf, math.inf))
+FK.options.SQUASH = mc.KANFit.Options.NONE
+lo, up = FK.bounds()
+o2 = FK.offsets(2)[0] - 2
+check("KNOT: bounds with NONE, values of the hidden layers in [-1,1]", (set(lo[:o2]), set(up[:o2]), set(lo[o2:]), set(up[o2:])), ({-1.}, {1.}, {-math.inf}, {math.inf}))
+for what, call in (("set_data of a KAN", lambda: FK.set_data(KD.data, mc.KANFit.KNOT)), ("set_data of a dictionary", lambda: FK.set_data(mc.NETIO.read_dict(os.path.join(data, "dict_kan_scaled.pt")), mc.KANFit.KNOT))):
+    try:
+        call()
+        check("KNOT: %s raises ValueError" % what, False, True)
+    except ValueError:
+        check("KNOT: %s raises ValueError" % what, True, True)
+check("KNOT: read_data is refused, the KANFit unchanged", (FK.read_data(os.path.join(data, "dict_kan_scaled.pt"), form=mc.KANFit.KNOT), FK.form, FK.nwei), (False, mc.KANFit.KNOT, 87))
+
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

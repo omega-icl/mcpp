@@ -387,6 +387,43 @@ then `a`, `w`, `b`; `offsets(l)` gives where each kind starts).
   inputs and of the nodes, outputs of order one, the schemes, ranges refused, reference parameters);
   `check_ffmap.py` (20 checks).
 
+### Forms of a `KANFit`: `RELU1` (`w = 1`) and `KNOT` (values at knots, normalised within the map)
+
+The parameters of an edge are chosen with the structure, `set_structure(nin, layers, form)` and the
+constructor, since they set the number of operands; `form()` tells which. `RELU`, the default, is the form so
+far: `c`, `v` and `a_r`, `w_r`, `b_r` of each term, as the dictionaries have them.
+
+* `RELU1` has `w_r = 1` in every term and the parameters `c`, `v`, `a_r`, `b_r` only (2+2R an edge for 2+3R).
+  Nothing is lost: a term with `w_r` of either sign is one with `w_r = 1` and other `a_r`, `b_r`, `v`, `c`,
+  and the scale of `a_r` against `w_r` and `b_r`, which no data can tell, is gone.  `set_data(kan, form)`,
+  `set_data(dict, msg, form)` and `read_data(file, disp, form)` convert a network exactly -- a trained one
+  with 135 of its 280 `w` negative to 2e-14.
+* `KNOT` has for parameters the values of each edge at `R+2` uniform knots: the ends of the range of its
+  input and `R` breakpoints between them.  The network is normalised within the map: the ranges of the inputs
+  are given (`set_range`, [-1,1] by default), a node of a hidden layer is the average of its edges, and the
+  values of these edges are the parameters through a function into [-1,1], `Options::SQUASH`: `TANH`
+  (default), `CLIP`, or `NONE` -- the parameters themselves, with `bounds()` giving the box [-1,1] to a
+  solver that takes bounds.  The hidden nodes are then within [-1,1], the range of the edges that leave
+  them, whatever the parameters: a fit needs no bound or constraint, no breakpoint leaves the range of its
+  input, and `initial(seed)` needs no range.  The output layer sums its edges, with their values as
+  parameters.  `data()` gives the `KAN` of any parameters, exactly; a network cannot be taken or read in
+  this form, its knots being fixed.
+* Both go through the passes and the expression tree of the form `RELU`, on the parameters of that form that
+  theirs stand for: values, `grad`, `tang`, `adj`, relaxations and constraint propagation, in a DAG as
+  `FFKANFit` and its derivative operations.
+* `set_range(xlower, xupper)` gives the ranges of the inputs, part of the network in the form `KNOT` and
+  those of `initial(seed)` in every form; a dictionary sets them.  `set_data` and `read_data` now keep the
+  options of the object.
+* On the fits of the entry above (2-5-5-1 with 7 breakpoints an edge, median training / test loss): `RELU`
+  0.0067 / 0.0094 and 0.0002 / 0.0002 with 920 parameters; `RELU1` 0.0067 / 0.0084 and 0.0002 / 0.0002
+  with 640; `KNOT` 0.0038 / 0.016 and 0.0002 / 0.0006 with 360 (40 starts) -- a lower training loss with
+  fewer parameters and nothing given to the solver, a higher test loss with its knots fixed.
+* Python: `KANFit(nin, layers, form)`, `KANFit.RELU`, `RELU1`, `KNOT`, `form`, `set_range`, `xlower`,
+  `xupper`, `initial(seed)`, `bounds()`, `Options.SQUASH`.
+* Tests: five checks more in `test_KANFit` (16): each form against the form `RELU` or an evaluation of its
+  own, passes against forward AD and differences, in a DAG, relaxations, conversions, starting parameters
+  against an independent implementation of the generator, a training loss; `check_ffmap.py` (43 checks).
+
 ### External operations: one home per object and per DAG
 
 * An `FFANN` or `FFDAGEXT` operation held its own copy of its network or expression tree, taken at the

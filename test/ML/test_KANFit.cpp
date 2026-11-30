@@ -170,6 +170,149 @@ join(std::vector<FFVar> A, std::vector<FFVar> const& B)
   return A;
 }
 
+// the network of the form KNOT evaluated on its own: values at the knots
+// interpolated, hidden nodes as averages; the largest magnitude of a hidden
+// node is returned in *nmax if given
+static std::vector<double>
+knot_eval(FIT const& fit, std::vector<double> const& v, double* nmax = nullptr)
+{
+  std::vector<double> u(v.begin(), v.begin() + fit.nin());
+  if (nmax) *nmax = 0.;
+  for (size_t l = 0; l < fit.nlay(); ++l)
+  {
+    size_t const nnod = fit.layers()[l].first, R = fit.layers()[l].second, nin = u.size();
+    bool const hid = (l + 1 < fit.nlay());
+    double const* p = v.data() + fit.offsets(l)[0];
+    std::vector<double> y(nnod, 0.);
+    for (size_t e = 0; e < nnod * nin; ++e)
+    {
+      size_t const i = e % nin;
+      double const lo = (l ? -1. : fit.xlower()[i]), h = ((l ? 1. : fit.xupper()[i]) - lo) / (R + 1.);
+      double const s = (u[i] - lo) / h;
+      size_t const k = (size_t)std::min(std::max(std::floor(s), 0.), (double)R);
+      double val[2];
+      for (size_t m = 0; m < 2; ++m)
+      {
+        double const th = p[e * (R + 2) + k + m];
+        val[m] = (!hid || fit.options.SQUASH == FIT::Options::NONE ? th
+                  : fit.options.SQUASH == FIT::Options::CLIP ? std::min(std::max(th, -1.), 1.) : std::tanh(th));
+      }
+      y[e / nin] += (val[0] + (s - k) * (val[1] - val[0])) / (hid ? (double)nin : 1.);
+    }
+    u = y;
+    if (nmax && hid)
+      for (double const x : u) *nmax = std::max(*nmax, std::fabs(x));
+  }
+  return u;
+}
+
+// Jacobian, directional derivative and adjoint by passes against forward AD
+// and central differences; largest relative errors
+static void
+passes(FIT& fit, std::vector<double> const& v, double& err, double& fd)
+{
+  size_t const n = fit.nvar(), m = fit.nout();
+  std::vector<double> J(m * n), JF(m * n), y(m), y0(m);
+  std::vector<double> const Jf = jacfad(fit, v);
+  fit.eval(v.data(), y0.data());
+  fit.options.AUTODIFF = FIT::Options::B;
+  fit.grad(v.data(), J.data(), y.data());
+  fit.options.AUTODIFF = FIT::Options::F;
+  fit.grad(v.data(), JF.data());
+  fit.options.AUTODIFF = FIT::Options::B;
+  std::vector<double> d(n), w(m), t(m), a(n), tr(m, 0.), ar(n, 0.);
+  for (size_t i = 0; i < n; ++i) d[i] = std::sin(0.7 * i);
+  for (size_t k = 0; k < m; ++k) w[k] = 0.7 - 2. * k;
+  fit.tang(v.data(), d.data(), t.data());
+  fit.adj(v.data(), w.data(), a.data());
+  for (size_t k = 0; k < m; ++k)
+    for (size_t i = 0; i < n; ++i)
+    {
+      tr[k] += Jf[k * n + i] * d[i];
+      ar[i] += Jf[k * n + i] * w[k];
+    }
+  err = std::max({err, test::relerr(J, Jf), test::relerr(JF, Jf), test::relerr(y, y0), test::relerr(t, tr), test::relerr(a, ar)});
+  for (size_t i = 0; i < n; i += 3)
+  {
+    std::vector<double> vp(v), vm(v), yp(m), ym(m);
+    vp[i] += 1e-6;
+    vm[i] -= 1e-6;
+    fit.eval(vp.data(), yp.data());
+    fit.eval(vm.data(), ym.data());
+    for (size_t k = 0; k < m; ++k)
+      fd = std::max(fd, std::fabs((yp[k] - ym[k]) / 2e-6 - Jf[k * n + i]) / (1. + std::fabs(Jf[k * n + i])));
+  }
+}
+
+// an FFKANFit operation on the network in a DAG: values, and symbolic
+// derivatives with the Jacobian, then with the tangent and adjoint operations
+static bool
+indag(FIT& fit, std::vector<double> const& v, double& err)
+{
+  FFGraph DAG;
+  std::vector<FFVar> X = DAG.add_vars(fit.nin()), W = DAG.add_vars(fit.nwei());
+  std::vector<FFVar> const V = join(X, W);
+  mc::FFKANFit<I> Op;
+  std::vector<FFVar> Y = Op(X, W, &fit);
+  std::vector<double> const J = jacfad(fit, v);
+  std::vector<double> y(fit.nout());
+  fit.eval(v.data(), y.data());
+  err = std::max(err, test::relerr(evaluate(DAG, Y, V, v), y));
+  std::vector<FFVar> DF = DAG.FAD(Y, V), DB = DAG.BAD(Y, V);
+  err = std::max({err, test::relerr(evaluate(DAG, DF, V, v), J), test::relerr(evaluate(DAG, DB, V, v), J)});
+  bool ok = operations(DAG, DF).find("GradKANFit") != std::string::npos && Op.map().form() == fit.form();
+  Op.map().options.TANGENT = true;
+  Op.map().options.ADJOINT = true;
+  DF = DAG.FAD(Y, V);
+  DB = DAG.BAD(Y, V);
+  err = std::max({err, test::relerr(evaluate(DAG, DF, V, v), J), test::relerr(evaluate(DAG, DB, V, v), J)});
+  std::string const opF = operations(DAG, DF), opB = operations(DAG, DB);
+  return ok && opF.find("TanKANFit") != std::string::npos && opF.find("GradKANFit") == std::string::npos &&
+         opB.find("AdjKANFit") != std::string::npos && opB.find("GradKANFit") == std::string::npos;
+}
+
+// interval and McCormick bounds of the network in a DAG hold its values over
+// a box of half-width r around the operands c; cuts of its polyhedral
+// relaxation; constraint propagation
+static bool
+relaxations(FIT& fit, std::vector<double> const& c, double const r, size_t& ncut)
+{
+  FFGraph DAG;
+  std::vector<FFVar> X = DAG.add_vars(fit.nin()), W = DAG.add_vars(fit.nwei());
+  std::vector<FFVar> const V = join(X, W);
+  mc::FFKANFit<I> Op;
+  std::vector<FFVar> Y = Op(X, W, &fit);
+  std::vector<I> IV(c.size()), IY(1);
+  std::vector<MC> MV(c.size()), MY(1);
+  for (size_t i = 0; i < c.size(); ++i)
+  {
+    IV[i] = I(c[i] - r, c[i] + r);
+    MV[i] = MC(IV[i], c[i]).sub(c.size(), i);
+  }
+  DAG.eval(Y, IY, V, IV);
+  DAG.eval(Y, MY, V, MV);
+  bool ok = true;
+  std::vector<double> v(c.size()), y(1);
+  for (int s = 0; s < 200 && ok; ++s)
+  {
+    for (size_t i = 0; i < v.size(); ++i) v[i] = c[i] + r * std::sin(1.3 * s + 2.1 * i);
+    fit.eval(v.data(), y.data());
+    ok = mc::Op<I>::l(IY[0]) <= y[0] && y[0] <= mc::Op<I>::u(IY[0]) && mc::Op<I>::l(MY[0].I()) <= y[0] &&
+         y[0] <= mc::Op<I>::u(MY[0].I());
+  }
+  fit.eval(c.data(), y.data());
+  ok = ok && MY[0].cv() <= y[0] + 1e-12 && y[0] <= MY[0].cc() + 1e-12;
+  Op.options.RELAX = {Op.options.AUX, Op.options.MC};
+  mc::PolImg<I> PolEnv;
+  std::vector<mc::PolVar<I>> PolV, PolY(1);
+  for (size_t i = 0; i < V.size(); ++i) PolV.push_back(mc::PolVar<I>(&PolEnv, V[i], IV[i]));
+  DAG.eval(Y, PolY, V, PolV);
+  PolEnv.generate_cuts(PolY);
+  ncut = PolEnv.Cuts().size();
+  std::vector<I> RV(IV), RY = {I(mc::Op<I>::l(IY[0]), mc::Op<I>::mid(IY[0]))};
+  return ok && ncut > 0 && DAG.reval(Y, RY, V, RV, 1e30 * I(-1., 1.)) >= 0;
+}
+
 int
 main()
 {
@@ -636,6 +779,308 @@ main()
             "first grids against the ranges of the inputs " + sci(errg) + "; later grids over " + sci(cmin) + " to " +
                 sci(cmax) + " of the ranges of their nodes; outputs within " + sci(ymax) + ", ranges above " + sci(ywid) +
                 "; reference parameters within " + sci(errv) + " and " + sci(erra)};
+  });
+
+  run("form RELU1 (w = 1): sizes, values as the form RELU, passes, in a DAG, relaxations", []() -> Result {
+    FIT fit(3, {{4, 3}, {3, 2}, {2, 4}}, FIT::RELU1), ref = structure(), cpy(fit);
+    bool ok = fit.form() == FIT::RELU1 && ref.form() == FIT::RELU && cpy.form() == FIT::RELU1 &&
+              fit.nwei() == 4 * 3 * 8 + 3 * 4 * 6 + 2 * 3 * 10 && fit.nvar() == 3 + fit.nwei() &&
+              fit.offsets(1) == std::vector<size_t>({3 + 96, 3 + 96 + 12, 3 + 96 + 24, 3 + 96 + 48, 3 + 96 + 48, 3 + 96 + 72}) &&
+              !fit.set_structure(3, {{2, 1}}, 7) && !fit.set_structure(3, {{2, 1}}, -1);
+    // the same parameters in the form RELU, with w = 1 in between
+    std::vector<double> v = operands(fit, 0.3), vr(v.begin(), v.begin() + 3), y(2), yr(2);
+    for (size_t l = 0; l < 3; ++l)
+    {
+      auto const o = fit.offsets(l);
+      vr.insert(vr.end(), v.begin() + o[0], v.begin() + o[3]);
+      vr.insert(vr.end(), o[5] - o[4], 1.);
+      vr.insert(vr.end(), v.begin() + o[4], v.begin() + o[5]);
+    }
+    fit.eval(v.data(), y.data());
+    ref.eval(vr.data(), yr.data());
+    double err = std::max(relerr(y, yr), relerr(y, reference(fit, v))), fd = 0.;
+    passes(fit, v, err, fd);
+    ok = ok && indag(fit, v, err);
+    size_t ncut = 0;
+    FIT small(2, {{3, 2}, {1, 2}}, FIT::RELU1);
+    ok = ok && relaxations(small, operands(small, 0.4), 0.2, ncut);
+    return {ok && err <= 1e-12 && fd <= 1e-7,
+            std::to_string(fit.nwei()) + " parameters for " + std::to_string(ref.nwei()) + "; relative error " + sci(err) +
+                ", " + sci(fd) + " against differences; " + std::to_string(ncut) + " cuts"};
+  });
+
+  run("form RELU1: networks with w of either sign or zero converted exactly; options kept; form KNOT refused", []() -> Result {
+    // a dictionary with terms of every kind: w positive, negative and zero
+    mc::NETIO::Dict dict;
+    dict.type = "KANmodel";
+    dict.kan.resize(2);
+    dict.kan[0].nin = 2, dict.kan[0].nout = 3, dict.kan[0].R = 3;
+    dict.kan[1].nin = 3, dict.kan[1].nout = 1, dict.kan[1].R = 2;
+    for (auto& K : dict.kan)
+    {
+      size_t const E = K.nin * K.nout;
+      for (size_t e = 0; e < E; ++e)
+      {
+        K.c.push_back(0.4 * std::cos(1.3 * e)), K.v.push_back(0.7 * std::sin(2.1 * e + 0.5));
+        for (size_t r = 0; r < K.R; ++r)
+        {
+          size_t const k = e * K.R + r;
+          K.a.push_back(std::cos(0.9 * k + 0.2));
+          K.w.push_back(k % 4 == 3 ? 0. : (k % 2 ? -1. : 1.) * (0.5 + 0.3 * std::sin(1.7 * k)));
+          K.b.push_back(0.6 * std::sin(2.3 * k + 1.));
+        }
+      }
+    }
+    dict.xlower = {-1., 0.}, dict.xupper = {2., 4.};
+    std::string msg;
+    FIT ref, fit, knot = structure();
+    fit.options.ADJOINT = ref.options.ADJOINT = true;
+    if (!ref.set_data(dict, &msg) || !fit.set_data(dict, &msg, FIT::RELU1)) return {false, msg};
+    bool ok = fit.form() == FIT::RELU1 && fit.weights().size() == fit.nwei() && fit.nwei() == 6 * 8 + 3 * 6 &&
+              ref.nwei() == 6 * 11 + 3 * 8 && fit.options.ADJOINT && ref.options.ADJOINT &&
+              fit.xlower() == dict.xlower && fit.xupper() == dict.xupper && ref.xupper() == dict.xupper;
+    double err = 0.;
+    auto compare = [&err](FIT& a, FIT& b) {
+      std::vector<double> va(a.nvar()), vb(b.nvar()), ya(a.nout()), yb(b.nout());
+      std::copy(a.weights().begin(), a.weights().end(), va.begin() + a.nin());
+      std::copy(b.weights().begin(), b.weights().end(), vb.begin() + b.nin());
+      for (int s = 0; s < 100; ++s)
+      {
+        for (size_t i = 0; i < a.nin(); ++i) va[i] = vb[i] = 1.5 + 2.5 * std::sin(1.7 * s + 2.3 * i);
+        a.eval(va.data(), ya.data());
+        b.eval(vb.data(), yb.data());
+        err = std::max(err, relerr(ya, yb));
+      }
+    };
+    compare(fit, ref);
+    // dictionary files, a trained network with half of its w negative among them, and an mc::KAN
+    std::string files;
+    for (std::string const file : {"dict_kan_scaled.pt", "ackley2d_KAN-TITO-h5x5-g8x8x8.pt"})
+    {
+      FIT f0, f1;
+      if (!f0.read_data(file) || !f1.read_data(file, false, FIT::RELU1)) return {false, file + " not read"};
+      size_t nneg = 0, nw = 0;
+      for (size_t l = 0; l < f0.nlay(); ++l)
+        for (size_t k = f0.offsets(l)[3]; k < f0.offsets(l)[4]; ++k, ++nw) nneg += (f0.weights()[k - f0.nin()] < 0.);
+      ok = ok && f1.form() == FIT::RELU1 && f1.nwei() < f0.nwei();
+      compare(f1, f0);
+      mc::KAN<I> kan;
+      FIT f2;
+      ok = ok && kan.read_data(file) && f2.set_data(kan.data(), FIT::RELU1) && f2.form() == FIT::RELU1;
+      compare(f2, f0);
+      files += file + " (" + std::to_string(nneg) + " of " + std::to_string(nw) + " w negative) ";
+    }
+    // no network is taken in the form KNOT: the KANFit is left as it is
+    size_t const uid = knot.uid();
+    mc::KAN<I> kan;
+    kan.read_data("dict_kan_single.pt");
+    ok = ok && !knot.set_data(dict, &msg, FIT::KNOT) && !knot.read_data("dict_kan_single.pt", false, FIT::KNOT) &&
+         !knot.set_data(kan.data(), FIT::KNOT) && knot.uid() == uid && knot.nwei() == structure().nwei();
+    return {ok && err <= 1e-10, files + "relative error " + sci(err)};
+  });
+
+  run("form KNOT: values against the interpolation of the values at the knots, nodes within [-1,1], data() as mc::KAN", []() -> Result {
+    FIT fit(2, {{3, 4}, {3, 2}, {2, 3}}, FIT::KNOT);
+    bool ok = fit.form() == FIT::KNOT && fit.nwei() == 6 * 6 + 9 * 4 + 6 * 5 && fit.nvar() == 2 + fit.nwei() &&
+              fit.offsets(1) == std::vector<size_t>({2 + 36, 2 + 72}) && fit.xlower() == std::vector<double>({-1., -1.}) &&
+              fit.xupper() == std::vector<double>({1., 1.});
+    // ranges of the inputs: part of the network
+    size_t const uid = fit.uid();
+    ok = ok && !fit.set_range({0.}, {1.}) && !fit.set_range({0., 1.}, {1., 1.}) && !fit.set_range({0., 0.}, {1., INFINITY}) &&
+         fit.uid() == uid && fit.set_range({0., -2.}, {1., 3.}) && fit.uid() != uid &&
+         fit.xlower() == std::vector<double>({0., -2.});
+    double err = 0., nmax = 0., nm;
+    for (int squash : {FIT::Options::TANH, FIT::Options::CLIP, FIT::Options::NONE})
+    {
+      fit.options.SQUASH = squash;
+      for (double scale : {1., 5.})
+      {
+        if (squash == FIT::Options::NONE && scale > 1.) continue;  // parameters within their bounds
+        std::vector<double> v = operands(fit, 0.3 + squash), y(2);
+        for (size_t i = 2; i < v.size(); ++i) v[i] *= scale;
+        mc::KAN<I> kan;
+        kan.set_data(fit.data(v.data() + 2));
+        std::vector<double> yk(2);
+        // inputs within their ranges, then outside: the end pieces go on
+        for (int s = 0; s < 60; ++s)
+        {
+          double const out = (s < 40 ? 1. : 1.6);
+          v[0] = 0.5 + 0.5 * out * std::sin(1.7 * s), v[1] = 0.5 + 2.5 * out * std::cos(2.9 * s);
+          fit.eval(v.data(), y.data());
+          kan.eval(v.data(), yk.data());
+          err = std::max({err, relerr(y, knot_eval(fit, v, &nm)), relerr(yk, y)});
+          if (s < 40) nmax = std::max(nmax, nm);
+        }
+      }
+    }
+    return {ok && err <= 1e-12 && nmax <= 1. + 1e-14,
+            std::to_string(fit.nwei()) + " parameters; relative error " + sci(err) + "; hidden nodes within " + sci(nmax)};
+  });
+
+  run("form KNOT: passes against forward AD and differences, in a DAG, relaxations, for each function to the values", []() -> Result {
+    FIT fit(2, {{3, 4}, {3, 2}, {2, 3}}, FIT::KNOT), small(2, {{3, 2}, {1, 2}}, FIT::KNOT);
+    fit.set_range({0., -2.}, {1., 3.});
+    double err = 0., fd = 0.;
+    bool ok = true;
+    std::string cuts;
+    for (int squash : {FIT::Options::TANH, FIT::Options::CLIP, FIT::Options::NONE})
+    {
+      fit.options.SQUASH = small.options.SQUASH = squash;
+      // parameters on both sides of the bounds of the clip, and away from them
+      std::vector<double> v = operands(fit, 0.3 + squash);
+      for (size_t i = 2; i < v.size(); ++i) v[i] *= (squash == FIT::Options::CLIP ? 1.6 : 1.);
+      v[0] = 0.37, v[1] = 1.21;
+      passes(fit, v, err, fd);
+      ok = ok && indag(fit, v, err);
+      size_t ncut = 0;
+      std::vector<double> c = operands(small, 0.4);
+      c[0] = 0.21, c[1] = -0.33;
+      ok = ok && relaxations(small, c, 0.2, ncut);
+      cuts += std::to_string(ncut) + " ";
+    }
+    // the function changed on the network of an operation: its values, bounds and derivatives follow
+    FFGraph DAG;
+    std::vector<FFVar> X = DAG.add_vars(2), W = DAG.add_vars(fit.nwei());
+    std::vector<FFVar> const V = join(X, W);
+    mc::FFKANFit<I> Op;
+    fit.options.SQUASH = FIT::Options::TANH;
+    std::vector<FFVar> Y = Op(X, W, &fit);
+    std::vector<double> v = operands(fit, 0.9), y(2);
+    v[0] = 0.37, v[1] = 1.21;
+    std::vector<I> IV(v.begin(), v.end()), IY(2);
+    for (int squash : {FIT::Options::TANH, FIT::Options::NONE, FIT::Options::CLIP})
+    {
+      Op.map().options.SQUASH = fit.options.SQUASH = squash;
+      fit.eval(v.data(), y.data());
+      DAG.eval(Y, IY, V, IV);
+      err = std::max({err, relerr(evaluate(DAG, Y, V, v), y), relerr({mc::Op<I>::mid(IY[0]), mc::Op<I>::mid(IY[1])}, y),
+                      relerr(evaluate(DAG, DAG.BAD(Y, V), V, v), jacfad(fit, v))});
+    }
+    return {ok && err <= 1e-12 && fd <= 1e-7,
+            "relative error " + sci(err) + ", " + sci(fd) + " against differences; " + cuts + "cuts"};
+  });
+
+  run("form KNOT: starting parameters, bounds of the parameters, and a training loss that goes down", []() -> Result {
+    FIT fit(2, {{3, 4}, {3, 2}, {1, 3}}, FIT::KNOT);
+    fit.set_range({0., -2.}, {1., 3.});
+    std::vector<double> const p = fit.initial(5);
+    bool ok = p.size() == fit.nwei() && p == fit.initial(5) && p != fit.initial(6) && fit.weights().empty() &&
+              p == fit.initial({0., -2.}, {1., 3.}, 5) && fit.initial({0., -2.}, {1., 2.}, 5).empty();
+    // values of the hidden layers within [-1,1], and what the nodes take of it over a grid of the inputs
+    size_t const o2 = fit.offsets(2)[0] - 2;
+    double hmin = 1., ymax = 0.;
+    for (unsigned long long seed = 0; seed < 10; ++seed)
+    {
+      std::vector<double> v = {0., 0.}, q = fit.initial(seed), y(1);
+      v.insert(v.end(), q.begin(), q.end());
+      for (size_t k = 0; k < o2; ++k) ok = ok && std::fabs(std::tanh(q[k])) <= 0.999 + 1e-12;
+      // nodes of the first hidden layer: those of the network cut after it, in the form of its own output
+      FIT first(2, {{3, 4}}, FIT::KNOT);
+      first.set_range({0., -2.}, {1., 3.});
+      std::vector<double> v1 = {0., 0.}, lo(3, 1.), up(3, -1.), y1(3);
+      for (size_t k = 0; k < first.nwei(); ++k) v1.push_back(std::tanh(q[k]) / 2.);
+      for (int i0 = 0; i0 <= 20; ++i0)
+        for (int i1 = 0; i1 <= 20; ++i1)
+        {
+          v[0] = v1[0] = i0 / 20., v[1] = v1[1] = -2. + i1 / 4.;
+          fit.eval(v.data(), y.data());
+          first.eval(v1.data(), y1.data());
+          ymax = std::max(ymax, std::fabs(y[0]));
+          for (size_t j = 0; j < 3; ++j) lo[j] = std::min(lo[j], y1[j]), up[j] = std::max(up[j], y1[j]);
+        }
+      for (size_t j = 0; j < 3; ++j) hmin = std::min(hmin, (up[j] - lo[j]) / 2.);
+    }
+    ok = ok && hmin > 0.25 && ymax < 5.;
+
+    // the first parameters with seed 0 against an independent implementation of the generator
+    std::vector<double> q = fit.initial();
+    double const errt = std::max(std::fabs(q[0] - 3.8002011672501994), std::fabs(q[1] - 0.18061972520396596));
+    fit.options.SQUASH = FIT::Options::CLIP;
+    q = fit.initial();
+    double const errc = std::max(std::fabs(q[0] - 1.), std::fabs(q[1] - 0.17868087380841913));
+    // bounds of the parameters: none, or [-1,1] for the values of the hidden layers that are the parameters
+    auto bnd = fit.bounds();
+    ok = ok && bnd.first.size() == fit.nwei() && bnd.second[0] == INFINITY && bnd.first[0] == -INFINITY;
+    fit.options.SQUASH = FIT::Options::NONE;
+    bnd = fit.bounds();
+    for (size_t k = 0; k < fit.nwei(); ++k)
+      ok = ok && bnd.second[k] == (k < o2 ? 1. : INFINITY) && bnd.first[k] == -bnd.second[k];
+    q = fit.initial(3);
+    for (size_t k = 0; k < o2; ++k) ok = ok && bnd.first[k] <= q[k] && q[k] <= bnd.second[k];
+    // without deviations the edges start linear; the other schemes
+    fit.options.INITA = 0.;
+    q = fit.initial(3);
+    double lin = 0.;
+    for (size_t e = 0; e < 6; ++e)
+      for (size_t k = 1; k <= 4; ++k) lin = std::max(lin, std::fabs(q[e * 6 + k + 1] - 2. * q[e * 6 + k] + q[e * 6 + k - 1]));
+    fit.options.reset();
+    fit.options.INIT = FIT::Options::RANDOM;
+    q = fit.initial(3);
+    ok = ok && lin <= 1e-14 && q.size() == fit.nwei() && *std::min_element(q.begin(), q.end()) >= -0.5 &&
+         *std::max_element(q.begin(), q.end()) < 0.5 && q != fit.initial(4);
+    fit.options.INIT = FIT::Options::ZERO;
+    ok = ok && fit.initial(3) == std::vector<double>(fit.nwei(), 0.);
+    // in the forms RELU and RELU1, initial(seed) is over the ranges of set_range
+    FIT relu(2, {{3, 4}, {1, 2}}), relu1(2, {{3, 4}, {1, 2}}, FIT::RELU1);
+    ok = ok && relu.initial(2) == relu.initial({-1., -1.}, {1., 1.}, 2) && relu.set_range({0., -2.}, {1., 3.}) &&
+         relu.initial(2) == relu.initial({0., -2.}, {1., 3.}, 2) && relu1.initial(2).size() == relu1.nwei();
+    std::vector<double> const r0 = relu.initial({0., 0.}, {1., 1.}, 2), r1 = relu1.initial({0., 0.}, {1., 1.}, 2);
+    for (size_t l = 0; l < 2; ++l)
+    {
+      auto const o = relu.offsets(l), o1 = relu1.offsets(l);
+      ok = ok && std::vector<double>(r0.begin() + o[0] - 2, r0.begin() + o[3] - 2) == std::vector<double>(r1.begin() + o1[0] - 2, r1.begin() + o1[3] - 2) &&
+           std::vector<double>(r0.begin() + o[4] - 2, r0.begin() + o[5] - 2) == std::vector<double>(r1.begin() + o1[4] - 2, r1.begin() + o1[5] - 2);
+    }
+
+    // least-squares loss of a network 1-3-1 in a DAG, all parameters free: gradient with ADJOINT
+    // against differences, and a few steps of steepest descent with halving
+    FIT net(1, {{3, 4}, {1, 4}}, FIT::KNOT);
+    net.options.ADJOINT = true;
+    auto target = [](double const x) { return std::sin(3. * x) + 0.5 * x; };
+    FFGraph DAG;
+    std::vector<FFVar> P = DAG.add_vars(net.nwei());
+    mc::FFKANFit<I> Op;
+    FFVar L = 0.;
+    for (size_t d = 0; d < 25; ++d)
+    {
+      double const x = -1. + 2. * d / 24. + 0.013;
+      L += mc::sqr(Op(0, {FFVar(&DAG, x)}, P, &net) - target(x));
+    }
+    std::vector<FFVar> const G = DAG.BAD(std::vector<FFVar>{L}, P);
+    std::vector<double> w = net.initial(1);
+    std::vector<double> const g = evaluate(DAG, G, P, w);
+    double errg = 0.;
+    for (size_t i = 0; i < w.size(); ++i)
+    {
+      std::vector<double> wp(w), wm(w);
+      wp[i] += 1e-6;
+      wm[i] -= 1e-6;
+      double const fdi = (evaluate(DAG, {L}, P, wp)[0] - evaluate(DAG, {L}, P, wm)[0]) / 2e-6;
+      errg = std::max(errg, std::fabs(fdi - g[i]) / (1. + std::fabs(fdi)));
+    }
+    double L0 = evaluate(DAG, {L}, P, w)[0], Lk = L0, step = 1e-2;
+    for (int it = 0; it < 30; ++it)
+    {
+      std::vector<double> const gk = evaluate(DAG, G, P, w);
+      for (int h = 0; h < 20; ++h, step *= 0.5)
+      {
+        std::vector<double> z(w);
+        for (size_t i = 0; i < w.size(); ++i) z[i] -= step * gk[i];
+        double const Lz = evaluate(DAG, {L}, P, z)[0];
+        if (Lz < Lk)
+        {
+          w  = z;
+          Lk = Lz;
+          step *= 2.;
+          break;
+        }
+      }
+    }
+    std::string const ops = operations(DAG, G);
+    ok = ok && ops.find("AdjKANFit") != std::string::npos && ops.find("GradKANFit") == std::string::npos;
+    return {ok && errt <= 1e-13 && errc <= 1e-14 && errg <= 1e-6 && Lk < 0.5 * L0,
+            "first hidden nodes over " + sci(hmin) + " of [-1,1] at least, outputs within " + sci(ymax) +
+                "; reference parameters within " + sci(errt) + "; gradient " + sci(errg) + "; loss " + sci(L0) + " to " + sci(Lk)};
   });
 
   std::printf("\n=== Results: %d/%d passed ===\n", passed, total);

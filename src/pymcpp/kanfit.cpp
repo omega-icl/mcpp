@@ -79,6 +79,24 @@ constants, the breakpoints of the edges are fixed and only ``c``, ``v`` and
 Starting parameters for a fit are given by :meth:`initial`, for the ranges
 of the inputs and a seed.
 
+The above is the form ``RELU`` of a structure, the default. The form is
+chosen with the structure, as it sets what the parameters are:
+
+- ``RELU1`` has ``w = 1`` in every term and the parameters ``c``, ``v``,
+  ``a`` and ``b`` only. Nothing is lost, and a network taken or read is
+  converted exactly.
+- ``KNOT`` has for parameters the values of each edge at ``R+2`` uniform
+  knots -- the ends of the range of its input and ``R`` breakpoints between
+  them (position ``(j*nin+i)*(R+2)+k``). The network is normalised within
+  the map: a node of a hidden layer is the average of its edges, whose
+  values are the parameters through a function into [-1,1]
+  (``options.SQUASH``, tanh by default), so that the hidden nodes are within
+  [-1,1], the range of the edges that leave them, whatever the parameters.
+  The parameters are free: a fit needs no bound or constraint. The ranges
+  of the inputs are given by :meth:`set_range`; the output layer sums its
+  edges, with their values as parameters. No network is taken or read in
+  this form; :meth:`data` gives the :class:`KAN` of any parameters.
+
 Examples
 --------
 >>> import pymcpp
@@ -86,11 +104,21 @@ Examples
 >>> R.nwei
 126
 >>> K = pymcpp.KAN(); K.set_data(R.data([0.1] * R.nwei))
+>>> N = pymcpp.KANFit(2, [(3, 4), (1, 4)], pymcpp.KANFit.KNOT)
+>>> N.set_range([0., 0.], [1., 5.])
+>>> p0 = N.initial(seed=0)      # free parameters: nothing to give a solver but p0
 )doc");
+
+  py::enum_<FIT::FORM_TYPE>(pyFIT, "FORM_TYPE")
+      .value("RELU", FIT::RELU, "c, v, and a, w, b of each term: the form of the dictionaries")
+      .value("RELU1", FIT::RELU1, "c, v, and a, b of each term, with w = 1")
+      .value("KNOT", FIT::KNOT, "Values at R+2 uniform knots, normalised within the map")
+      .export_values();
 
   py::class_<FIT::Options> pyFITOptions(pyFIT, "Options", R"doc(
 Options of a :class:`KANFit`: the form of ``max(z, 0)`` in its expression
-tree, how its derivatives are computed, and its starting parameters.
+tree, how its derivatives are computed, its starting parameters, and the
+function to the values of the edges in the form ``KNOT``.
 )doc");
 
   pyFIT
@@ -98,34 +126,54 @@ tree, how its derivatives are computed, and its starting parameters.
 Construct an empty structure; see :meth:`set_structure`.
 )doc")
       .def(py::init(
-               [](size_t const nin, FIT::t_Layers const& layers)
+               [](size_t const nin, FIT::t_Layers const& layers, int const form)
                {
                  auto fit = std::make_shared<FIT>();
-                 if (!fit->set_structure(nin, layers))
+                 if (!fit->set_structure(nin, layers, form))
                    throw std::invalid_argument(
-                       "KANFit: a structure needs at least one input, and "
-                       "at least one node in each layer");
+                       "KANFit: a structure needs at least one input, at "
+                       "least one node in each layer, and a form of FORM_TYPE");
                  return fit;
                }),
-           py::arg("nin"), py::arg("layers"), R"doc(
+           py::arg("nin"), py::arg("layers"), py::arg_v("form", FIT::RELU, "KANFit.FORM_TYPE.RELU"), R"doc(
 Construct a structure with ``nin`` inputs and the given layers: a list of
 pairs (number of nodes, number of terms ``R`` of its edges), the last one
-being the output layer.
+being the output layer; and its form (``KANFit.RELU``, ``RELU1`` or
+``KNOT``).
 )doc")
       .def(py::init<FIT const&>(), "Copy constructor.")
       .def(
           "set_structure",
-          [](FIT& self, size_t const nin, FIT::t_Layers const& layers)
+          [](FIT& self, size_t const nin, FIT::t_Layers const& layers, int const form)
           {
-            if (!self.set_structure(nin, layers))
+            if (!self.set_structure(nin, layers, form))
               throw std::invalid_argument(
                   "KANFit.set_structure: a structure needs at least one "
-                  "input, and at least one node in each layer");
+                  "input, at least one node in each layer, and a form of FORM_TYPE");
           },
-          py::arg("nin"), py::arg("layers"), R"doc(
-Set the structure: ``nin`` inputs and a list of pairs (number of nodes,
-number of terms ``R`` of its edges). Raises ValueError, with the structure
-unchanged, for a layer without node or without input.
+          py::arg("nin"), py::arg("layers"), py::arg_v("form", FIT::RELU, "KANFit.FORM_TYPE.RELU"), R"doc(
+Set the structure: ``nin`` inputs, a list of pairs (number of nodes, number
+of terms ``R`` of its edges), and the form (``KANFit.RELU`` by default,
+``RELU1`` or ``KNOT``, where ``R`` is the number of breakpoints of an edge
+between the ends of the range of its input). The ranges of the inputs are
+set to [-1,1]: see :meth:`set_range`. Raises ValueError, with the structure
+unchanged, for a layer without node, without input, or for an unknown form.
+)doc")
+      .def(
+          "set_range",
+          [](FIT& self, std::vector<double> const& xlower, std::vector<double> const& xupper)
+          {
+            if (!self.set_range(xlower, xupper))
+              throw py::value_error("KANFit.set_range: " + std::to_string(self.nin()) +
+                                    " finite lower bounds, each below its upper bound, expected");
+          },
+          py::arg("xlower"), py::arg("xupper"), R"doc(
+Set the ranges of the inputs. In the form ``KNOT`` they are part of the
+network -- the knots of the edges of the first layer are spread over them,
+and the inputs are meant to be within them; in every form they are the
+ranges that ``initial(seed)`` works with. Raises ValueError, with the ranges
+unchanged, for bounds that are not as many as the inputs, not finite, or not
+in order.
 )doc")
       .def(
           "append_layer",
@@ -141,42 +189,47 @@ unchanged, for a layer without node or without input.
       .def("reset_structure", &FIT::reset_structure, "Reset the structure.")
       .def(
           "set_data",
-          [](FIT& self, std::vector<std::vector<std::vector<mc::PWLU>>> const& layers)
+          [](FIT& self, std::vector<std::vector<std::vector<mc::PWLU>>> const& layers, int const form)
           {
             std::vector<mc::KAN<I>::Layer> data(layers.size());
             for (size_t l = 0; l < layers.size(); ++l) data[l].pwl = layers[l];
-            if (!self.set_data(data))
-              throw std::invalid_argument("KANFit.set_data: inconsistent layers");
+            if (!self.set_data(data, form))
+              throw std::invalid_argument(
+                  "KANFit.set_data: inconsistent layers, or a form other than RELU and RELU1");
           },
-          py::arg("layers"), R"doc(
+          py::arg("layers"), py::arg_v("form", FIT::RELU, "KANFit.FORM_TYPE.RELU"), R"doc(
 Take the structure and the parameters from the layers of a :class:`KAN`
-(``KAN.data``): each edge has one term per breakpoint. The parameters are in
-:attr:`weights`, and ``data(weights)`` gives the same network. Raises
-ValueError, with the KANFit unchanged, if the layers are inconsistent.
+(``KAN.data``), in the form ``RELU`` or ``RELU1``: each edge has one term
+per breakpoint. The parameters are in :attr:`weights`, and ``data(weights)``
+gives the same network; the options are kept. Raises ValueError, with the
+KANFit unchanged, if the layers are inconsistent, and for the form ``KNOT``.
 )doc")
       .def(
           "set_data",
-          [](FIT& self, mc::NETIO::Dict const& dict)
+          [](FIT& self, mc::NETIO::Dict const& dict, int const form)
           {
             std::string msg;
-            if (!self.set_data(dict, &msg)) throw std::invalid_argument("KANFit.set_data: " + msg);
+            if (!self.set_data(dict, &msg, form))
+              throw std::invalid_argument("KANFit.set_data: " + msg);
           },
-          py::arg("dict"), R"doc(
+          py::arg("dict"), py::arg_v("form", FIT::RELU, "KANFit.FORM_TYPE.RELU"), R"doc(
 Take the structure and the parameters from a dictionary read by
-:meth:`NETIO.read_dict`, its scalings folded into the first and last
-layers. Raises ValueError, with the KANFit unchanged, if the dictionary does
-not hold a Kolmogorov-Arnold network.
+:meth:`NETIO.read_dict`, in the form ``RELU`` or ``RELU1``: its scalings are
+folded into the first and last layers, and the ranges of its inputs, if it
+has them, become those of :meth:`set_range`. Raises ValueError, with the
+KANFit unchanged, if the dictionary does not hold a Kolmogorov-Arnold
+network, and for the form ``KNOT``.
 )doc")
       .def(
           "read_data",
-          [](FIT& self, std::string const& filename, bool const disp)
-          { return self.read_data(filename, disp); },
-          py::arg("filename"), py::arg("disp") = false, R"doc(
+          [](FIT& self, std::string const& filename, bool const disp, int const form)
+          { return self.read_data(filename, disp, form); },
+          py::arg("filename"), py::arg("disp") = false, py::arg_v("form", FIT::RELU, "KANFit.FORM_TYPE.RELU"), R"doc(
 Read the structure and the parameters of a network from a dictionary saved
-by ``torch.save``, as :meth:`KAN.read_data` does; the parameters read are in
-:attr:`weights`. Returns False, with the KANFit unchanged, if the file
-cannot be read or holds anything else; the reason is displayed with
-``disp``.
+by ``torch.save``, as :meth:`KAN.read_data` does, in the form ``RELU`` or
+``RELU1``; the parameters read are in :attr:`weights`. Returns False, with
+the KANFit unchanged, if the file cannot be read or holds anything else,
+and for the form ``KNOT``; the reason is displayed with ``disp``.
 )doc")
       .def(
           "data",
@@ -202,7 +255,8 @@ Layers of the network for the parameters ``wei``, in the form of
             std::vector<double> wei = self.initial(xlower, xupper, seed);
             if (wei.size() != self.nwei())
               throw py::value_error("KANFit.initial: the bounds of the inputs must be finite, "
-                                    "the lower ones no greater than the upper ones");
+                                    "the lower ones no greater than the upper ones -- and in "
+                                    "the form KNOT, those of set_range");
             return wei;
           },
           py::arg("xlower"), py::arg("xupper"), py::arg("seed") = 0, R"doc(
@@ -225,7 +279,9 @@ which suits outputs that are scaled. ``RANDOM`` and ``ZERO`` are the alternative
 A seed gives the same parameters with every compiler and platform, and
 another seed other parameters for another start. The KANFit is left as it
 is: :attr:`weights` does not change. Raises ``ValueError`` for bounds that
-are not as many as the inputs, not finite, or crossed.
+are not as many as the inputs, not finite, or crossed -- and in the form
+``KNOT``, whose ranges are part of the network, for other ranges than those
+of :meth:`set_range`: see ``initial(seed)``.
 
 Examples
 --------
@@ -234,10 +290,34 @@ Examples
 >>> starts = [R.initial([0., 0.], [1., 1.], seed) for seed in range(10)]
 )doc")
       .def(
+          "initial", [](FIT const& self, unsigned long long const seed) { return self.initial(seed); },
+          py::arg("seed") = 0, R"doc(
+Starting parameters for a fit over the ranges of the inputs of
+:meth:`set_range` ([-1,1] by default).
+
+In the forms ``RELU`` and ``RELU1``, as ``initial(xlower, xupper, seed)``
+for these ranges. In the form ``KNOT`` and with ``options.INIT`` at ``GRID``
+(default), the values of an edge at its knots are on a line across the range
+of its input plus normal deviations of size ``options.INITA/4``: the slope
+is of either sign and of magnitude between a half and one in the hidden
+layers, whose values are kept within [-1,1], and between zero and one, over
+``sqrt(n)`` for ``n`` inputs, in the output layer. The parameters returned
+are those that ``options.SQUASH`` turns into these values.
+)doc")
+      .def("bounds", &FIT::bounds, R"doc(
+Bounds of the parameters, ``(lower, upper)``, in the ordering of the
+operands: -1 and 1 for the values of the edges of the hidden layers in the
+form ``KNOT`` with ``options.SQUASH`` at ``NONE``, within which the nodes
+are within [-1,1]; infinite otherwise, the parameters being free.
+)doc")
+      .def(
           "offsets", [](FIT const& self, size_t const l) { return self.offsets(l); },
           py::arg("layer"), R"doc(
 Positions among the operands of the first parameter of each kind in a
-layer: ``[c, v, a, w, b]``, followed by the position past the layer.
+layer, followed by the position past the layer: ``[c, v, a, w, b, end]`` in
+the forms ``RELU`` and ``RELU1`` -- where there is no ``w``, and the
+positions of ``w`` and ``b`` are the same -- and ``[values, end]`` in the
+form ``KNOT``.
 )doc")
       .def(
           "eval",
@@ -297,6 +377,15 @@ layer: ``[c, v, a, w, b]``, followed by the position past the layer.
       .def_property_readonly(
           "layers", [](FIT const& self) { return self.layers(); },
           "list of (int, int): Number of nodes and of terms of the edges of each layer.")
+      .def_property_readonly(
+          "form", [](FIT const& self) { return (FIT::FORM_TYPE)self.form(); },
+          "KANFit.FORM_TYPE: Form of the structure.")
+      .def_property_readonly(
+          "xlower", [](FIT const& self) { return self.xlower(); },
+          "list of float: Lower ends of the ranges of the inputs (set_range).")
+      .def_property_readonly(
+          "xupper", [](FIT const& self) { return self.xupper(); },
+          "list of float: Upper ends of the ranges of the inputs (set_range).")
       .def_property_readonly("uid", &FIT::uid,
                              "int: Stamp of the structure, kept by its copies.")
       .def_property_readonly(
@@ -333,10 +422,14 @@ layer: ``[c, v, a, w, b]``, followed by the position past the layer.
                      "Options.RANDOM or Options.ZERO.")
       .def_readwrite("INITA", &FIT::Options::INITA,
                      "float: Size of the starting a with INIT at GRID: deviation INITA/sqrt(n*R) for "
-                     "an input of half-width one. At 0, the network starts linear. Default: 1.")
+                     "an input of half-width one (form KNOT: the values start off a line by "
+                     "deviations of size INITA/4). At 0, the network starts linear. Default: 1.")
       .def_readwrite("INITSAM", &FIT::Options::INITSAM,
                      "int: Number of points of the inputs, drawn uniformly within their ranges, over "
-                     "which the ranges of the nodes are taken with INIT at GRID. Default: 1000.");
+                     "which the ranges of the nodes are taken with INIT at GRID. Default: 1000.")
+      .def_readwrite("SQUASH", &FIT::Options::SQUASH,
+                     "int: Function from a parameter to the value of an edge of a hidden layer at a "
+                     "knot, in the form KNOT: Options.TANH (default), Options.CLIP or Options.NONE.");
 
   py::enum_<FIT::Options::AD_TYPE>(pyFITOptions, "AD_TYPE")
       .value("F", FIT::Options::F, "Forward differentiation")
@@ -348,6 +441,13 @@ layer: ``[c, v, a, w, b]``, followed by the position past the layer.
              "Breakpoints on a uniform grid over the range of the input of each edge")
       .value("RANDOM", FIT::Options::RANDOM, "Every parameter uniform in +/-0.5")
       .value("ZERO", FIT::Options::ZERO, "Every parameter at zero")
+      .export_values();
+
+  py::enum_<FIT::Options::SQUASH_TYPE>(pyFITOptions, "SQUASH_TYPE")
+      .value("TANH", FIT::Options::TANH, "tanh: values within [-1,1] for any parameter")
+      .value("CLIP", FIT::Options::CLIP, "The parameter, brought back to [-1,1] where it is outside")
+      .value("NONE", FIT::Options::NONE,
+             "The parameter itself: values within [-1,1] for parameters within KANFit.bounds()")
       .export_values();
 
   py::class_<FFFIT, mc::FFOp> pyFFFIT(m, "FFKANFit", R"doc(
