@@ -416,5 +416,56 @@ try:
 except ValueError:
     check("set_data of a Kolmogorov-Arnold network raises", True, True)
 
+section("L. Starting points: ANNFit.initial and KANFit.initial")
+
+U0 = 0.15979336337046079        # first uniform variate of the generator with seed 0 (independent implementation)
+RI = mc.ANNFit(40, [(200, mc.ANNFit.TANH), (2, mc.ANNFit.LINEAR)])
+w = RI.initial()
+bnd = 1. / math.sqrt(40.)
+check("ANNFit: as many as the weights, the ANNFit unchanged", (len(w), RI.weights), (RI.nwei, []))
+check("TORCH by default: weights and biases within 1/sqrt(n)", (RI.options.INIT, 0.99 * bnd < max(abs(x) for x in w[:200 * 41]) <= bnd), (0, True))
+check("first weight of seed 0, as the generator gives it", w[0], -bnd + 2. * bnd * U0, 1e-15)
+check("a seed gives the same weights, another seed others", (RI.initial(3) == RI.initial(3), RI.initial(3) == RI.initial(4)), (True, False))
+RI.options.INIT = mc.ANNFit.Options.GLOROT
+w = RI.initial()
+check("GLOROT: biases at zero, weights within sqrt(6/(n+m))", (max(abs(x) for x in w[::41][:200]), max(abs(x) for x in w[:200 * 41]) <= math.sqrt(6. / 240.)), (0., True))
+RI.options.INIT = mc.ANNFit.Options.HE
+w = RI.initial()
+var = sum(x * x for x in w[:200 * 41]) / (200 * 40)
+check("HE: biases at zero, weights of variance 2/n", (max(abs(x) for x in w[::41][:200]), abs(var / (2. / 40.) - 1.) < 0.05), (0., True))
+RI.options.INIT = mc.ANNFit.Options.ZERO
+check("ZERO", max(abs(x) for x in RI.initial()), 0.)
+
+RK = mc.KANFit(2, [(3, 4), (1, 2)])
+xl, xu = [0., -2.], [1., 3.]
+p = RK.initial(xl, xu)
+o = [k - RK.nin for k in RK.offsets(0)]
+check("KANFit: as many as the parameters, the KANFit unchanged", (len(p), RK.weights), (RK.nwei, []))
+check("GRID by default: w at one", (RK.options.INIT, RK.options.INITA, RK.options.INITSAM, min(p[o[3]:o[4]]), max(p[o[3]:o[4]])), (0, 1., 1000, 1., 1.))
+check("breakpoints of the first layer on the grid of each input", dist([-b for b in p[o[4]:o[4] + 8]], [0.2, 0.4, 0.6, 0.8, -1., 0., 1., 2.]), 0., 1e-15)
+check("first slope of seed 0, as the generator gives it", p[o[1]], (-1. + 2. * U0) / math.sqrt(2.) / 0.5, 1e-15)
+check("linear part of an edge centred on its range", dist([p[o[0] + e] + p[o[1] + e] * (0.5, 0.5)[e % 2] for e in range(6)], [0.] * 6), 0., 1e-15)
+check("a seed gives the same parameters, another seed others", (RK.initial(xl, xu, 3) == RK.initial(xl, xu, 3), RK.initial(xl, xu, 3) == RK.initial(xl, xu, 4)), (True, False))
+o1 = RK.offsets(1)[0] - RK.nin
+RK.options.INITSAM = 10
+q = RK.initial(xl, xu)
+check("INITSAM: other ranges for the nodes, the first layer as it was", (q[:o1] == p[:o1], q == p), (True, False))
+RK.options.INITSAM = 1000
+RK.options.INITA = 0.
+q = RK.initial(xl, xu)
+check("INITA at zero: no bend", (max(abs(x) for x in q[o[2]:o[3]]), q[o[1]]), (0., p[o[1]]))
+RK.options.INIT = mc.KANFit.Options.RANDOM
+q = RK.initial(xl, xu)
+check("RANDOM: every parameter within 0.5", -0.5 <= min(q) < -0.4 and 0.4 < max(q) < 0.5, True)
+RK.options.INIT = mc.KANFit.Options.ZERO
+check("ZERO", max(abs(x) for x in RK.initial(xl, xu)), 0.)
+RK.options.reset()
+for what, a, b in (("too few bounds", [0.], [1.]), ("crossed bounds", xl, [1., -3.]), ("infinite bounds", xl, [1., math.inf])):
+    try:
+        RK.initial(a, b)
+        check("%s raise ValueError" % what, False, True)
+    except ValueError:
+        check("%s raise ValueError" % what, True, True)
+
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

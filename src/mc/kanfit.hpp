@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -53,6 +54,11 @@ namespace mc
 //! Any operand may be a constant in a DAG: with the \f$w\f$ and \f$b\f$
 //! of the edges given as constants, the breakpoints \f$-b_r/w_r\f$ are
 //! fixed and only the \f$c\f$, \f$v\f$ and \f$a\f$ are fitted.
+//!
+//! Starting parameters for a fit are given by initial, for the ranges of
+//! the inputs and a seed: by default, the breakpoints of each edge on a
+//! uniform grid over the range of its input (Options::INIT, INITA,
+//! INITSAM).
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class KANFit
@@ -80,6 +86,9 @@ class KANFit
       CPMAX    = 1;
       CPTHRES  = 1e4 * DBL_EPSILON;
       CPINF    = 1e30;
+      INIT     = GRID;
+      INITA    = 1.;
+      INITSAM  = 1000;
     }
 
     //! @brief Enumeration type for AD strategy
@@ -87,6 +96,14 @@ class KANFit
     {
       F = 0,  //!< Forward differentiation
       B       //!< Backward differentiation
+    };
+
+    //! @brief Enumeration type for the starting parameters (initial)
+    enum INIT_TYPE
+    {
+      GRID = 0,  //!< Breakpoints on a uniform grid over the range of the input of each edge
+      RANDOM,    //!< Every parameter uniform in +/-0.5
+      ZERO       //!< Every parameter at zero
     };
 
     //! @brief Whether to write max(z,0) as (z+|z|)/2 (true) or as the max
@@ -117,6 +134,16 @@ class KANFit
     double CPTHRES;
     //! @brief Infinite value for unbounded variables in constraint propagation
     double CPINF;
+    //! @brief Starting parameters given by initial: see INIT_TYPE
+    int INIT;
+    //! @brief Size of the starting \f$a_r\f$ with INIT at GRID: normal with
+    //! deviation INITA/sqrt(n R) for an input of half-width one, in a layer
+    //! with n inputs and R terms an edge. At zero, the network starts linear
+    double INITA;
+    //! @brief Number of points of the inputs, drawn uniformly within their
+    //! ranges, over which the ranges of the nodes are taken with INIT at GRID
+    //! (2 at least)
+    size_t INITSAM;
   } options;
 
  private:
@@ -330,6 +357,106 @@ class KANFit
   weights() const
   {
     return _wei;
+  }
+
+  //! @brief Starting parameters for a fit, in the ordering of the operands
+  //! (size nwei), for inputs between <a>xlower</a> and <a>xupper</a> (size
+  //! nin each), drawn with the seed <a>seed</a> as Options::INIT has it. By
+  //! default (GRID), the \f$R\f$ breakpoints of an edge are the interior
+  //! points of a uniform grid over the range of its input (\f$w_r = 1\f$,
+  //! \f$-b_r\f$ at the breakpoint): the range given for an input of the
+  //! network, and for an input of a later layer the range that the node it
+  //! comes from takes, with the starting parameters of the layers before,
+  //! over Options::INITSAM points drawn uniformly between <a>xlower</a> and
+  //! <a>xupper</a>. The slope \f$v\f$ is uniform in +/-1/sqrt(n) and the
+  //! \f$a_r\f$ are normal with deviation Options::INITA/sqrt(n R), in a
+  //! layer with n inputs, both divided by the half-width of the range, and
+  //! \f$c\f$ is such that the linear part of the edge vanishes at the middle
+  //! of the range: the nodes have ranges of order one whatever the number of
+  //! layers, so do the outputs, which suits outputs that are scaled. A seed
+  //! gives the same parameters everywhere (see mc::NETIO::Random), and
+  //! another seed other parameters for another start. The KANFit is left
+  //! as it is: weights() are not changed. Empty where the ranges do not have
+  //! the size nin, are not finite, or have a lower bound above the upper one
+  std::vector<double>
+  initial(std::vector<double> const& xlower, std::vector<double> const& xupper,
+          unsigned long long const seed = 0) const
+  {
+    if (xlower.size() != _nin || xupper.size() != _nin) return {};
+    for (size_t i = 0; i < _nin; ++i)
+      if (!std::isfinite(xlower[i]) || !std::isfinite(xupper[i]) || xlower[i] > xupper[i])
+        return {};
+    std::vector<double> wei(_nwei, 0.);
+    if (options.INIT == Options::ZERO) return wei;
+    NETIO::Random rnd(seed);
+    if (options.INIT == Options::RANDOM)
+    {
+      for (auto& p : wei) p = rnd.uniform(-0.5, 0.5);
+      return wei;
+    }
+
+    // Points of the inputs, from a sequence of their own, then of the nodes of
+    // each layer: U[k*nprv+i] is input i of the layer at point k
+    size_t const N = std::max<size_t>(options.INITSAM, 2);
+    NETIO::Random pts(~seed);
+    std::vector<double> U(N * _nin), Y, lo = xlower, up = xupper;
+    for (size_t k = 0; k < N; ++k)
+      for (size_t i = 0; i < _nin; ++i) U[k * _nin + i] = pts.uniform(xlower[i], xupper[i]);
+
+    for (size_t l = 0; l < _layers.size(); ++l)
+    {
+      size_t const nnod = _layers[l].first, R = _layers[l].second, nprv = _nprv(l);
+      size_t const E = nnod * nprv;
+      if (l)
+      {
+        lo.assign(nprv, DBL_MAX);
+        up.assign(nprv, -DBL_MAX);
+        for (size_t k = 0; k < N; ++k)
+          for (size_t i = 0; i < nprv; ++i)
+          {
+            lo[i] = std::min(lo[i], U[k * nprv + i]);
+            up[i] = std::max(up[i], U[k * nprv + i]);
+          }
+      }
+      double* const c = wei.data() + _off[l];
+      double* const v = c + E;
+      double* const a = v + E;
+      double* const w = a + E * R;
+      double* const b = w + E * R;
+      double const sv = 1. / std::sqrt(double(nprv));
+      double const sa = R ? options.INITA / std::sqrt(double(nprv * R)) : 0.;
+      auto hw         = [&](size_t const i) { return up[i] > lo[i] ? 0.5 * (up[i] - lo[i]) : 1.; };
+      for (size_t e = 0; e < E; ++e)
+      {
+        size_t const i = e % nprv;
+        v[e]           = rnd.uniform(-sv, sv) / hw(i);
+        c[e]           = -v[e] * 0.5 * (lo[i] + up[i]);
+      }
+      for (size_t e = 0; e < E; ++e)
+      {
+        size_t const i = e % nprv;
+        for (size_t r = 0; r < R; ++r)
+        {
+          a[e * R + r] = sa ? sa * rnd.normal() / hw(i) : 0.;
+          w[e * R + r] = 1.;
+          b[e * R + r] = 0. - (lo[i] + (up[i] - lo[i]) * double(r + 1) / double(R + 1));
+        }
+      }
+      if (l + 1 == _layers.size()) break;
+
+      // Nodes of the layer at the points
+      Y.assign(N * nnod, 0.);
+      for (size_t k = 0; k < N; ++k)
+        for (size_t e = 0; e < E; ++e)
+        {
+          double const u = U[k * nprv + e % nprv];
+          double f       = c[e] + v[e] * u;
+          for (size_t r = 0; r < R; ++r) f += a[e * R + r] * std::max(u + b[e * R + r], 0.);
+          Y[k * nnod + e / nprv] += f;
+        }
+      U.swap(Y);
+    }
+    return wei;
   }
 
   //! @brief Layers of the network for the parameters wei, in the form of

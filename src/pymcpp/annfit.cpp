@@ -76,7 +76,8 @@ ONNX file, a dictionary saved by ``torch.save``, or a TorchScript file where
 pymcpp was built with Torch -- or taken with them from an :class:`ANN` or a
 dictionary with :meth:`set_data`. The weights are in :attr:`weights`, and :meth:`data` gives the layers of
 :meth:`ANN.set_data` for any weights -- a trained ``ANNFit`` becomes an
-:class:`ANN`.
+:class:`ANN`. Starting weights for a fit are given by :meth:`initial`, for
+a seed.
 
 Examples
 --------
@@ -215,6 +216,23 @@ list of float: Weights read with the structure (read_data), in the ordering
 of the operands; empty if none.
 )doc")
       .def(
+          "initial", [](REG const& self, unsigned long long const seed) { return self.initial(seed); },
+          py::arg("seed") = 0, R"doc(
+Starting weights for a fit, in the ordering of the operands (length
+:attr:`nwei`), drawn with the seed `seed` as ``options.INIT`` has it: by
+default (``TORCH``) as ``torch.nn.Linear`` does, weights and biases uniform
+in ``+/-1/sqrt(n)`` for a layer with ``n`` inputs; ``GLOROT``, ``HE`` and
+``ZERO`` are the alternatives. A seed gives the same weights with every
+compiler and platform, and another seed other weights for another start.
+The ANNFit is left as it is: :attr:`weights` does not change.
+
+Examples
+--------
+>>> R = pymcpp.ANNFit(2, [(8, pymcpp.ANNFit.TANH), (1, pymcpp.ANNFit.LINEAR)])
+>>> w0 = R.initial()            # the same list at every call
+>>> starts = [R.initial(seed) for seed in range(10)]
+)doc")
+      .def(
           "data",
           [](REG const& self, std::vector<double> const& wei)
           {
@@ -341,11 +359,24 @@ FFGraph: Internal DAG expressing the network, with variables named "X"
                      "float: Threshold for repeating constraint propagation.")
       .def_readwrite("CPINF", &REG::Options::CPINF,
                      "float: Value used as infinity in constraint propagation. "
-                     "Default is 1e30.");
+                     "Default is 1e30.")
+      .def_readwrite("INIT", &REG::Options::INIT,
+                     "ANNFit.Options.INIT_TYPE: Starting weights given by "
+                     "ANNFit.initial: TORCH (default), GLOROT, HE or ZERO.");
 
   py::enum_<REG::Options::AD_TYPE>(pyREGOptions, "AD_TYPE")
       .value("F", REG::Options::AD_TYPE::F, "Forward differentiation")
       .value("B", REG::Options::AD_TYPE::B, "Backward differentiation")
+      .export_values();
+
+  py::enum_<REG::Options::INIT_TYPE>(pyREGOptions, "INIT_TYPE")
+      .value("TORCH", REG::Options::INIT_TYPE::TORCH,
+             "Weights and biases uniform in +/-1/sqrt(n) for a layer with n inputs, as torch.nn.Linear")
+      .value("GLOROT", REG::Options::INIT_TYPE::GLOROT,
+             "Weights uniform in +/-sqrt(6/(n+m)) for a layer with n inputs and m neurons, biases at zero")
+      .value("HE", REG::Options::INIT_TYPE::HE,
+             "Weights normal with variance 2/n for a layer with n inputs, biases at zero")
+      .value("ZERO", REG::Options::INIT_TYPE::ZERO, "Weights and biases at zero")
       .export_values();
 
   py::class_<FFREG, mc::FFOp> pyFFREG(m, "FFANNFit", R"doc(

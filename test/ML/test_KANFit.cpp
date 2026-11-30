@@ -14,6 +14,7 @@
 // or FAIL and a summary is printed at the end; the process exits with code 0
 // if every test passes, 1 otherwise.
 // =============================================================================
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -508,6 +509,133 @@ main()
       });
     for (auto& t : th) t.join();
     return {bad == std::vector<int>(4, 0), ""};
+  });
+
+  run("starting parameters: grid of breakpoints over the ranges of the inputs and of the nodes, schemes, seeds", []() -> Result {
+    FIT fit(2, {{3, 4}, {2, 3}, {1, 2}});
+    std::vector<double> const xl = {0., -2.}, xu = {1., 3.};
+    std::vector<double> const p = fit.initial(xl, xu, 5);
+    bool ok = p.size() == fit.nwei() && p == fit.initial(xl, xu, 5) && p != fit.initial(xl, xu, 6) &&
+              fit.weights().empty();
+    size_t const nprv[3] = {2, 3, 2};
+    // values of the nodes after the first <upto> layers, with the parameters q
+    auto nodes = [&](std::vector<double> const& q, std::vector<double> u, size_t const upto) {
+      for (size_t l = 0; l < upto; ++l)
+      {
+        auto const o      = fit.offsets(l);
+        size_t const nnod = fit.layers()[l].first, R = fit.layers()[l].second;
+        double const* q0  = q.data() - fit.nin();
+        std::vector<double> y(nnod, 0.);
+        for (size_t e = 0; e < nnod * nprv[l]; ++e)
+        {
+          double const x = u[e % nprv[l]];
+          double f       = q0[o[0] + e] + q0[o[1] + e] * x;
+          for (size_t r = 0; r < R; ++r)
+            f += q0[o[2] + e * R + r] * std::max(q0[o[3] + e * R + r] * x + q0[o[4] + e * R + r], 0.);
+          y[e / nprv[l]] += f;
+        }
+        u = y;
+      }
+      return u;
+    };
+    // ranges of the inputs of each layer over a grid of the inputs that holds the breakpoints of the
+    // first layer: those of the second layer are exact, the nodes of the first one being sums of
+    // functions of one input each
+    std::vector<std::vector<double>> lo = {xl, {}, {}, {}}, up = {xu, {}, {}, {}};
+    for (int i0 = 0; i0 <= 20; ++i0)
+      for (int i1 = 0; i1 <= 20; ++i1)
+        for (size_t l = 1; l <= 3; ++l)
+        {
+          std::vector<double> const u = nodes(p, {i0 / 20., -2. + i1 / 4.}, l);
+          if (lo[l].empty()) lo[l] = up[l] = u;
+          for (size_t j = 0; j < u.size(); ++j) lo[l][j] = std::min(lo[l][j], u[j]), up[l][j] = std::max(up[l][j], u[j]);
+        }
+    double const* p0 = p.data() - fit.nin();
+    double errg = 0., errc = 0., vmax = 0., cmin = INFINITY, cmax = 0.;
+    for (size_t l = 0; l < 3; ++l)
+    {
+      auto const o      = fit.offsets(l);
+      size_t const nnod = fit.layers()[l].first, R = fit.layers()[l].second;
+      for (size_t e = 0; e < nnod * nprv[l]; ++e)
+      {
+        size_t const i = e % nprv[l];
+        double const* w = p0 + o[3] + e * R, *b = p0 + o[4] + e * R;
+        // the range that the grid of the breakpoints spans
+        double const step = b[0] - b[1], glo = -b[0] - step, gup = -b[R - 1] + step;
+        for (size_t r = 0; r < R; ++r) ok = ok && w[r] == 1. && (!r || std::fabs(b[r - 1] - b[r] - step) <= 1e-13 * (1. + step));
+        errc = std::max(errc, std::fabs(p0[o[0] + e] + p0[o[1] + e] * 0.5 * (glo + gup)));
+        if (!l)
+          errg = std::max({errg, std::fabs(glo - lo[l][i]), std::fabs(gup - up[l][i])});
+        else
+        {
+          // the range of a node over the points of initial: within its exact range in the second
+          // layer, and most of it; near its range over the grid in the third
+          if (l == 1) ok = ok && glo >= lo[l][i] - 1e-12 && gup <= up[l][i] + 1e-12;
+          cmin = std::min(cmin, (gup - glo) / (up[l][i] - lo[l][i]));
+          cmax = std::max(cmax, (gup - glo) / (up[l][i] - lo[l][i]));
+        }
+        vmax = std::max(vmax, std::fabs(p0[o[1] + e]) * 0.5 * (gup - glo) * std::sqrt(double(nprv[l])));
+      }
+    }
+    ok = ok && errg <= 1e-13 && errc <= 1e-13 && vmax <= 1. + 1e-12 && cmin > 0.8 && cmax < 1.25;
+
+    // fewer points: other ranges for the nodes, the first layer as it was
+    fit.options.INITSAM         = 10;
+    std::vector<double> const p10 = fit.initial(xl, xu, 5);
+    size_t const o1 = fit.offsets(1)[0] - fit.nin();
+    ok = ok && std::vector<double>(p.begin(), p.begin() + o1) == std::vector<double>(p10.begin(), p10.begin() + o1) && p != p10;
+    fit.options.INITSAM = 1000;
+
+    // outputs of order one for ten seeds: largest magnitude and narrowest range over the grid
+    double ymax = 0., ywid = INFINITY;
+    for (unsigned long long seed = 0; seed < 10; ++seed)
+    {
+      std::vector<double> v = {0., 0.}, q = fit.initial(xl, xu, seed), y(1);
+      v.insert(v.end(), q.begin(), q.end());
+      double ylo = INFINITY, yup = -INFINITY;
+      for (int i0 = 0; i0 <= 20; ++i0)
+        for (int i1 = 0; i1 <= 20; ++i1)
+        {
+          v[0] = i0 / 20., v[1] = -2. + i1 / 4.;
+          fit.eval(v.data(), y.data());
+          ylo = std::min(ylo, y[0]), yup = std::max(yup, y[0]);
+        }
+      ymax = std::max({ymax, -ylo, yup}), ywid = std::min(ywid, yup - ylo);
+    }
+    ok = ok && ymax < 5. && ywid > 0.05;
+
+    // INITA at zero: no bend, and the network is linear in its inputs
+    fit.options.INITA = 0.;
+    std::vector<double> q = fit.initial(xl, xu, 5);
+    for (size_t l = 0; l < 3; ++l)
+      for (size_t k = fit.offsets(l)[2]; k < fit.offsets(l)[3]; ++k) ok = ok && q[k - fit.nin()] == 0.;
+    double const lin = nodes(q, {0.1, -1.5}, 3)[0] + nodes(q, {0.9, 2.5}, 3)[0] - 2. * nodes(q, {0.5, 0.5}, 3)[0];
+    ok = ok && std::fabs(lin) <= 1e-13;
+    fit.options.INITA = 1.;
+
+    // the other schemes; ranges that are refused
+    fit.options.INIT = FIT::Options::RANDOM;
+    q                = fit.initial(xl, xu, 5);
+    ok = ok && q.size() == fit.nwei() && q != fit.initial(xl, xu, 6) &&
+         *std::min_element(q.begin(), q.end()) >= -0.5 && *std::max_element(q.begin(), q.end()) < 0.5 &&
+         *std::max_element(q.begin(), q.end()) - *std::min_element(q.begin(), q.end()) > 0.9;
+    fit.options.INIT = FIT::Options::ZERO;
+    ok = ok && fit.initial(xl, xu, 5) == std::vector<double>(fit.nwei(), 0.);
+    fit.options.reset();
+    ok = ok && fit.initial({0.}, {1.}).empty() && fit.initial(xl, {1., -3.}).empty() &&
+         fit.initial(xl, {1., INFINITY}).empty() && fit.initial(xl, xl).size() == fit.nwei();
+
+    // the first parameters with seed 0 against an independent implementation of the generator: two
+    // slopes, uniform in +/-1/sqrt(2) over the half-widths 0.5 and 2.5, and two a, normal over
+    // sqrt(2*4) and the half-width 0.5
+    q = fit.initial(xl, xu);
+    auto const o = fit.offsets(0);
+    double const errv = std::max(std::fabs(q[o[1] - 2] - -0.48112483953082968 / 0.5), std::fabs(q[o[1] - 1] - 0.69599843011545381 / 2.5));
+    double const erra = std::max(std::fabs(q[o[2] - 2] - -1.2532471076139349 / std::sqrt(8.) / 0.5), std::fabs(q[o[2] - 1] - 1.5983291118308181 / std::sqrt(8.) / 0.5));
+    return {ok && errv <= 1e-15 && erra <= 1e-13,
+            "first grids against the ranges of the inputs " + sci(errg) + "; later grids over " + sci(cmin) + " to " +
+                sci(cmax) + " of the ranges of their nodes; outputs within " + sci(ymax) + ", ranges above " + sci(ywid) +
+                "; reference parameters within " + sci(errv) + " and " + sci(erra)};
   });
 
   std::printf("\n=== Results: %d/%d passed ===\n", passed, total);

@@ -15,6 +15,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -74,6 +75,41 @@ class NETIO
   //! @brief Layers of a network: neurons -- bias, then weights -- and
   //! activation function of each layer
   typedef std::vector<std::pair<std::vector<std::vector<double>>, int>> t_Data;
+
+  //! @brief Seeded generator for the starting points of mc::ANNFit and
+  //! mc::KANFit (initial): the 64-bit Mersenne twister of the standard
+  //! library, whose output is the same everywhere, with uniform and normal
+  //! variates computed from it here -- the distributions of the standard
+  //! library differ from one implementation to another. A seed therefore
+  //! gives the same variates with every compiler and library, up to the
+  //! rounding of the last digit (exactly, for uniform())
+  class Random
+  {
+    std::mt19937_64 _gen;
+
+   public:
+    //! @brief Constructor with a seed
+    explicit Random(unsigned long long const seed = 0) : _gen(seed) {}
+    //! @brief Uniform variate in [0,1): the upper 53 bits of an output
+    double
+    uniform()
+    {
+      return double(_gen() >> 11) / 9007199254740992.;
+    }
+    //! @brief Uniform variate in [lo,hi)
+    double
+    uniform(double const lo, double const hi)
+    {
+      return lo + (hi - lo) * uniform();
+    }
+    //! @brief Standard normal variate (Box-Muller, from two uniform variates)
+    double
+    normal()
+    {
+      double const u1 = 1. - uniform(), u2 = uniform();
+      return std::sqrt(-2. * std::log(u1)) * std::cos(6.283185307179586476925 * u2);
+    }
+  };
 
   //! @brief Read the layers of the network in the ONNX file filename into
   //! data: false, with the reason in msg, where the file cannot be read or

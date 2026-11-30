@@ -594,6 +594,60 @@ main()
     return {ok && n == 9, std::to_string(n) + " of 9 refused"};
   });
 
+  run("starting weights: the schemes of Options::INIT, their ranges and variances, seeds", []() -> Result {
+    // 40 inputs, layers of 200 and 100 neurons, 2 outputs: 8200 and 20100 weights in the first two
+    REG reg;
+    reg.set_structure(40, {{200, REG::TANH}, {100, REG::RELU}, {2, REG::LINEAR}});
+    size_t const n[3] = {40, 200, 100}, m[3] = {200, 100, 2};
+    // largest weight, mean square of the weights and largest bias of layer l, in magnitude
+    auto stats = [&](std::vector<double> const& w, size_t const l, double& wmax, double& var, double& bmax) {
+      double const* p = w.data();
+      for (size_t k = 0; k < l; ++k) p += m[k] * (n[k] + 1);
+      wmax = var = bmax = 0.;
+      for (size_t j = 0; j < m[l]; ++j, p += n[l] + 1)
+      {
+        bmax = std::max(bmax, std::fabs(p[0]));
+        for (size_t i = 1; i <= n[l]; ++i) wmax = std::max(wmax, std::fabs(p[i])), var += p[i] * p[i];
+      }
+      var /= double(m[l] * n[l]);
+    };
+    bool ok    = true;
+    double dev = 0.;  // largest relative deviation of a mean square from the variance of its law
+    for (int init : {REG::Options::TORCH, REG::Options::GLOROT, REG::Options::HE, REG::Options::ZERO})
+    {
+      reg.options.INIT            = init;
+      std::vector<double> const w = reg.initial(3);
+      ok = ok && w.size() == reg.nwei() && w == reg.initial(3) && reg.weights().empty();
+      ok = ok && (init == REG::Options::ZERO ? w == std::vector<double>(reg.nwei(), 0.) : w != reg.initial(4));
+      for (size_t l = 0; l < 2 && init != REG::Options::ZERO; ++l)
+      {
+        double wmax, var, bmax;
+        stats(w, l, wmax, var, bmax);
+        // bound of the uniform laws, deviation of the normal one
+        double const bnd = init == REG::Options::TORCH    ? 1. / std::sqrt(double(n[l]))
+                           : init == REG::Options::GLOROT ? std::sqrt(6. / double(n[l] + m[l]))
+                                                          : std::sqrt(2. / double(n[l]));
+        dev = std::max(dev, std::fabs(var / (init == REG::Options::HE ? bnd * bnd : bnd * bnd / 3.) - 1.));
+        ok  = ok && (init == REG::Options::HE ? wmax > 2. * bnd : wmax <= bnd && wmax > 0.99 * bnd) &&
+              (init == REG::Options::TORCH ? bmax <= bnd && bmax > 0.5 * bnd : bmax == 0.);
+      }
+    }
+    // the first weights with seed 0 against an independent implementation of the generator: a bias
+    // and two weights uniform in +/-1/sqrt(40); then a bias at zero and two normal weights
+    reg.options.reset();
+    std::vector<double> w = reg.initial();
+    double const bnd = 1. / std::sqrt(40.), u[3] = {0.15979336337046079, 0.99214520962982877, 0.039569025844865657};
+    double const z[2] = {0.58937880373630924, -0.23249007105176506};
+    double erru = 0., errz = std::fabs(reg.initial(0)[0] - w[0]);
+    for (size_t k = 0; k < 3; ++k) erru = std::max(erru, std::fabs(w[k] - (-bnd + 2. * bnd * u[k])));
+    reg.options.INIT = REG::Options::HE;
+    w                = reg.initial();
+    for (size_t k = 0; k < 2; ++k) errz = std::max(errz, std::fabs(w[1 + k] - std::sqrt(2. / 40.) * z[k]));
+    return {ok && dev < 0.05 && erru <= 1e-15 && errz <= 1e-13 && w[0] == 0.,
+            "variances within " + sci(dev) + " of their laws; reference weights within " + sci(erru) +
+                " (uniform) and " + sci(errz) + " (normal)"};
+  });
+
   std::printf("\n=== Results: %d/%d passed ===\n", passed, total);
   return failed ? 1 : 0;
 }

@@ -48,6 +48,10 @@ namespace mc
 //! the weights from the layers of an mc::ANN or from a dictionary read
 //! beforehand (set_data). The weights read or taken are kept (weights()),
 //! and data() gives the layers of mc::ANN::set_data for any weights.
+//!
+//! Starting weights for a fit are given by initial, for a seed: as
+//! torch.nn.Linear draws them by default, or with the schemes of Glorot and
+//! of He (Options::INIT).
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class ANNFit
@@ -89,6 +93,7 @@ class ANNFit
       CPMAX     = other.CPMAX;
       CPTHRES   = other.CPTHRES;
       CPINF     = other.CPINF;
+      INIT      = other.INIT;
       return *this;
     }
 
@@ -105,6 +110,7 @@ class ANNFit
       CPMAX     = 1;
       CPTHRES   = 1e4 * DBL_EPSILON;
       CPINF     = 1e30;
+      INIT      = TORCH;
     }
 
     //! @brief Enumeration type for AD strategy
@@ -112,6 +118,16 @@ class ANNFit
     {
       F = 0,  //!< Forward differentiation
       B       //!< Backward differentiation
+    };
+
+    //! @brief Enumeration type for the starting weights (initial), with n
+    //! the number of inputs of a layer and m its number of neurons
+    enum INIT_TYPE
+    {
+      TORCH = 0,  //!< Weights and biases uniform in +/-1/sqrt(n), as torch.nn.Linear
+      GLOROT,     //!< Weights uniform in +/-sqrt(6/(n+m)), biases at zero (Glorot and Bengio)
+      HE,         //!< Weights normal with variance 2/n, biases at zero (He et al.)
+      ZERO        //!< Weights and biases at zero
     };
 
     //! @brief Whether to evaluate the network and its derivatives in
@@ -155,6 +171,8 @@ class ANNFit
     double CPTHRES;
     //! @brief Infinite value for unbounded variables in constraint propagation
     double CPINF;
+    //! @brief Starting weights given by initial: see INIT_TYPE
+    int INIT;
   } options;
 
  private:
@@ -521,6 +539,37 @@ class ANNFit
   weights() const
   {
     return _wei;
+  }
+
+  //! @brief Starting weights for a fit, in the ordering of the operands
+  //! (size nwei): drawn with the seed <a>seed</a> as Options::INIT has it --
+  //! by default as torch.nn.Linear does, weights and biases uniform in
+  //! +/-1/sqrt(n) for a layer with n inputs. A seed gives the same weights
+  //! everywhere (see mc::NETIO::Random), and another seed other weights for
+  //! another start. The ANNFit is left as it is: weights() are not changed
+  std::vector<double>
+  initial(unsigned long long const seed = 0) const
+  {
+    std::vector<double> wei(_nwei, 0.);
+    if (options.INIT == Options::ZERO) return wei;
+    NETIO::Random rnd(seed);
+    size_t nprv = _nin;
+    auto w      = wei.begin();
+    for (auto const& lay : _layers)
+    {
+      size_t const nneu = lay.first;
+      double const bnd  = options.INIT == Options::GLOROT ? std::sqrt(6. / double(nprv + nneu))
+                          : options.INIT == Options::HE   ? std::sqrt(2. / double(nprv))
+                                                          : 1. / std::sqrt(double(nprv));
+      for (size_t j = 0; j < nneu; ++j)
+      {
+        *w++ = options.INIT == Options::TORCH ? rnd.uniform(-bnd, bnd) : 0.;
+        for (size_t i = 0; i < nprv; ++i)
+          *w++ = options.INIT == Options::HE ? bnd * rnd.normal() : rnd.uniform(-bnd, bnd);
+      }
+      nprv = nneu;
+    }
+    return wei;
   }
 
   //! @brief Layers of the network for the weights wei, in the form of

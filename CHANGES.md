@@ -356,6 +356,37 @@ then `a`, `w`, `b`; `offsets(l)` gives where each kind starts).
   differences, relaxations, four dictionaries, the round trip from a `KAN`, the gradient of a training loss
   with free and with fixed breakpoints); `check_ffmap.py` (17 checks).
 
+### Starting points of a fit: `ANNFit::initial` and `KANFit::initial`
+
+* `ANNFit::initial(seed)` returns starting weights in the ordering of the operands, drawn as
+  `Options::INIT` has it: `TORCH` (default: weights and biases uniform in +/-1/sqrt(n) for a layer with n
+  inputs, as `torch.nn.Linear`), `GLOROT` (weights uniform in +/-sqrt(6/(n+m)) with m neurons, biases at
+  zero), `HE` (weights normal with variance 2/n, biases at zero) or `ZERO`.
+* `KANFit::initial(xlower, xupper, seed)` does so for the parameters of the edges, for inputs between
+  `xlower` and `xupper`.  With `Options::INIT` at `GRID` (default), the breakpoints of an edge are on a uniform
+  grid over the range of its input: the range given for an input of the network and, for the layers after,
+  the range that a node takes over `Options::INITSAM` points (1000) drawn within the ranges of the inputs.
+  The slopes are uniform in +/-1/sqrt(n) and the `a_r` normal with deviation `Options::INITA`/sqrt(n R) (1;
+  at 0 the network starts linear), both over the half-width of the range, so that nodes and outputs have
+  ranges of order one whatever the number of layers.  `RANDOM` (every parameter uniform in +/-0.5) and `ZERO`
+  are the alternatives.
+* Neither changes the object -- `weights()` are as they were -- and another seed gives another start.  A
+  seed gives the same values with every compiler and library, up to the rounding of the last digit: the
+  generator, `mc::NETIO::Random`, is the 64-bit Mersenne twister of the standard library with uniform and
+  normal variates of its own, the distributions of the standard library being implementation-defined.
+* On fits of two functions of two inputs (400 points, 300 L-BFGS iterations with the gradient of `adj`, 8
+  seeds), a KAN 2-5-5-1 with 7 terms an edge reaches a median training loss of 0.0067 and 0.0002 from `GRID`,
+  against 0.092 and 0.011 from `RANDOM`.  The ranges of the nodes are taken over points because ranges
+  propagated from those of the inputs widen with every layer, the nodes of a seventh layer visiting a
+  hundredth of such grids: with them, the same fits give 0.0063 and 0.0003 against 0.0033 and 0.0003 with 5
+  layers, and 0.011 to 0.061 against 0.0004 to 0.0007 with 7 layers of 10 nodes (two seeds).
+* Python: `ANNFit.initial(seed=0)`, `KANFit.initial(xlower, xupper, seed=0)`, and `INIT`, `INITA`, `INITSAM`
+  in their `Options`.
+* Tests: a check more in `test_ANNFit` (15: ranges and variances of the schemes, seeds, reference weights from
+  an independent implementation of the generator) and in `test_KANFit` (11: grids against the ranges of the
+  inputs and of the nodes, outputs of order one, the schemes, ranges refused, reference parameters);
+  `check_ffmap.py` (20 checks).
+
 ### External operations: one home per object and per DAG
 
 * An `FFANN` or `FFDAGEXT` operation held its own copy of its network or expression tree, taken at the

@@ -76,6 +76,9 @@ Any operand may be a constant in a DAG: with the ``w`` and ``b`` given as
 constants, the breakpoints of the edges are fixed and only ``c``, ``v`` and
 ``a`` are fitted.
 
+Starting parameters for a fit are given by :meth:`initial`, for the ranges
+of the inputs and a seed.
+
 Examples
 --------
 >>> import pymcpp
@@ -87,7 +90,7 @@ Examples
 
   py::class_<FIT::Options> pyFITOptions(pyFIT, "Options", R"doc(
 Options of a :class:`KANFit`: the form of ``max(z, 0)`` in its expression
-tree, and how its derivatives are computed.
+tree, how its derivatives are computed, and its starting parameters.
 )doc");
 
   pyFIT
@@ -189,6 +192,48 @@ Layers of the network for the parameters ``wei``, in the form of
 :meth:`KAN.set_data`: a trained KANFit becomes a :class:`KAN`.
 )doc")
       .def(
+          "initial",
+          [](FIT const& self, std::vector<double> const& xlower, std::vector<double> const& xupper,
+             unsigned long long const seed)
+          {
+            if (xlower.size() != self.nin() || xupper.size() != self.nin())
+              throw py::value_error("KANFit.initial: " + std::to_string(self.nin()) +
+                                    " lower and upper bounds of the inputs expected");
+            std::vector<double> wei = self.initial(xlower, xupper, seed);
+            if (wei.size() != self.nwei())
+              throw py::value_error("KANFit.initial: the bounds of the inputs must be finite, "
+                                    "the lower ones no greater than the upper ones");
+            return wei;
+          },
+          py::arg("xlower"), py::arg("xupper"), py::arg("seed") = 0, R"doc(
+Starting parameters for a fit, in the ordering of the operands (length
+:attr:`nwei`), for inputs between `xlower` and `xupper`, drawn with the seed
+`seed` as ``options.INIT`` has it.
+
+By default (``GRID``), the ``R`` breakpoints of an edge are the interior
+points of a uniform grid over the range of its input (``w = 1``, ``b`` at
+minus the breakpoint): the range given for an input of the network and, for
+an input of a later layer, the range that the node it comes from takes, with
+the starting parameters of the layers before, over ``options.INITSAM`` points
+drawn uniformly between `xlower` and `xupper`. The slopes ``v`` are uniform in
+``+/-1/sqrt(n)`` and the ``a`` normal with deviation
+``options.INITA/sqrt(n*R)``, in a layer with ``n`` inputs, both divided by
+the half-width of the range, and ``c`` centres the linear part of the edge:
+nodes and outputs have ranges of order one whatever the number of layers,
+which suits outputs that are scaled. ``RANDOM`` and ``ZERO`` are the alternatives.
+
+A seed gives the same parameters with every compiler and platform, and
+another seed other parameters for another start. The KANFit is left as it
+is: :attr:`weights` does not change. Raises ``ValueError`` for bounds that
+are not as many as the inputs, not finite, or crossed.
+
+Examples
+--------
+>>> R = pymcpp.KANFit(2, [(5, 7), (1, 7)])
+>>> p0 = R.initial([0., 0.], [1., 1.])
+>>> starts = [R.initial([0., 0.], [1., 1.], seed) for seed in range(10)]
+)doc")
+      .def(
           "offsets", [](FIT const& self, size_t const l) { return self.offsets(l); },
           py::arg("layer"), R"doc(
 Positions among the operands of the first parameter of each kind in a
@@ -282,11 +327,27 @@ layer: ``[c, v, a, w, b]``, followed by the position past the layer.
       .def_readwrite("CPTHRES", &FIT::Options::CPTHRES,
                      "float: Threshold for repeating constraint propagation.")
       .def_readwrite("CPINF", &FIT::Options::CPINF,
-                     "float: Infinite value for unbounded variables in constraint propagation.");
+                     "float: Infinite value for unbounded variables in constraint propagation.")
+      .def_readwrite("INIT", &FIT::Options::INIT,
+                     "int: Starting parameters given by KANFit.initial: Options.GRID (default), "
+                     "Options.RANDOM or Options.ZERO.")
+      .def_readwrite("INITA", &FIT::Options::INITA,
+                     "float: Size of the starting a with INIT at GRID: deviation INITA/sqrt(n*R) for "
+                     "an input of half-width one. At 0, the network starts linear. Default: 1.")
+      .def_readwrite("INITSAM", &FIT::Options::INITSAM,
+                     "int: Number of points of the inputs, drawn uniformly within their ranges, over "
+                     "which the ranges of the nodes are taken with INIT at GRID. Default: 1000.");
 
   py::enum_<FIT::Options::AD_TYPE>(pyFITOptions, "AD_TYPE")
       .value("F", FIT::Options::F, "Forward differentiation")
       .value("B", FIT::Options::B, "Backward differentiation")
+      .export_values();
+
+  py::enum_<FIT::Options::INIT_TYPE>(pyFITOptions, "INIT_TYPE")
+      .value("GRID", FIT::Options::GRID,
+             "Breakpoints on a uniform grid over the range of the input of each edge")
+      .value("RANDOM", FIT::Options::RANDOM, "Every parameter uniform in +/-0.5")
+      .value("ZERO", FIT::Options::ZERO, "Every parameter at zero")
       .export_values();
 
   py::class_<FFFIT, mc::FFOp> pyFFFIT(m, "FFKANFit", R"doc(
