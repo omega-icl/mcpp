@@ -932,7 +932,6 @@ for the list):
         // Sizes, stamp of the content, name of the operation
         size_t nvar() const { return _n; }    // operands
         size_t nout() const { return 1; }     // results
-        size_t nwei() const { return 0; }     // parameters held by the object
         size_t uid()  const { return _uid; }
         static std::string tag() { return "NORM2"; }
         std::vector<mc::FFVar> const& varin() const { return _varin; }
@@ -998,8 +997,12 @@ made of intrinsic operations would be; <a>Op.options.RELAX</a> selects the
 relaxations of the operation, those of mc::FFEXTERN. Its differentiation with
 mc::FFGraph::FAD or mc::FFGraph::BAD inserts the operation GradNORM2, the
 Jacobian of the map, or TanNORM2 and AdjNORM2 once
-<a>Op.map().options.TANGENT</a> and <a>ADJOINT</a> are set. The complete
-example is in <tt>test/DAG/DAG_doxygen_map.cpp</tt>.
+<a>Op.map().options.TANGENT</a> and <a>ADJOINT</a> are set. A map that knows
+what its passes cost may add the members <a>tangent_pays</a> and
+<a>adjoint_pays</a>, which are asked with the number of sweeps that go through
+the operation: the networks of MC++ keep their Jacobian that way where it is
+the cheaper. The complete example is in
+<tt>test/DAG/DAG_doxygen_map.cpp</tt>.
 
 One member deserves attention: the overload of <a>eval</a> for mc::PolVar. The
 relaxation AUX of mc::FFEXTERN builds the polyhedral image of the map itself,

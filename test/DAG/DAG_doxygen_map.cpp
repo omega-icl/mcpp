@@ -46,7 +46,6 @@ public:
   // Sizes, stamp of the content, name of the operation
   size_t nvar() const { return _n; }    // operands
   size_t nout() const { return 1; }     // results
-  size_t nwei() const { return 0; }     // parameters held by the object
   size_t uid()  const { return _uid; }
   static std::string tag() { return "NORM2"; }
   // Variables of the expression tree of the map

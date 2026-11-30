@@ -9,7 +9,9 @@
 // Deprecated header, kept for one version: the multilayer perceptron mc::MLP
 // is now mc::ANN (ann.hpp), and the operations mc::FFMLP, mc::FFGradMLP,
 // mc::FFTanMLP and mc::FFAdjMLP are mc::FFANN, mc::FFGradANN, mc::FFTanANN
-// and mc::FFAdjANN. The former names below are aliases of the new ones.
+// and mc::FFAdjANN. The former names below are aliases of the new ones --
+// but for mc::FFMLP, a class derived from mc::FFANN that keeps the accessor
+// pMLP() of the former class: the network of an operation is now map().
 
 #include "ann.hpp"
 
@@ -19,7 +21,17 @@ namespace mc
 template <typename T = mc::Interval>
 using MLP [[deprecated("mc::MLP is now mc::ANN, in ann.hpp")]] = ANN<T>;
 template <typename T = mc::Interval>
-using FFMLP [[deprecated("mc::FFMLP is now mc::FFANN, in ann.hpp")]] = FFANN<T>;
+class [[deprecated("mc::FFMLP is now mc::FFANN, in ann.hpp")]] FFMLP : public FFANN<T>
+{
+ public:
+  using FFANN<T>::FFANN;
+  //! @brief Pointer to the network of the DAG, null before any insertion
+  [[deprecated("use map(), which returns a reference")]] ANN<T>*
+  pMLP() const
+  {
+    return this->_ptrObj;
+  }
+};
 template <typename T = mc::Interval>
 using FFGradMLP [[deprecated("mc::FFGradMLP is now mc::FFGradANN, in ann.hpp")]] = FFGradANN<T>;
 template <typename T = mc::Interval>

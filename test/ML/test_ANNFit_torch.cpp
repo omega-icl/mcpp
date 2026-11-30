@@ -194,7 +194,7 @@ main()
     G.push_back(L);
     std::vector<double> gm(G.size()), gt(G.size());
     DAG.eval(G, gm, W, reg.weights());
-    Op.ANNFit().options.EVALTORCH = true;
+    Op.map().options.EVALTORCH = true;
     DAG.eval(G, gt, W, reg.weights());
     double const err = relerr(gt, gm);
     char buf[48];

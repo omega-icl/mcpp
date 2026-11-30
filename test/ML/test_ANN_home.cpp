@@ -30,6 +30,7 @@
 typedef mc::Interval I;
 
 #include "ann.hpp"
+#include "ffmlp.hpp"  // deprecated: for the accessor pMLP() of the former mc::FFMLP
 
 typedef mc::McCormick<I> MC;
 using mc::FFGraph;
@@ -225,12 +226,12 @@ main()
     ANN.options.TANGENT = true;  // tangent operations too
     mc::FFANN<I> Op, Op2;
     std::vector<FFVar> const Y = Op(X, &ANN), W = Op(Z, &ANN);
-    mc::ANN<I>* const net = &Op.ANN();
+    mc::ANN<I>* const net = &Op.map();
     if (!net || net == &ANN) return {false, "the handle does not point to a copy"};
     if (&opof(Y[0])->object() != net || &opof(W[0])->object() != net) return {false, "operations on other operands"};
     // a second handle, a copy of the network, the outputs one by one
     mc::ANN<I> COPY(ANN);
-    if (&opof(Op2(1, X, &ANN))->object() != net || &Op2.ANN() != net) return {false, "second handle"};
+    if (&opof(Op2(1, X, &ANN))->object() != net || &Op2.map() != net) return {false, "second handle"};
     if (&opof(Op2(X, &COPY)[0])->object() != net) return {false, "copy of the network"};
     // Jacobian, tangent and adjoint operations
     std::vector<FFVar> const XZ = join(X, Z), F = {Y[0] * W[1], Y[1] + W[0]};
@@ -248,7 +249,7 @@ main()
     // a changed network has another home, and the first one is left alone
     network(ANN, 2, 2.);
     std::vector<FFVar> const Y2 = Op(X, &ANN);
-    if (&opof(Y2[0])->object() == net || &Op.ANN() != &opof(Y2[0])->object()) return {false, "changed network"};
+    if (&opof(Y2[0])->object() == net || &Op.map() != &opof(Y2[0])->object()) return {false, "changed network"};
     if (&opof(Y[0])->object() != net) return {false, "first network after the change"};
     // another DAG has its own copy
     FFGraph DAGB;
@@ -309,7 +310,7 @@ main()
     if (operations(DAG, DAG.FAD(W, Z)).find("TanANN") != std::string::npos) return {false, "option of the original taken"};
     // the network of the home: the next differentiation of any of its operations follows
     ANN.options.TANGENT        = false;
-    Op.ANN().options.TANGENT = true;
+    Op.map().options.TANGENT = true;
     std::vector<FFVar> const tY = DAG.FAD(Y, X), tW = DAG.FAD(W, Z);
     if (operations(DAG, tY).find("TanANN") == std::string::npos || operations(DAG, tW).find("TanANN") == std::string::npos)
       return {false, "option of the home not taken: " + operations(DAG, tY) + "| " + operations(DAG, tW)};
@@ -353,7 +354,7 @@ main()
     mc::FFANN<I> Op;
     std::vector<FFVar> const Y = Op(X, &ANN, Op.SHALLOW), dY = DAG.FAD(Y, X), bY = DAG.BAD(Y, X);
     std::set<mc::ANN<I>*> const nets = networks(DAG, join(join(Y, dY), bY));
-    if (&Op.ANN() != &ANN || nets.size() != 1 || *nets.begin() != &ANN) return {false, "network of the operations"};
+    if (&Op.map() != &ANN || nets.size() != 1 || *nets.begin() != &ANN) return {false, "network of the operations"};
     // a change of the network is seen by the value and by the derivatives already made
     network(ANN, 2, 2.);
     if (evaluate(DAG, Y, X, x0) != direct(ANN, x0)) return {false, "values after the change"};
@@ -364,14 +365,14 @@ main()
     if (operations(DAG, DAG.FAD(Y, X)).find("TanANN") == std::string::npos) return {false, "option of the network"};
     // a copy in the same DAG has another home, with its own network
     std::vector<FFVar> const YC = Op(X, &ANN);
-    if (&Op.ANN() == &ANN || &opof(YC[0])->object() == &ANN) return {false, "copy in the same DAG"};
+    if (&Op.map() == &ANN || &opof(YC[0])->object() == &ANN) return {false, "copy in the same DAG"};
     // a network handed over to the DAG: held as given, and deleted with its home
     mc::ANN<I>* pANN = new mc::ANN<I>;
     network(*pANN, 2, 3.);
     std::vector<double> const y3 = direct(*pANN, x0), J3 = jacobian(*pANN, x0);
     mc::FFANN<I> OpT;
     std::vector<FFVar> const YT = OpT(X, pANN, OpT.TRANSFER), dYT = DAG.FAD(YT, X);
-    if (&OpT.ANN() != pANN || &opof(dYT[0])->object() != pANN) return {false, "network handed over"};
+    if (&OpT.map() != pANN || &opof(dYT[0])->object() != pANN) return {false, "network handed over"};
     return {evaluate(DAG, YT, X, x0) == y3 && near(evaluate(DAG, dYT, X, x0), J3), "values of the network handed over"};
   });
 
@@ -388,7 +389,7 @@ main()
       FFGraph DAG;
       std::vector<FFVar> X = DAG.add_vars(2);
       std::vector<FFVar> const Y = Op(X, &ANN), dY = DAG.FAD(Y, X);
-      net = &Op.ANN();
+      net = &Op.map();
       DAG2.insert(&DAG, 2, X.data(), X2.data());
       DAG2.insert(&DAG, 2, Y.data(), Y2.data());
       DAG2.insert(&DAG, 4, dY.data(), dY2.data());
@@ -408,7 +409,7 @@ main()
     if (evaluate(DAG2, Y2, X2, x0) != y || !near(evaluate(DAG2, dY2, X2, x0), J)) return {false, "values in the copy"};
     // the handle finds the home of the network in the copy, and is then attached to it
     std::vector<FFVar> const Y2again = Op(X2, &ANN);
-    if (Y2again[0].id() != Y2[0].id() || &Op.ANN() != &opof(Y2[0])->object()) return {false, "network not found in the copy"};
+    if (Y2again[0].id() != Y2[0].id() || &Op.map() != &opof(Y2[0])->object()) return {false, "network not found in the copy"};
     return {Op.home_options().SCMODORD == 5 && operations(DAG2, DAG2.FAD(Y2again, X2)).find("TanANN") != std::string::npos,
             "options of the home in the copy"};
   });
@@ -429,7 +430,7 @@ main()
           mc::FFANN<I> Op;
           mc::ANN<I> copy(ANN);
           std::vector<FFVar> const Y = Op(X, &copy), dY = DAG.FAD(Y, X);
-          good = (evaluate(DAG, Y, X, x0) == y) && near(evaluate(DAG, dY, X, x0), J) && &Op.ANN() != &copy;
+          good = (evaluate(DAG, Y, X, x0) == y) && near(evaluate(DAG, dY, X, x0), J) && &Op.map() != &copy;
         }
         ok[t] = good;
       });
@@ -437,15 +438,15 @@ main()
     return {ok[0] && ok[1] && ok[2] && ok[3], "values"};
   });
 
-  run("ANN(): the network of the DAG by reference, from every class of ANN operation", []() -> Result {
+  run("map(): the network of the DAG by reference, from every class of ANN operation; pMLP() of the former FFMLP", []() -> Result {
     mc::FFANN<I> Op;
     mc::FFGradANN<I> OpG;
     mc::FFTanANN<I> OpT;
     mc::FFAdjANN<I> OpA;
     // before any insertion: an exception, and a null pointer from the deprecated accessor
     int thrown = 0;
-    for (std::function<void()> f : std::vector<std::function<void()>>{[&]() { Op.ANN(); }, [&]() { OpG.ANN(); },
-                                                                      [&]() { OpT.ANN(); }, [&]() { OpA.ANN(); }})
+    for (std::function<void()> f : std::vector<std::function<void()>>{[&]() { Op.map(); }, [&]() { OpG.map(); },
+                                                                      [&]() { OpT.map(); }, [&]() { OpA.map(); }})
     {
       try { f(); }
       catch (std::runtime_error const&) { ++thrown; }
@@ -455,14 +456,16 @@ main()
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
-    if (Op.pMLP()) return {false, "pMLP() before an insertion"};
+    // the former class: an mc::FFANN with the accessor of 5.1, the same operation in the DAG
+    mc::FFMLP<I> OpM;
+    if (OpM.pMLP()) return {false, "pMLP() before an insertion"};
     FFGraph DAG;
     std::vector<FFVar> X = DAG.add_vars(2);
     mc::ANN<I> ANN;
     network(ANN, 2, 1.);
     ANN.options.TANGENT = ANN.options.ADJOINT = true;
-    std::vector<FFVar> const Y = Op(X, &ANN);
-    if (Op.pMLP() != &Op.ANN()) return {false, "pMLP() and ANN() differ"};
+    std::vector<FFVar> const Y = Op(X, &ANN), YM = OpM(X, &ANN);
+    if (OpM.pMLP() != &OpM.map() || &OpM.map() != &Op.map() || !same(Y, YM)) return {false, "pMLP() of mc::FFMLP"};
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -472,11 +475,11 @@ main()
     std::string const ops = operations(DAG, join(join(dJ, dT), dA));
     if (ops.find("TanANN") == std::string::npos || ops.find("AdjANN") == std::string::npos) return {false, "test: operations " + ops};
     for (auto const& V : join(join(dJ, dT), dA))
-      if (V.opdef().first && V.opdef().first->type >= mc::FFOp::EXTERN && &opof(V)->object() != &Op.ANN())
+      if (V.opdef().first && V.opdef().first->type >= mc::FFOp::EXTERN && &opof(V)->object() != &Op.map())
         return {false, "a derivative operation holds another network"};
     // const access
     mc::FFANN<I> const& cOp = Op;
-    return {&cOp.ANN() == &Op.ANN() && cOp.ANN().nout() == 2, "const access"};
+    return {&cOp.map() == &Op.map() && cOp.map().nout() == 2, "const access"};
   });
 
   run("a network of the DAG given other weights: its operations follow, the original gets another one", []() -> Result {
@@ -487,7 +490,7 @@ main()
     std::vector<double> const y1 = direct(ANN, x0);
     mc::FFANN<I> Op;
     std::vector<FFVar> const Y = Op(X, &ANN);
-    mc::ANN<I>& net = Op.ANN();
+    mc::ANN<I>& net = Op.map();
     network(net, 2, 2.);  // the copy of the DAG, given other weights
     std::vector<double> const y2 = direct(net, x0);
     if (y1 == y2) return {false, "test networks"};
@@ -496,7 +499,7 @@ main()
     // the original, unchanged, inserted again: another operation, with a copy of the original
     mc::FFANN<I> Op2;
     std::vector<FFVar> const Y1 = Op2(X, &ANN);
-    if (same(Y, Y1) || &Op2.ANN() == &net || evaluate(DAG, Y1, X, x0) != y1) return {false, "the original inserted again"};
+    if (same(Y, Y1) || &Op2.map() == &net || evaluate(DAG, Y1, X, x0) != y1) return {false, "the original inserted again"};
     // through the same handle, and again: found each time
     if (!same(Op(X, &ANN), Y1) || !same(Op2(X, &ANN), Y1)) return {false, "the original inserted a third time"};
     // a copy of the changed network is another operation too, with the same values
@@ -551,7 +554,7 @@ main()
     Op.options.RELAX = {Op.options.AUX};
     std::vector<FFVar> Y = Op(X, &ANN);
     auto const r0 = relax(DAG, Y, X);
-    mc::ANN<I>& NN = Op.ANN();
+    mc::ANN<I>& NN = Op.map();
     bool ok = count(NN, mc::FFOp::MAXF) == 2 && count(NN, mc::FFOp::FABS) == 0 &&
               count(NN, mc::FFOp::TANH) == 2 && count(NN, mc::FFOp::EXP) == 0;
     NN.options.RELU2ABS = true;

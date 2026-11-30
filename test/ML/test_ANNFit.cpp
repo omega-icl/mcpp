@@ -284,8 +284,8 @@ main()
     std::vector<FFVar> const V = join(X, W);
     mc::FFANNFit<I> Op;
     std::vector<FFVar> Y = Op(X, W, &reg);
-    Op.ANNFit().options.TANGENT = true;
-    Op.ANNFit().options.ADJOINT = true;
+    Op.map().options.TANGENT = true;
+    Op.map().options.ADJOINT = true;
     std::vector<double> v = operands(reg, 2.3);
     std::vector<double> const J = jacfad(reg, v);
     double err = 0.;
@@ -372,7 +372,7 @@ main()
     std::vector<FFVar> Y1 = Op1(X, W, &reg);
     std::vector<FFVar> X2 = DAG.add_vars(reg.nin());
     std::vector<FFVar> Y2 = Op2(X2, W, &reg);
-    bool ok = &Op1.ANNFit() == &Op2.ANNFit() && &Op1.ANNFit() != &reg;
+    bool ok = &Op1.map() == &Op2.map() && &Op1.map() != &reg;
     // the same operands and structure: the same operation
     std::vector<FFVar> Y3 = Op2(X, W, &reg);
     ok = ok && Y3[0].id() == Y1[0].id();
@@ -381,21 +381,21 @@ main()
     std::vector<FFVar> W4 = DAG.add_vars(reg.nwei());
     mc::FFANNFit<I> Op4;
     std::vector<FFVar> Y4 = Op4(X, W4, &reg);
-    ok = ok && &Op4.ANNFit() != &Op1.ANNFit() && Op4.ANNFit().nout() == 1 &&
-         Op1.ANNFit().nout() == 2;
+    ok = ok && &Op4.map() != &Op1.map() && Op4.map().nout() == 1 &&
+         Op1.map().nout() == 2;
     // a copy of the DAG has a copy of its own, with the options at the copy
-    Op1.ANNFit().options.ADJOINT = true;
+    Op1.map().options.ADJOINT = true;
     FFGraph DAG2;
     std::vector<FFVar> V2(X.size() + W.size()), Y5(Y1.size());
     std::vector<FFVar> const V = join(X, W);
     DAG2.insert(&DAG, V.size(), V.data(), V2.data());
     DAG2.insert(&DAG, Y1.size(), Y1.data(), Y5.data());
     auto const* op5 = static_cast<mc::FFANNFit<I> const*>(Y5[0].opdef().first);
-    ok = ok && &op5->ANNFit() != &Op1.ANNFit() && op5->ANNFit().options.ADJOINT;
-    op5->ANNFit().options.ADJOINT = false;
-    ok = ok && Op1.ANNFit().options.ADJOINT;
-    std::vector<double> v = operands(Op1.ANNFit(), 0.5);
-    ok = ok && relerr(evaluate(DAG2, Y5, V2, v), reference(Op1.ANNFit(), v)) <= 1e-15;
+    ok = ok && &op5->map() != &Op1.map() && op5->map().options.ADJOINT;
+    op5->map().options.ADJOINT = false;
+    ok = ok && Op1.map().options.ADJOINT;
+    std::vector<double> v = operands(Op1.map(), 0.5);
+    ok = ok && relerr(evaluate(DAG2, Y5, V2, v), reference(Op1.map(), v)) <= 1e-15;
     return {ok, ""};
   });
 
@@ -484,7 +484,7 @@ main()
       return PolEnv.Cuts().size();
     };
     size_t const n0 = relax();
-    REG& R = Op.ANNFit();
+    REG& R = Op.map();
     bool ok = count(R, mc::FFOp::MAXF) == 3 && count(R, mc::FFOp::TANH) == 1;
     R.options.RELU2ABS = R.options.SIG2EXP = true;
     size_t const n1 = relax();

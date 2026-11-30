@@ -76,6 +76,33 @@ class NETIO
   //! activation function of each layer
   typedef std::vector<std::pair<std::vector<std::vector<double>>, int>> t_Data;
 
+  //! @brief Whether nSweep passes through a network, each costing npass
+  //! evaluations, are estimated to be cheaper in a DAG than the Jacobian
+  //! operation and the products that the differentiation forms with its
+  //! entries in each sweep: the rule behind tangent_pays and adjoint_pays of
+  //! mc::ANN, mc::KAN, mc::ANNFit and mc::KANFit, which mc::FFMAP asks. In
+  //! units of one weight in an evaluation of the network, with W weights,
+  //! nvar operands and nout outputs, timings of the derivative DAG of dense
+  //! networks in double arithmetic give about
+  //!  - a pass:       npass W + 100, the latter for the operation itself
+  //!  - the Jacobian: W (1/2 + min(nvar,nout)/4)
+  //!  - the products: 35 nvar nout, when the Jacobian is evaluated and
+  //!                  again in each sweep
+  //! The passes are always the cheaper where the Jacobian has many entries
+  //! for the size of the network, and never, even for a single sweep, where
+  //! it has few -- a network with a single output above all. Over networks
+  //! of 2 to 200 inputs and 1 to 50 outputs and 1 to 32 sweeps, the choice
+  //! came within 4% of the better of the two in total; where it was the
+  //! wrong one it lost tens of microseconds, and 0.2 to 0.7 ms (16 to 34%)
+  //! at worst, with 200 inputs for 5 outputs and 12 to 16 sweeps
+  static bool
+  passes_pay(size_t const nwei, size_t const nvar, size_t const nout, unsigned const nSweep,
+             double const npass)
+  {
+    double const W = nwei, E = nvar * nout, R = std::min(nvar, nout);
+    return nSweep * (npass * W + 100. - 35. * E) <= W * (0.5 + 0.25 * R) + 35. * E;
+  }
+
   //! @brief Seeded generator for the starting points of mc::ANNFit and
   //! mc::KANFit (initial): the 64-bit Mersenne twister of the standard
   //! library, whose output is the same everywhere, with uniform and normal

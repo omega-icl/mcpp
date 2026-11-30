@@ -108,7 +108,7 @@ struct ffhome_nooptions
 //!   identifies an operation. A handle that inserts an object which another
 //!   handle has inserted in the DAG before is attached to the existing home,
 //!   whose options are then reached with home_options();
-//! - the object of the home is returned by object() -- ANN() for mc::FFANN,
+//! - the object of the home is returned by object() -- map() for mc::FFMAP,
 //!   DAGEXT() for mc::FFDAGEXT -- for the options that it holds itself:
 //!   they too apply to every operation of the home, from the next
 //!   evaluation or differentiation that reads them. Should the content of a

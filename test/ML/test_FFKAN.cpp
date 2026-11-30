@@ -52,12 +52,19 @@ struct TemplateOnly
     std::vector<double> x = {1., 2.}, y(1);
     dag.eval({X[0] * X[1]}, y, X, x);
   }
-  TemplateOnly(TemplateOnly const&) : TemplateOnly() {}
+  TemplateOnly(TemplateOnly const& other) : TemplateOnly()
+  {
+    options  = other.options;
+    maxsweep = other.maxsweep;
+  }
   size_t nvar() const { return 2; }
   size_t nout() const { return 1; }
-  size_t nwei() const { return 0; }
   static std::string tag() { return "TPL"; }
   std::vector<FFVar> const& varin() const { return X; }
+  // what its passes are worth, in its own view: up to maxsweep sweeps
+  unsigned maxsweep = 1000;
+  bool tangent_pays(unsigned const nSweep) const { return nSweep <= maxsweep; }
+  bool adjoint_pays(unsigned const nSweep) const { return nSweep <= maxsweep; }
   template <typename U> void eval(U const* x, U* y) const { y[0] = mc::Op<U>::sqr(x[0]) + x[1]; }
   bool reval(I*, I*) const { return true; }
   template <typename U> void grad(U const* x, U* J, U* y = nullptr) const
@@ -343,7 +350,7 @@ main()
     os << "FFANN: operations " << operations(DAGM, YM) << "and " << operations(DAGM, dYM) << ", values " << err
        << ", Jacobian " << errj;
     check(operations(DAGM, YM) == "ANN " && has(operations(DAGM, dYM), "GradANN") && err < 1e-14 && errj < 1e-13 &&
-              &OpM.ANN() == &OpM.map() && &OpM.map() != &ANN,
+              &OpM.map() != &ANN,
           os.str());
   }
 
@@ -387,6 +394,38 @@ main()
     os << "a map evaluating in PolVar outside of a DAG: AUX refused (" << (refused ? "runtime_error" : "no error")
        << "), " << nmc << " cuts with MC, PolVar operation outside of a DAG " << (notallowed ? "refused" : "not refused");
     check(refused && msg.find("relaxation AUX") != std::string::npos && nmc > 0 && notallowed, os.str());
+  }
+
+  // The map decides whether its passes pay: a map with tangent_pays and adjoint_pays is asked, with the
+  // number of sweeps; a map without them has its passes whenever TANGENT and ADJOINT are set
+  {
+    typedef mc::FFMAP<I, TemplateOnly> FFTPL;
+    FFGraph DAG;
+    std::vector<FFVar> X = DAG.add_vars(2);
+    TemplateOnly map;
+    map.options.TANGENT = map.options.ADJOINT = true;
+    FFTPL Op;
+    std::vector<FFVar> const Y = Op(X, &map);
+    std::vector<double> const x = {0.7, -0.4}, J = {1.4, 1.};
+    std::string ops;
+    double err = 0.;
+    auto derive = [&]() {
+      std::vector<FFVar> const dF = DAG.FAD(Y, X), dB = DAG.BAD(Y, X);
+      err = std::max({err, dist(evaluate(DAG, dF, X, x), J), dist(evaluate(DAG, dB, X, x), J)});
+      return operations(DAG, dF) + "| " + operations(DAG, dB);
+    };
+    // two independent variables go through the operation forward, one dependent backward
+    ops = derive() + "; ";
+    bool ok = has(ops, "TanTPL") && has(ops, "AdjTPL") && !has(ops, "GradTPL");
+    Op.map().maxsweep = 1;
+    std::string const ops1 = derive();
+    ok = ok && has(ops1, "GradTPL") && !has(ops1, "TanTPL") && has(ops1, "AdjTPL");
+    Op.map().maxsweep = 0;
+    std::string const ops0 = derive();
+    ok = ok && has(ops0, "GradTPL") && !has(ops0, "TanTPL") && !has(ops0, "AdjTPL");
+    std::ostringstream os;
+    os << "a map asked whether its passes pay: " << ops << ops1 << "; " << ops0 << "; derivatives " << err;
+    check(ok && err < 1e-14, os.str());
   }
 
   std::cout << "=== Results: " << npass << "/" << npass + nfail << " passed ===" << std::endl;

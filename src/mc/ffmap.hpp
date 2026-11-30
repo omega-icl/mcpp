@@ -20,13 +20,6 @@
 namespace mc
 {
 
-// For the accessors ANN() and pMLP() of the operations on an mc::ANN, and
-// ANNFit() of the operations on an mc::ANNFit
-template <typename T>
-class ANN;
-template <typename T>
-class ANNFit;
-
 //! @brief C++ class defining a function of its operands, held by an object,
 //! as an external DAG operation in MC++
 ////////////////////////////////////////////////////////////////////////
@@ -35,13 +28,12 @@ class ANNFit;
 //! operation, generated from the members of the object alone -- its
 //! evaluation in the arithmetics of MC++, its bounds and relaxations, its
 //! backward propagation and its differentiation -- so that a new class of
-//! object needs no operation class. mc::FFANN<T> is mc::FFMAP<T,
-//! mc::ANN<T>>, for a multilayer perceptron; mc::FFKAN<T> is mc::FFMAP<T,
-//! mc::KAN<T>>, for a Kolmogorov-Arnold network; and mc::FFANNFit<T> and
-//! mc::FFKANFit<T> are mc::FFMAP on mc::ANNFit<T> and mc::KANFit<T>, the
-//! same networks with their weights among the operands. Nothing in mc::FFMAP
-//! is particular to networks: see test/DAG/DAG_doxygen_map.cpp for the
-//! 2-norm as a map, and \ref sec_FFUNC_obj.
+//! object needs no operation class. mc::FFMAP knows of no particular class
+//! of object, and this header includes none: the operations on the networks
+//! of MC++ are aliases of it that their own headers define (mc::FFANN,
+//! mc::FFKAN, mc::FFANNFit, mc::FFKANFit), and
+//! test/DAG/DAG_doxygen_map.cpp has the 2-norm as a map. See also
+//! \ref sec_FFUNC_obj.
 //!
 //! <b>Layers.</b> mc::FFMAP derives from mc::FFEXTERN<T,MAP>, which gives
 //! it the relaxations of the operation and their options (Options::RELAX),
@@ -57,12 +49,8 @@ class ANNFit;
 //! solution of a problem (CANON's FFNLPSLV) -- it is a class of its own on
 //! mc::FFEXTERN or mc::FFHOME.
 //!
-//! <b>What the map provides.</b> The class MAP has, as mc::ANN, mc::KAN,
-//! mc::ANNFit and mc::KANFit do:
-//! - nvar(), the number of operands -- the inputs of a network, or its
-//!   inputs followed by its weights where these are variables -- nout(), the
-//!   number of results, and nwei(), the number of parameters that the
-//!   object holds (for the estimate of the cost of a pass);
+//! <b>What the map provides.</b> The class MAP has:
+//! - nvar(), the number of operands, and nout(), the number of results;
 //! - the static tag(), the name of the operation, and optionally uid(), a
 //!   stamp of the content of the object by which a DAG finds it again (see
 //!   mc::ffhome_uid; its address otherwise);
@@ -88,6 +76,12 @@ class ANNFit;
 //! - options.TANGENT and options.ADJOINT, whether the forward and backward
 //!   differentiation insert mc::FFTanMAP and mc::FFAdjMAP -- one pass per
 //!   sweep -- in place of the whole Jacobian mc::FFGradMAP;
+//! - optionally tangent_pays(unsigned nSweep) and adjoint_pays(unsigned
+//!   nSweep), whether these passes are cheaper than the Jacobian where
+//!   nSweep sweeps go through the operation: the map knows what its passes
+//!   cost, and may keep the Jacobian for a few sweeps or a small Jacobian
+//!   even with the options set. Without these members, the passes are
+//!   inserted whenever the options are set;
 //! - copy construction, for the policy COPY.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename MAP>
@@ -101,24 +95,24 @@ class FFMAP
 
   // set the object and related operation in DAG
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
+  _set(size_t const nVar, FFVar const* pVar, MAP* pMap, int policy)
   {
-    if (!pNet || nVar != pNet->nvar())
+    if (!pMap || nVar != pMap->nvar())
       throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
                                " operands where the " + MAP::tag() +
                                " operation takes " +
-                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
-    // home of the network in the DAG of the operands: made on its first
-    // insertion there, with a copy of the network (policy > 0), found again
+                               std::to_string(pMap ? pMap->nvar() : 0) + "\n");
+    // home of the map in the DAG of the operands: made on its first
+    // insertion there, with a copy of the map (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
-    this->_attach(this->_dag_of(nVar, pVar), pNet, policy);
+    this->_attach(this->_dag_of(nVar, pVar), pMap, policy);
     FFVar** ppRes =
         this->insert_external_operation(*this, _ptrObj->nout(), nVar, pVar);
     return ppRes;
   }
 
-  // set the operation in DAG on the network of another operation, whose home
+  // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
   _set(size_t const nVar, FFVar const* pVar,
@@ -130,13 +124,13 @@ class FFMAP
   }
 
  public:
-  //! @brief Enumeration type for copy policy of the network object
+  //! @brief Enumeration type for copy policy of the map
   enum POLICY_TYPE
   {
-    SHALLOW = 0,  //!< The DAG refers to the network object, which it does not own
-    COPY    = 1,  //!< The DAG holds a copy of the network object: one per DAG
+    SHALLOW = 0,  //!< The DAG refers to the map given, which it does not own
+    COPY    = 1,  //!< The DAG holds a copy of the map: one per DAG
     TRANSFER =
-        -1  //!< The DAG refers to the network object, and deletes it in the end
+        -1  //!< The DAG refers to the map given, and deletes it in the end
   };
 
   //! @brief Default constructor
@@ -151,121 +145,93 @@ class FFMAP
   // Define operation
   // FFVar** operator()
   std::vector<FFVar>
-  operator()(std::vector<FFVar> const& vVar, MAP* pNet, int policy = COPY)
+  operator()(std::vector<FFVar> const& vVar, MAP* pMap, int policy = COPY)
   {
-    // return _set( vVar.size(), vVar.data(), pNet, policy );
-    FFVar** ppDer = _set(vVar.size(), vVar.data(), pNet, policy);
-    std::vector<FFVar> vDer(pNet->nout());
+    // return _set( vVar.size(), vVar.data(), pMap, policy );
+    FFVar** ppDer = _set(vVar.size(), vVar.data(), pMap, policy);
+    std::vector<FFVar> vDer(pMap->nout());
     for (size_t i = 0; i < vDer.size(); ++i) vDer[i] = *ppDer[i];
     return vDer;  // std::move( vDer );
   }
 
   FFVar&
-  operator()(size_t const idep, std::vector<FFVar> const& vVar, MAP* pNet,
+  operator()(size_t const idep, std::vector<FFVar> const& vVar, MAP* pMap,
              int policy = COPY)
   {
-    if (!pNet || idep >= pNet->nout())
+    if (!pMap || idep >= pMap->nout())
       throw std::runtime_error("FFMAP: no output " + std::to_string(idep) +
                                "\n");
-    return *(_set(vVar.size(), vVar.data(), pNet, policy)[idep]);
+    return *(_set(vVar.size(), vVar.data(), pMap, policy)[idep]);
   }
 
   FFVar**
-  operator()(size_t const nVar, FFVar const* pVar, MAP* pNet,
+  operator()(size_t const nVar, FFVar const* pVar, MAP* pMap,
              int policy = COPY)
   {
-    if (!pNet || nVar != pNet->nvar())
+    if (!pMap || nVar != pMap->nvar())
       throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
                                " operands where the " + MAP::tag() +
                                " operation takes " +
-                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
-    return _set(nVar, pVar, pNet, policy);
+                               std::to_string(pMap ? pMap->nvar() : 0) + "\n");
+    return _set(nVar, pVar, pMap, policy);
   }
 
   FFVar&
   operator()(size_t const idep, size_t const nVar, FFVar const* pVar,
-             MAP* pNet, int policy = COPY)
+             MAP* pMap, int policy = COPY)
   {
-    if (!pNet || idep >= pNet->nout())
+    if (!pMap || idep >= pMap->nout())
       throw std::runtime_error("FFMAP: no output " + std::to_string(idep) +
                                "\n");
-    return *(_set(nVar, pVar, pNet, policy)[idep]);
+    return *(_set(nVar, pVar, pMap, policy)[idep]);
   }
 
   //! @brief Define the operation on operands given in two parts, one after
-  //! the other -- the inputs then the weights of a network whose weights are
-  //! variables (mc::ANNFit)
+  //! the other -- the inputs then the parameters of a model, say
   std::vector<FFVar>
   operator()(std::vector<FFVar> const& vVar1, std::vector<FFVar> const& vVar2,
-             MAP* pNet, int policy = COPY)
+             MAP* pMap, int policy = COPY)
   {
     std::vector<FFVar> vOpd(vVar1);
     vOpd.insert(vOpd.end(), vVar2.begin(), vVar2.end());
-    return (*this)(vOpd, pNet, policy);
+    return (*this)(vOpd, pMap, policy);
   }
 
   FFVar&
   operator()(size_t const idep, std::vector<FFVar> const& vVar1,
-             std::vector<FFVar> const& vVar2, MAP* pNet, int policy = COPY)
+             std::vector<FFVar> const& vVar2, MAP* pMap, int policy = COPY)
   {
     std::vector<FFVar> vOpd(vVar1);
     vOpd.insert(vOpd.end(), vVar2.begin(), vVar2.end());
-    return (*this)(idep, vOpd, pNet, policy);
+    return (*this)(idep, vOpd, pMap, policy);
   }
 
   FFVar**
   operator()(size_t const nVar1, FFVar const* pVar1, size_t const nVar2,
-             FFVar const* pVar2, MAP* pNet, int policy = COPY)
+             FFVar const* pVar2, MAP* pMap, int policy = COPY)
   {
     std::vector<FFVar> vOpd(pVar1, pVar1 + nVar1);
     vOpd.insert(vOpd.end(), pVar2, pVar2 + nVar2);
-    return (*this)(vOpd.size(), vOpd.data(), pNet, policy);
+    return (*this)(vOpd.size(), vOpd.data(), pMap, policy);
   }
 
   FFVar&
   operator()(size_t const idep, size_t const nVar1, FFVar const* pVar1,
-             size_t const nVar2, FFVar const* pVar2, MAP* pNet,
+             size_t const nVar2, FFVar const* pVar2, MAP* pMap,
              int policy = COPY)
   {
     std::vector<FFVar> vOpd(pVar1, pVar1 + nVar1);
     vOpd.insert(vOpd.end(), pVar2, pVar2 + nVar2);
-    return (*this)(idep, vOpd.size(), vOpd.data(), pNet, policy);
+    return (*this)(idep, vOpd.size(), vOpd.data(), pMap, policy);
   }
 
-  //! @brief Network (map) object of the DAG: after an insertion, the copy that the
-  //! DAG holds (policy COPY) or the object given, shared by every operation
-  //! on that network in that DAG -- see mc::FFEXTERN::object. Throws before
-  //! any insertion
+  //! @brief Map of the DAG: after an insertion, the copy that the DAG holds
+  //! (policy COPY) or the object given, shared by every operation on that
+  //! map in that DAG -- see mc::FFHOME::object. Throws before any insertion
   MAP&
   map() const
   {
     return this->object();
-  }
-
-  //! @brief The same under its name for an mc::ANNFit (mc::FFANNFit):
-  //! ANNFit()
-  template <typename N = MAP, typename = typename std::enable_if<
-                                  std::is_same<N, mc::ANNFit<T>>::value>::type>
-  N&
-  ANNFit() const
-  {
-    return this->object();
-  }
-
-  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  N&
-  ANN() const
-  {
-    return this->object();
-  }
-
-  //! @brief Pointer to the ANN object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  [[deprecated("use map(), which returns a reference")]] N*
-  pMLP() const
-  {
-    return _ptrObj;
   }
 
   // Forward evaluation overloads
@@ -336,10 +302,10 @@ class FFMAP
         std::string(idU.name()) + "\n");
   }
 
-  //! @brief Evaluation in the reverse mode of AD: each output is a single
-  //! node whose partial derivatives are the Jacobian of the network, computed
-  //! in double precision by passes through the layers (see the member grad of the network), in
-  //! place of a tape of every neuron
+  //! @brief Evaluation in the reverse mode of AD: each result is a single
+  //! node whose partial derivatives are the Jacobian of the map, computed in
+  //! double precision by its member grad, in place of a tape of every
+  //! operation within the map
   void evalbad(size_t const nRes, BADType<double>* vRes, size_t const nVar,
                BADType<double> const* vVar) const
   {
@@ -403,41 +369,43 @@ class FFMAP
   void deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
              FFVar const* vVar, FFVar** vDer) const;
 
-  // Whether nSweep passes through the network, each costing npass
-  // evaluations, are estimated to be cheaper in a DAG than the Jacobian
-  // operation and the products that the differentiation forms with its
-  // entries in each sweep. In units of one weight in an evaluation of the
-  // network, with W weights, nin inputs and nout outputs, timings of the
-  // derivative DAG in double arithmetic give about
-  //  - a pass:       npass W + 100, the latter for the operation itself
-  //  - the Jacobian: W (1/2 + min(nin,nout)/4)
-  //  - the products: 35 nin nout, when the Jacobian is evaluated and again
-  //                  in each sweep
-  // The passes are always the cheaper where the Jacobian has many entries
-  // for the size of the network, and never, even for a single sweep, where
-  // it has few -- a network with a single output above all. Over networks
-  // of 2 to 200 inputs and 1 to 50 outputs and 1 to 32 sweeps, the choice
-  // came within 4% of the better of the two in total; where it was the
-  // wrong one it lost tens of microseconds, and 0.2 to 0.7 ms (16 to 34%)
-  // at worst, with 200 inputs for 5 outputs and 12 to 16 sweeps
-  bool
-  passes_pay(unsigned const nSweep, double const npass) const
+  // Whether the map finds its passes cheaper than its Jacobian for nSweep
+  // sweeps: asked of the map where it has the members tangent_pays and
+  // adjoint_pays, and taken to be so where it has not
+  template <typename M>
+  static auto
+  _tangent_pays(M const* pMap, unsigned const nSweep, int) -> decltype(bool(pMap->tangent_pays(nSweep)))
   {
-    double const W = _ptrObj->nwei(), E = _ptrObj->nvar() * _ptrObj->nout(),
-                 R = std::min(_ptrObj->nvar(), _ptrObj->nout());
-    return nSweep * (npass * W + 100. - 35. * E) <=
-           W * (0.5 + 0.25 * R) + 35. * E;
+    return pMap->tangent_pays(nSweep);
+  }
+  template <typename M>
+  static bool
+  _tangent_pays(M const*, unsigned const, long)
+  {
+    return true;
+  }
+  template <typename M>
+  static auto
+  _adjoint_pays(M const* pMap, unsigned const nSweep, int) -> decltype(bool(pMap->adjoint_pays(nSweep)))
+  {
+    return pMap->adjoint_pays(nSweep);
+  }
+  template <typename M>
+  static bool
+  _adjoint_pays(M const*, unsigned const, long)
+  {
+    return true;
   }
 
   // Tangents: with MAP::Options::TANGENT, the forward symbolic
   // differentiation inserts the directional derivative operation FFTanMAP
   // along the tangents of the operands, in place of the Jacobian FFGradMAP
-  // -- where that is estimated to be the cheaper for nSweep sweeps, a
-  // tangent pass costing about 1.1 evaluations of the network
+  // -- unless the map has a member tangent_pays that finds the Jacobian the
+  // cheaper for nSweep sweeps
   bool
   has_tangent(unsigned const nSweep) const
   {
-    return _ptrObj && _ptrObj->options.TANGENT && passes_pay(nSweep, 1.1);
+    return _ptrObj && _ptrObj->options.TANGENT && _tangent_pays(_ptrObj, nSweep, 0);
   }
   void tangent(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
                FFVar const* vVar, FFVar const* const* vTan,
@@ -445,13 +413,13 @@ class FFMAP
 
   // Adjoints: with MAP::Options::ADJOINT, the backward symbolic
   // differentiation inserts the adjoint operation FFAdjMAP for the adjoints
-  // of the results, in place of the Jacobian FFGradMAP -- where that is
-  // estimated to be the cheaper for nSweep sweeps, an adjoint pass costing
-  // about 1.3 evaluations of the network
+  // of the results, in place of the Jacobian FFGradMAP -- unless the map has
+  // a member adjoint_pays that finds the Jacobian the cheaper for nSweep
+  // sweeps
   bool
   has_adjoint(unsigned const nSweep) const
   {
-    return _ptrObj && _ptrObj->options.ADJOINT && passes_pay(nSweep, 1.3);
+    return _ptrObj && _ptrObj->options.ADJOINT && _adjoint_pays(_ptrObj, nSweep, 0);
   }
   void adjoint(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
                FFVar const* vVar, FFVar const* const* vResAdj,
@@ -499,24 +467,24 @@ class FFGradMAP
 
   // set the object and related operation in DAG
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
+  _set(size_t const nVar, FFVar const* pVar, MAP* pMap, int policy)
   {
-    if (!pNet || nVar != pNet->nvar())
+    if (!pMap || nVar != pMap->nvar())
       throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
                                " operands where the " + MAP::tag() +
                                " operation takes " +
-                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
-    // home of the network in the DAG of the operands: made on its first
-    // insertion there, with a copy of the network (policy > 0), found again
+                               std::to_string(pMap ? pMap->nvar() : 0) + "\n");
+    // home of the map in the DAG of the operands: made on its first
+    // insertion there, with a copy of the map (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
-    this->_attach(this->_dag_of(nVar, pVar), pNet, policy);
+    this->_attach(this->_dag_of(nVar, pVar), pMap, policy);
     FFVar** ppRes =
         this->insert_external_operation(*this, nVar * _ptrObj->nout(), nVar, pVar);
     return ppRes;
   }
 
-  // set the operation in DAG on the network of another operation, whose home
+  // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
   _set(size_t const nVar, FFVar const* pVar,
@@ -528,13 +496,13 @@ class FFGradMAP
   }
 
  public:
-  //! @brief Enumeration type for copy policy of the network object
+  //! @brief Enumeration type for copy policy of the map
   enum POLICY_TYPE
   {
-    SHALLOW = 0,  //!< The DAG refers to the network object, which it does not own
-    COPY    = 1,  //!< The DAG holds a copy of the network object: one per DAG
+    SHALLOW = 0,  //!< The DAG refers to the map given, which it does not own
+    COPY    = 1,  //!< The DAG holds a copy of the map: one per DAG
     TRANSFER =
-        -1  //!< The DAG refers to the network object, and deletes it in the end
+        -1  //!< The DAG refers to the map given, and deletes it in the end
   };
 
   //! @brief Default constructor
@@ -548,67 +516,50 @@ class FFGradMAP
 
   // Define operation
   FFVar**
-  operator()(std::vector<FFVar> const& vVar, MAP* pNet, int policy = COPY)
+  operator()(std::vector<FFVar> const& vVar, MAP* pMap, int policy = COPY)
   {
-    return _set(vVar.size(), vVar.data(), pNet, policy);
+    return _set(vVar.size(), vVar.data(), pMap, policy);
   }
 
   FFVar&
-  operator()(size_t const idep, std::vector<FFVar> const& vVar, MAP* pNet,
+  operator()(size_t const idep, std::vector<FFVar> const& vVar, MAP* pMap,
              int policy = COPY)
   {
-    if (!pNet || idep >= pNet->nout() * pNet->nvar())
+    if (!pMap || idep >= pMap->nout() * pMap->nvar())
       throw std::runtime_error("FFMAP: no derivative " + std::to_string(idep) +
                                "\n");
-    return *(_set(vVar.size(), vVar.data(), pNet, policy)[idep]);
+    return *(_set(vVar.size(), vVar.data(), pMap, policy)[idep]);
   }
 
   FFVar**
-  operator()(size_t const nVar, FFVar const* pVar, MAP* pNet,
+  operator()(size_t const nVar, FFVar const* pVar, MAP* pMap,
              int policy = COPY)
   {
-    if (!pNet || nVar != pNet->nvar())
+    if (!pMap || nVar != pMap->nvar())
       throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
                                " operands where the " + MAP::tag() +
                                " operation takes " +
-                               std::to_string(pNet ? pNet->nvar() : 0) + "\n");
-    return _set(nVar, pVar, pNet, policy);
+                               std::to_string(pMap ? pMap->nvar() : 0) + "\n");
+    return _set(nVar, pVar, pMap, policy);
   }
 
   FFVar&
   operator()(size_t const idep, size_t const nVar, FFVar const* pVar,
-             MAP* pNet, int policy = COPY)
+             MAP* pMap, int policy = COPY)
   {
-    if (!pNet || idep >= pNet->nout() * pNet->nvar())
+    if (!pMap || idep >= pMap->nout() * pMap->nvar())
       throw std::runtime_error("FFMAP: no derivative " + std::to_string(idep) +
                                "\n");
-    return *(_set(nVar, pVar, pNet, policy)[idep]);
+    return *(_set(nVar, pVar, pMap, policy)[idep]);
   }
 
-  //! @brief Network (map) object of the DAG: after an insertion, the copy that the
-  //! DAG holds (policy COPY) or the object given, shared by every operation
-  //! on that network in that DAG -- see mc::FFEXTERN::object. Throws before
-  //! any insertion
+  //! @brief Map of the DAG: after an insertion, the copy that the DAG holds
+  //! (policy COPY) or the object given, shared by every operation on that
+  //! map in that DAG -- see mc::FFHOME::object. Throws before any insertion
   MAP&
   map() const
   {
     return this->object();
-  }
-
-  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  N&
-  ANN() const
-  {
-    return this->object();
-  }
-
-  //! @brief Pointer to the ANN object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  [[deprecated("use map(), which returns a reference")]] N*
-  pMLP() const
-  {
-    return _ptrObj;
   }
 
   // Forward evaluation overloads
@@ -740,24 +691,24 @@ class FFTanMAP
   // set the object and related operation in DAG; the operands are the inputs
   // followed by the direction
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
+  _set(size_t const nVar, FFVar const* pVar, MAP* pMap, int policy)
   {
-    if (!pNet || nVar != 2 * pNet->nvar())
+    if (!pMap || nVar != 2 * pMap->nvar())
       throw std::runtime_error(
           "FFMAP: " + std::to_string(nVar) + " operands where the " +
           MAP::tag() + " operation takes " +
-          std::to_string(pNet ? 2 * pNet->nvar() : 0) + "\n");
-    // home of the network in the DAG of the operands: made on its first
-    // insertion there, with a copy of the network (policy > 0), found again
+          std::to_string(pMap ? 2 * pMap->nvar() : 0) + "\n");
+    // home of the map in the DAG of the operands: made on its first
+    // insertion there, with a copy of the map (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
-    this->_attach(this->_dag_of(nVar, pVar), pNet, policy);
+    this->_attach(this->_dag_of(nVar, pVar), pMap, policy);
     FFVar** ppRes =
         this->insert_external_operation(*this, _ptrObj->nout(), nVar, pVar);
     return ppRes;
   }
 
-  // set the operation in DAG on the network of another operation, whose home
+  // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
   _set(size_t const nVar, FFVar const* pVar,
@@ -769,13 +720,13 @@ class FFTanMAP
   }
 
  public:
-  //! @brief Enumeration type for copy policy of the network object
+  //! @brief Enumeration type for copy policy of the map
   enum POLICY_TYPE
   {
-    SHALLOW = 0,  //!< The DAG refers to the network object, which it does not own
-    COPY    = 1,  //!< The DAG holds a copy of the network object: one per DAG
+    SHALLOW = 0,  //!< The DAG refers to the map given, which it does not own
+    COPY    = 1,  //!< The DAG holds a copy of the map: one per DAG
     TRANSFER =
-        -1  //!< The DAG refers to the network object, and deletes it in the end
+        -1  //!< The DAG refers to the map given, and deletes it in the end
   };
 
   //! @brief Default constructor
@@ -790,40 +741,23 @@ class FFTanMAP
   // Define operation: derivatives of the outputs at vVar along vDir
   std::vector<FFVar>
   operator()(std::vector<FFVar> const& vVar, std::vector<FFVar> const& vDir,
-             MAP* pNet, int policy = COPY)
+             MAP* pMap, int policy = COPY)
   {
     std::vector<FFVar> vOpd(vVar);
     vOpd.insert(vOpd.end(), vDir.begin(), vDir.end());
-    FFVar** ppTan = _set(vOpd.size(), vOpd.data(), pNet, policy);
-    std::vector<FFVar> vTan(pNet->nout());
+    FFVar** ppTan = _set(vOpd.size(), vOpd.data(), pMap, policy);
+    std::vector<FFVar> vTan(pMap->nout());
     for (size_t k = 0; k < vTan.size(); ++k) vTan[k] = *ppTan[k];
     return vTan;
   }
 
-  //! @brief Network (map) object of the DAG: after an insertion, the copy that the
-  //! DAG holds (policy COPY) or the object given, shared by every operation
-  //! on that network in that DAG -- see mc::FFEXTERN::object. Throws before
-  //! any insertion
+  //! @brief Map of the DAG: after an insertion, the copy that the DAG holds
+  //! (policy COPY) or the object given, shared by every operation on that
+  //! map in that DAG -- see mc::FFHOME::object. Throws before any insertion
   MAP&
   map() const
   {
     return this->object();
-  }
-
-  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  N&
-  ANN() const
-  {
-    return this->object();
-  }
-
-  //! @brief Pointer to the ANN object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  [[deprecated("use map(), which returns a reference")]] N*
-  pMLP() const
-  {
-    return _ptrObj;
   }
 
   // Forward evaluation overloads
@@ -1048,24 +982,24 @@ class FFAdjMAP
   // set the object and related operation in DAG; the operands are the inputs
   // followed by the weights of the outputs
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar, MAP* pNet, int policy)
+  _set(size_t const nVar, FFVar const* pVar, MAP* pMap, int policy)
   {
-    if (!pNet || nVar != pNet->nvar() + pNet->nout())
+    if (!pMap || nVar != pMap->nvar() + pMap->nout())
       throw std::runtime_error(
           "FFMAP: " + std::to_string(nVar) + " operands where the " +
           MAP::tag() + " operation takes " +
-          std::to_string(pNet ? pNet->nvar() + pNet->nout() : 0) + "\n");
-    // home of the network in the DAG of the operands: made on its first
-    // insertion there, with a copy of the network (policy > 0), found again
+          std::to_string(pMap ? pMap->nvar() + pMap->nout() : 0) + "\n");
+    // home of the map in the DAG of the operands: made on its first
+    // insertion there, with a copy of the map (policy > 0), found again
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
-    this->_attach(this->_dag_of(nVar, pVar), pNet, policy);
+    this->_attach(this->_dag_of(nVar, pVar), pMap, policy);
     FFVar** ppRes =
         this->insert_external_operation(*this, _ptrObj->nvar(), nVar, pVar);
     return ppRes;
   }
 
-  // set the operation in DAG on the network of another operation, whose home
+  // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
   _set(size_t const nVar, FFVar const* pVar,
@@ -1077,13 +1011,13 @@ class FFAdjMAP
   }
 
  public:
-  //! @brief Enumeration type for copy policy of the network object
+  //! @brief Enumeration type for copy policy of the map
   enum POLICY_TYPE
   {
-    SHALLOW = 0,  //!< The DAG refers to the network object, which it does not own
-    COPY    = 1,  //!< The DAG holds a copy of the network object: one per DAG
+    SHALLOW = 0,  //!< The DAG refers to the map given, which it does not own
+    COPY    = 1,  //!< The DAG holds a copy of the map: one per DAG
     TRANSFER =
-        -1  //!< The DAG refers to the network object, and deletes it in the end
+        -1  //!< The DAG refers to the map given, and deletes it in the end
   };
 
   //! @brief Default constructor
@@ -1099,40 +1033,23 @@ class FFAdjMAP
   // by vWei
   std::vector<FFVar>
   operator()(std::vector<FFVar> const& vVar, std::vector<FFVar> const& vWei,
-             MAP* pNet, int policy = COPY)
+             MAP* pMap, int policy = COPY)
   {
     std::vector<FFVar> vOpd(vVar);
     vOpd.insert(vOpd.end(), vWei.begin(), vWei.end());
-    FFVar** ppAdj = _set(vOpd.size(), vOpd.data(), pNet, policy);
-    std::vector<FFVar> vAdj(pNet->nvar());
+    FFVar** ppAdj = _set(vOpd.size(), vOpd.data(), pMap, policy);
+    std::vector<FFVar> vAdj(pMap->nvar());
     for (size_t i = 0; i < vAdj.size(); ++i) vAdj[i] = *ppAdj[i];
     return vAdj;
   }
 
-  //! @brief Network (map) object of the DAG: after an insertion, the copy that the
-  //! DAG holds (policy COPY) or the object given, shared by every operation
-  //! on that network in that DAG -- see mc::FFEXTERN::object. Throws before
-  //! any insertion
+  //! @brief Map of the DAG: after an insertion, the copy that the DAG holds
+  //! (policy COPY) or the object given, shared by every operation on that
+  //! map in that DAG -- see mc::FFHOME::object. Throws before any insertion
   MAP&
   map() const
   {
     return this->object();
-  }
-
-  //! @brief The same under its name for an mc::ANN (mc::FFANN): ANN()
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  N&
-  ANN() const
-  {
-    return this->object();
-  }
-
-  //! @brief Pointer to the ANN object of the DAG, null before any insertion
-  template <typename N = MAP, typename = typename std::enable_if<std::is_same<N, mc::ANN<T>>::value>::type>
-  [[deprecated("use map(), which returns a reference")]] N*
-  pMLP() const
-  {
-    return _ptrObj;
   }
 
   // Forward evaluation overloads

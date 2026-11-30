@@ -816,6 +816,25 @@ class KANFit
     return _nin + _nwei;
   }
 
+  //! @brief Whether directional-derivative passes of an operation on the
+  //! network in a DAG are estimated to be cheaper than its Jacobian for nSweep
+  //! sweeps: asked by mc::FFMAP with Options::TANGENT set (a pass costs about
+  //! 1.1 evaluations: see mc::NETIO::passes_pay)
+  bool
+  tangent_pays(unsigned const nSweep) const
+  {
+    return NETIO::passes_pay(nwei(), nvar(), nout(), nSweep, 1.1);
+  }
+
+  //! @brief Whether adjoint passes of an operation on the network in a DAG are
+  //! estimated to be cheaper than its Jacobian for nSweep sweeps: asked by
+  //! mc::FFMAP with Options::ADJOINT set (a pass costs about 1.3 evaluations)
+  bool
+  adjoint_pays(unsigned const nSweep) const
+  {
+    return NETIO::passes_pay(nwei(), nvar(), nout(), nSweep, 1.3);
+  }
+
   //! @brief Layers: number of nodes and number of terms of the edges of each
   t_Layers const&
   layers() const

@@ -14,16 +14,16 @@ interface of `ANNFit` (below).  The ABI fingerprint for 5.2 is recorded in `tool
 The multilayer perceptron `mc::MLP` is now `mc::ANN`, and `mc::MLPREG`, the same network with its weights
 as variables, is `mc::ANNFit` -- beside `mc::KAN` and `mc::KANFit` (below).  Their operations in a DAG, all
 aliases of `FFMAP` (below), are `FFANN`, `FFGradANN`, `FFTanANN`, `FFAdjANN` and `FFANNFit`, `FFGradANNFit`,
-`FFTanANNFit`, `FFAdjANNFit`; the accessors of the network of an operation are `ANN()` and `ANNFit()`,
-beside `map()`; the operations display as `ANN[...]` and `ANNFit[...]`.  The headers are named after the
+`FFTanANNFit`, `FFAdjANNFit`; the network of an operation is returned by `map()`; the operations display as
+`ANN[...]` and `ANNFit[...]`.  The headers are named after the
 networks, the operations being in `ffmap.hpp`: `ann.hpp` (was `ffmlp.hpp`), `annfit.hpp` (was
 `ffmlpreg.hpp`) and `kan.hpp` (was `ffkan.hpp`).  The entries below use the new names.
 
 * Kept for one version, deprecated: the header `ffmlp.hpp`, which includes `ann.hpp` and declares `MLP`,
-  `FFMLP`, `FFGradMLP`, `FFTanMLP` and `FFAdjMLP` as aliases of the new names, and in Python `pymcpp.MLP`
-  and `pymcpp.FFMLP`, which return `ANN` and `FFANN` with a `DeprecationWarning` and are not listed in the
-  type stub.  `pMLP()` remains,
-  deprecated since `map()`.
+  `FFGradMLP`, `FFTanMLP` and `FFAdjMLP` as aliases of the new names, and `FFMLP` as a class derived from
+  `FFANN` that keeps the accessor `pMLP()` of 5.1 (the network of an operation is now `map()`); and in Python
+  `pymcpp.MLP` and `pymcpp.FFMLP`, which return `ANN` and `FFANN` with a `DeprecationWarning` and are not
+  listed in the type stub.
 * Not kept: `MLPREG`, `FFMLPREG` and `ffmlpreg.hpp`, whose interface changes in this version anyway; in
   Python, the keyword `mlp` of `FFMLP.__call__` is `ann`, the property `FFMLP.MLP` is `FFANN.ANN`, and
   `RELAX_FFMLP` is `RELAX_FFANN`.
@@ -184,8 +184,7 @@ on a network held by an object of class `MAP`: the former classes `FFMLP`, `FFGr
 `FFAdjMLP`, with the network as a template argument.  `mc::FFANN<T>` is the alias `FFMAP<T, ANN<T>>`
 and `mc::FFKAN<T>` is `FFMAP<T, KAN<T>>`, likewise for the derivative operations, so that a
 Kolmogorov-Arnold network is inserted in a DAG, differentiated, relaxed and propagated backward as a
-multilayer perceptron is.  The network of the DAG is returned by `map()`; `ANN()` remains for an
-`mc::ANN`.  A forward declaration of the operation as a class template, `template <typename T> class FFMLP;` in
+multilayer perceptron is.  The network of the DAG is returned by `map()`.  A forward declaration of the operation as a class template, `template <typename T> class FFMLP;` in
 5.1, does not match an alias.
 With `Options::RELAX` set to `AUX`, the relaxation of an `FFKAN` goes through the encodings of its
 edges; it is by McCormick relaxations by default.  Test: `test/ML/test_FFKAN.cpp` (14 checks).
@@ -196,6 +195,19 @@ therefore `FFMAP<T, ANNFit<T>>` as well, with `FFGradANNFit`, `FFTanANNFit` and 
 operation classes are gone from `annfit.hpp`, with identical results.  The operands may be given in two
 parts (`Op(X, W, &reg)`), for any map.  A wrong number of operands at the insertion, or an output that
 does not exist, throws `std::runtime_error` for every map, where `FFANN` and `FFKAN` had an assertion.
+
+`ffmap.hpp` knows of no class of object and includes none: `FFMAP` is the operation on any class with the
+members it asks for (see its documentation, and the 2-norm in `test/DAG/DAG_doxygen_map.cpp`).  Two things
+tied it to the networks and have gone:
+
+* the accessors `ANN()` and `ANNFit()`, aliases of `map()` for these two classes, and `pMLP()`: `map()`
+  serves every map, as it did for `FFKAN` and `FFKANFit`.  In Python, `Op.ANN`, `Op.KAN`, `Op.ANNFit` and
+  `Op.KANFit` are unchanged.
+* the rule that chooses between the passes and the Jacobian (below), whose constants were timed on dense
+  networks and which read `nwei()` from the map.  The map is now asked, through two optional members,
+  `tangent_pays(nSweep)` and `adjoint_pays(nSweep)`: `ANN`, `KAN`, `ANNFit` and `KANFit` answer with the
+  same rule as before (`NETIO::passes_pay`), and a map without these members has its passes whenever
+  `TANGENT` and `ADJOINT` are set.  `nwei()` is no longer asked of a map.
 
 ### Network files: `NETIO`
 
@@ -275,7 +287,7 @@ exception to the result `FAD` gives.
   a polyhedral relaxation or a constraint propagation, say -- were ignored by these, which kept the former
   forms of the ReLU and sigmoid activations while the other evaluations used the new ones.  The tree is built
   again when they change, in `ANN` and `ANNFit`; all the options of an `ANN` in a DAG can now be changed after
-  the insertion (`Op.ANN().options`).
+  the insertion (`Op.map().options`).
 * **ONNX as a second front end.** `ANN::read_data` reads a file whose name ends with `.onnx` with a protobuf
   decoder of its own (`mc::NETIO`, `netio.hpp`) and no other library, so that the pymcpp wheels, built
   without Torch, read trained networks too.  The graph must be a chain from its input to its output: `Gemm`
@@ -296,7 +308,7 @@ exception to the result `FAD` gives.
   `FFANNFit` had no bounds or relaxations at all: an interval or McCormick evaluation threw.
 * `FFANNFit` is an `FFEXTERN` operation, as `FFANN` (both are `FFMAP`, see above): interval bounds, McCormick, polyhedral (AUX), spectral,
   Chebyshev and superposition relaxations by the options of the handle, constraint propagation, one home per
-  `ANNFit` and per DAG, `ANNFit()` by reference, options changed after the insertion.  Its differentiation
+  `ANNFit` and per DAG, `map()` by reference, options changed after the insertion.  Its differentiation
   inserts the Jacobian `FFGradANNFit`, or with `ANNFit::Options::TANGENT` and `ADJOINT` (off by default, as
   for `ANN`) the directional derivative `FFTanANNFit` and the adjoint `FFAdjANNFit`, one pass through the
   network per sweep -- always the cheaper here, the Jacobian having `nout*(nin+nwei)` entries.
@@ -440,8 +452,8 @@ far: `c`, `v` and `a_r`, `w_r`, `b_r` of each term, as the dictionaries have the
   derivative operations included.  An object is found again by a stamp of its content (`ANN::uid()`,
   `DAGEXT::uid()`), so a changed object is another operation.
 * The options can be changed after the insertion, and every operation of the home follows: the
-  relaxation options through the handle's `options`, the network's or tree's own through `ANN()` or
-  `DAGEXT()`, which return the object of the DAG by reference (`pMLP()` and `pDAGEXT()` are deprecated).
+  relaxation options through the handle's `options`, the network's or tree's own through `map()` or
+  `DAGEXT()`, which return the object of the DAG by reference (`pDAGEXT()` is deprecated).
   The Jacobian of an expression tree is differentiated once per tree instead of at every call.
 * Python: `FFANN.options` and `FFDAGEXT.options` can be changed after the call; `FFANN.ANN`,
   `FFDAGEXT.DAGEXT` and `attached` are new.  `options` is a reference member now: a binding of a class
