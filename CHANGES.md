@@ -465,6 +465,11 @@ far: `c`, `v` and `a_r`, `w_r`, `b_r` of each term, as the dictionaries have the
   `Home::aux` keeps what the operations of a class share on the object (a cache of solutions, the tree of
   a Jacobian).  `FFEXTERN<T, O>::Options` is `FFEXTERN_OPTIONS<T, O>`, now at namespace scope, and
   `ffextern_uid()` is `ffhome_uid()`.
+* `FFHOME<O, OPT>::dag_options( dag )`: the options of the operations on an object of type `O` in a DAG, one
+  entry per home, the operations that differentiation made included -- for code that receives a DAG and holds
+  none of the handles that built it (`mc::FFANN<I>::dag_options( &DAG )`, or from a library built on MC++,
+  CRONOS's `FFODESLV::dag_options( &DAG )`).  A DAG made with `FFGraph::insert` has homes and options of its
+  own, so such code can set them without touching the operations of the DAG it was given.
 * Documentation: the layers of the operations on an object -- `FFOp`, `FFHOME` (options that stay accessible
   and can be changed after the insertion, in one home per object and per DAG), `FFEXTERN` (bounds and
   relaxations), `FFMAP` (a complete operation on any object that is a function of its operands), with

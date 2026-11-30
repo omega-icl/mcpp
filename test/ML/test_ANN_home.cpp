@@ -414,6 +414,32 @@ main()
             "options of the home in the copy"};
   });
 
+  run("dag_options: the options of the operations of a DAG, without a handle", []() -> Result {
+    mc::ANN<I> ANN, ANNb;
+    network(ANN, 2, 1.);
+    network(ANNb, 3, 2.);
+    FFGraph DAG, DAG2;
+    std::vector<FFVar> X = DAG.add_vars(2), X2(2), Y2(2);
+    mc::FFANN<I> Op, Opb;
+    std::vector<FFVar> const Y = Op(X, &ANN), Yb = Opb(X, &ANNb), dY = DAG.FAD(Y, X);
+    // one entry per home, the Jacobian operation sharing that of the operation it differentiates
+    auto const opts = mc::FFANN<I>::dag_options(&DAG);
+    if (opts.size() != 2) return {false, "two networks, two sets of options: " + std::to_string(opts.size())};
+    if ((opts[0].get() != &Op.options && opts[1].get() != &Op.options) ||
+        (opts[0].get() != &Opb.options && opts[1].get() != &Opb.options))
+      return {false, "the options of the two handles"};
+    // a DAG made by inserting the dependents of another has options of its own, reached without a handle
+    DAG2.insert(&DAG, 2, X.data(), X2.data());
+    DAG2.insert(&DAG, 2, Y.data(), Y2.data());
+    auto const opts2 = mc::FFANN<I>::dag_options(&DAG2);
+    if (opts2.size() != 1 || opts2[0].get() == &Op.options) return {false, "options of the copy"};
+    opts2[0]->SCMODORD = 6;
+    if (opof(Y2[0])->options.SCMODORD != 6 || Op.options.SCMODORD == 6) return {false, "change in the copy only"};
+    // no operation of the class, no DAG
+    FFGraph DAG3;
+    return {mc::FFANN<I>::dag_options(&DAG3).empty() && mc::FFANN<I>::dag_options(nullptr).empty(), "empty DAG"};
+  });
+
   run("homes from several threads, each with its own DAG", []() -> Result {
     mc::ANN<I> ANN;
     network(ANN, 2, 1.);

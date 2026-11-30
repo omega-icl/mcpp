@@ -6,6 +6,7 @@
 #ifndef MC__FFHOME_HPP
 #define MC__FFHOME_HPP
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -13,6 +14,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "ffunc.hpp"
 
@@ -128,6 +130,13 @@ struct ffhome_nooptions
 //! use; the objects are not: the operations of a home, like any single
 //! operation, are to be evaluated by one thread at a time unless the object
 //! allows otherwise.
+//!
+//! <b>Without the handle.</b> Code that receives a DAG, and holds none of
+//! the handles that built it, reaches the options of the operations in it
+//! with dag_options: one entry per home of that DAG, for every class of
+//! operations on an object of type O with options OPT, the operations that
+//! differentiation made included. A DAG made by inserting the dependents of
+//! another one (mc::FFGraph::insert) has homes, and options, of its own.
 //!
 //! A class that sets _ptrObj and _ownObj itself, without _attach, keeps an
 //! object and a copy of the options per operation.
@@ -447,6 +456,32 @@ class FFHOME
   share_options() const
   {
     return _home ? _home->popt : _popt;
+  }
+
+  //! @brief Options of the operations on an object of type O, with options
+  //! OPT, in <a>dag</a>: one entry per set of options -- per home, the
+  //! operations that differentiation made on an object derived from another
+  //! sharing those of their parent -- in the order in which the DAG holds its
+  //! operations, each kept alive for as long as the pointer is held. For
+  //! code that receives a DAG and does not hold the handles that built it.
+  //! They are read from the operations that the DAG holds, not from the
+  //! register of the homes: a home that left the register (the content of
+  //! its copy was changed) still has its operations there
+  static std::vector<std::shared_ptr<OPT>>
+  dag_options(FFBase const* dag)
+  {
+    std::vector<std::shared_ptr<OPT>> vOpt;
+    if (!dag) return vOpt;
+    for (FFOp const* op : dag->Ops())
+    {
+      if (op->type < FFOp::EXTERN) continue;
+      auto const* ext = dynamic_cast<FFHOME<O, OPT> const*>(op);
+      if (!ext) continue;
+      std::shared_ptr<OPT> const popt = ext->share_options();
+      if (std::find(vOpt.begin(), vOpt.end(), popt) == vOpt.end())
+        vOpt.push_back(popt);
+    }
+    return vOpt;
   }
 
   //! @brief Object of the home, shared: the home is kept alive for as long
