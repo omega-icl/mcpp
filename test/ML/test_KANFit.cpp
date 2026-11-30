@@ -170,9 +170,9 @@ join(std::vector<FFVar> A, std::vector<FFVar> const& B)
   return A;
 }
 
-// the network of the form KNOT evaluated on its own: values at the knots
-// interpolated, hidden nodes as averages; the largest magnitude of a hidden
-// node is returned in *nmax if given
+// the network of the forms KNOT and KNOTFREE evaluated on its own: values at
+// the knots interpolated, hidden nodes as averages; the largest magnitude of
+// a hidden node is returned in *nmax if given
 static std::vector<double>
 knot_eval(FIT const& fit, std::vector<double> const& v, double* nmax = nullptr)
 {
@@ -187,9 +187,16 @@ knot_eval(FIT const& fit, std::vector<double> const& v, double* nmax = nullptr)
     for (size_t e = 0; e < nnod * nin; ++e)
     {
       size_t const i = e % nin;
-      double const lo = (l ? -1. : fit.xlower()[i]), h = ((l ? 1. : fit.xupper()[i]) - lo) / (R + 1.);
-      double const s = (u[i] - lo) / h;
-      size_t const k = (size_t)std::min(std::max(std::floor(s), 0.), (double)R);
+      double const lo = (l ? -1. : fit.xlower()[i]), wid = (l ? 1. : fit.xupper()[i]) - lo;
+      // knots: uniform, or with gaps in proportion to exp(gamma_0), ..., exp(gamma_{R-1}), 1
+      std::vector<double> t(R + 2, lo);
+      double sum = 1.;
+      double const* gam = (fit.form() == FIT::KNOTFREE ? v.data() + fit.offsets(l)[1] + e * R : nullptr);
+      for (size_t r = 0; r < R; ++r) sum += (gam ? std::exp(gam[r]) : 1.);
+      for (size_t r = 0; r <= R; ++r) t[r + 1] = t[r] + wid * (gam && r < R ? std::exp(gam[r]) : 1.) / sum;
+      size_t k = 0;
+      while (k < R && u[i] >= t[k + 1]) ++k;
+      double const s = k + (u[i] - t[k]) / (t[k + 1] - t[k]);
       double val[2];
       for (size_t m = 0; m < 2; ++m)
       {
@@ -1081,6 +1088,133 @@ main()
     return {ok && errt <= 1e-13 && errc <= 1e-14 && errg <= 1e-6 && Lk < 0.5 * L0,
             "first hidden nodes over " + sci(hmin) + " of [-1,1] at least, outputs within " + sci(ymax) +
                 "; reference parameters within " + sci(errt) + "; gradient " + sci(errg) + "; loss " + sci(L0) + " to " + sci(Lk)};
+  });
+
+  run("form KNOTFREE: knots from the parameters of their gaps -- values, passes, in a DAG, relaxations, starting parameters, a loss", []() -> Result {
+    FIT fit(2, {{3, 4}, {3, 2}, {2, 3}}, FIT::KNOTFREE), knot(2, {{3, 4}, {3, 2}, {2, 3}}, FIT::KNOT);
+    fit.set_range({0., -2.}, {1., 3.});
+    knot.set_range({0., -2.}, {1., 3.});
+    bool ok = fit.form() == FIT::KNOTFREE && fit.nwei() == 6 * 10 + 9 * 6 + 6 * 8 && fit.nvar() == 2 + fit.nwei() &&
+              fit.offsets(1) == std::vector<size_t>({2 + 60, 2 + 60 + 36, 2 + 60 + 54});
+    // with the parameters of the gaps at zero the knots are uniform: the network of the form KNOT
+    std::vector<double> vk = operands(knot, 0.7), v0(vk.begin(), vk.begin() + 2), y(2), yk(2);
+    for (size_t l = 0; l < 3; ++l)
+    {
+      v0.insert(v0.end(), vk.begin() + knot.offsets(l)[0], vk.begin() + knot.offsets(l)[1]);
+      v0.insert(v0.end(), fit.offsets(l)[2] - fit.offsets(l)[1], 0.);
+    }
+    double err = 0., fd = 0., nmax = 0., nm;
+    for (int s = 0; s < 40; ++s)
+    {
+      v0[0] = vk[0] = 0.5 + 0.8 * std::sin(1.7 * s), v0[1] = vk[1] = 0.5 + 4. * std::cos(2.9 * s);
+      fit.eval(v0.data(), y.data());
+      knot.eval(vk.data(), yk.data());
+      err = std::max(err, relerr(y, yk));
+    }
+    // any parameters: against the interpolation on its own and the mc::KAN of data(), inputs within their
+    // ranges then outside; passes; in a DAG
+    std::string cuts;
+    FIT small(2, {{3, 2}, {1, 2}}, FIT::KNOTFREE);
+    for (int squash : {FIT::Options::TANH, FIT::Options::CLIP, FIT::Options::NONE})
+    {
+      fit.options.SQUASH = small.options.SQUASH = squash;
+      std::vector<double> v = operands(fit, 0.3 + squash);
+      for (size_t l = 0; l < 3; ++l)
+        for (size_t k = fit.offsets(l)[0]; k < fit.offsets(l)[2]; ++k)
+          v[k] *= (k >= fit.offsets(l)[1] ? 2. : squash == FIT::Options::CLIP ? 1.6 : 1.);
+      mc::KAN<I> kan;
+      kan.set_data(fit.data(v.data() + 2));
+      for (int s = 0; s < 60; ++s)
+      {
+        double const out = (s < 40 ? 1. : 1.6);
+        v[0] = 0.5 + 0.5 * out * std::sin(1.7 * s), v[1] = 0.5 + 2.5 * out * std::cos(2.9 * s);
+        fit.eval(v.data(), y.data());
+        kan.eval(v.data(), yk.data());
+        err = std::max({err, relerr(y, knot_eval(fit, v, &nm)), relerr(yk, y)});
+        if (s < 40) nmax = std::max(nmax, nm);
+      }
+      v[0] = 0.37, v[1] = 1.21;
+      passes(fit, v, err, fd);
+      ok = ok && indag(fit, v, err);
+      size_t ncut = 0;
+      std::vector<double> c = operands(small, 0.4);
+      c[0] = 0.21, c[1] = -0.33;
+      ok = ok && relaxations(small, c, 0.2, ncut);
+      cuts += std::to_string(ncut) + " ";
+    }
+    // starting parameters: the values of the form KNOT, uniform knots; bounds on the values only
+    fit.options.reset();
+    std::vector<double> const p = fit.initial(5), pk = knot.initial(5);
+    ok = ok && p.size() == fit.nwei();
+    for (size_t l = 0; l < 3 && ok; ++l)
+    {
+      auto const o = fit.offsets(l), q = knot.offsets(l);
+      ok = std::vector<double>(p.begin() + o[0] - 2, p.begin() + o[1] - 2) == std::vector<double>(pk.begin() + q[0] - 2, pk.begin() + q[1] - 2) &&
+           std::vector<double>(p.begin() + o[1] - 2, p.begin() + o[2] - 2) == std::vector<double>(o[2] - o[1], 0.);
+    }
+    fit.options.SQUASH = FIT::Options::NONE;
+    auto const bnd = fit.bounds();
+    for (size_t l = 0; l < 3; ++l)
+      for (size_t k = fit.offsets(l)[0]; k < fit.offsets(l)[2]; ++k)
+        ok = ok && bnd.second[k - 2] == (l < 2 && k < fit.offsets(l)[1] ? 1. : INFINITY) && bnd.first[k - 2] == -bnd.second[k - 2];
+    // no network is taken in this form
+    size_t const uid = fit.uid();
+    mc::KAN<I> kan;
+    kan.read_data("dict_kan_single.pt");
+    ok = ok && !fit.read_data("dict_kan_single.pt", false, FIT::KNOTFREE) && !fit.set_data(kan.data(), FIT::KNOTFREE) && fit.uid() == uid;
+
+    // least-squares loss of a network 1-3-1 in a DAG: gradient with ADJOINT against differences, and a
+    // few steps of steepest descent with halving, the knots moving
+    FIT net(1, {{3, 4}, {1, 4}}, FIT::KNOTFREE);
+    net.options.ADJOINT = true;
+    auto target = [](double const x) { return std::sin(3. * x) + 0.5 * x; };
+    FFGraph DAG;
+    std::vector<FFVar> P = DAG.add_vars(net.nwei());
+    mc::FFKANFit<I> Op;
+    FFVar L = 0.;
+    for (size_t d = 0; d < 25; ++d)
+    {
+      double const x = -1. + 2. * d / 24. + 0.013;
+      L += mc::sqr(Op(0, {FFVar(&DAG, x)}, P, &net) - target(x));
+    }
+    std::vector<FFVar> const G = DAG.BAD(std::vector<FFVar>{L}, P);
+    std::vector<double> w = net.initial(1);
+    for (size_t l = 0; l < 2; ++l)
+      for (size_t k = net.offsets(l)[1]; k < net.offsets(l)[2]; ++k) w[k - 1] = 0.3 * std::sin(1.9 * k);
+    std::vector<double> const g = evaluate(DAG, G, P, w), w0 = w;
+    double errg = 0.;
+    for (size_t i = 0; i < w.size(); ++i)
+    {
+      std::vector<double> wp(w), wm(w);
+      wp[i] += 1e-6;
+      wm[i] -= 1e-6;
+      double const fdi = (evaluate(DAG, {L}, P, wp)[0] - evaluate(DAG, {L}, P, wm)[0]) / 2e-6;
+      errg = std::max(errg, std::fabs(fdi - g[i]) / (1. + std::fabs(fdi)));
+    }
+    double L0 = evaluate(DAG, {L}, P, w)[0], Lk = L0, step = 1e-2;
+    for (int it = 0; it < 30; ++it)
+    {
+      std::vector<double> const gk = evaluate(DAG, G, P, w);
+      for (int h = 0; h < 20; ++h, step *= 0.5)
+      {
+        std::vector<double> z(w);
+        for (size_t i = 0; i < w.size(); ++i) z[i] -= step * gk[i];
+        double const Lz = evaluate(DAG, {L}, P, z)[0];
+        if (Lz < Lk)
+        {
+          w  = z;
+          Lk = Lz;
+          step *= 2.;
+          break;
+        }
+      }
+    }
+    double moved = 0.;
+    for (size_t l = 0; l < 2; ++l)
+      for (size_t k = net.offsets(l)[1]; k < net.offsets(l)[2]; ++k) moved = std::max(moved, std::fabs(w[k - 1] - w0[k - 1]));
+    return {ok && err <= 1e-11 && fd <= 1e-7 && nmax <= 1. + 1e-14 && errg <= 1e-6 && Lk < 0.5 * L0 && moved > 0.,
+            std::to_string(fit.nwei()) + " parameters; relative error " + sci(err) + ", " + sci(fd) + " against differences; hidden nodes within " +
+                sci(nmax) + "; " + cuts + "cuts; gradient " + sci(errg) + "; loss " + sci(L0) + " to " + sci(Lk)};
   });
 
   std::printf("\n=== Results: %d/%d passed ===\n", passed, total);

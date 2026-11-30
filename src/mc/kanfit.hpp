@@ -81,8 +81,15 @@ namespace mc
 //!   edges that leave them, whatever the parameters, which are free: a fit
 //!   needs no bound or constraint on them, and no breakpoint leaves the
 //!   range of its input. The output layer sums its edges, with their values
-//!   as parameters. The knots being fixed, a network cannot be taken or
-//!   read in this form; data() gives the mc::KAN of any parameters.
+//!   as parameters. A network cannot be taken or read in this form; data()
+//!   gives the mc::KAN of any parameters.
+//! - KNOTFREE is the form KNOT with knots that are parameters too: after
+//!   the values of the edges of a layer come, for each edge, \f$R\f$
+//!   parameters \f$\gamma_r\f$, indexed [(j*nin+i)*R+r], that set the
+//!   \f$R+1\f$ gaps between its knots, in proportion to \f$e^{\gamma_0},
+//!   \ldots, e^{\gamma_{R-1}}, 1\f$. The breakpoints are thereby in order
+//!   and within the range of the input whatever the parameters, which
+//!   remain free; at zero, the knots are uniform.
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class KANFit
@@ -98,7 +105,8 @@ class KANFit
   {
     RELU = 0,  //!< c, v, and a_r, w_r, b_r of each term (2+3R): the form of the dictionaries
     RELU1,     //!< c, v, and a_r, b_r of each term (2+2R), with w_r = 1
-    KNOT       //!< Values at R+2 uniform knots, normalised within the map
+    KNOT,      //!< Values at R+2 uniform knots, normalised within the map
+    KNOTFREE   //!< Values at R+2 knots and the R parameters of their gaps (2R+2), normalised likewise
   };
 
   //! @brief KANFit options
@@ -134,13 +142,14 @@ class KANFit
     //! @brief Enumeration type for the starting parameters (initial)
     enum INIT_TYPE
     {
-      GRID = 0,  //!< Breakpoints on a uniform grid over the range of the input of each edge (form KNOT: values on a line across it)
+      GRID = 0,  //!< Breakpoints on a uniform grid over the range of the input of each edge (forms KNOT, KNOTFREE: values on a line across it)
       RANDOM,    //!< Every parameter uniform in +/-0.5
       ZERO       //!< Every parameter at zero
     };
 
     //! @brief Enumeration type for the function from a parameter to the
-    //! value of an edge of a hidden layer at a knot, in the form KNOT
+    //! value of an edge of a hidden layer at a knot, in the forms KNOT and
+    //! KNOTFREE
     enum SQUASH_TYPE
     {
       TANH = 0,  //!< tanh: values within [-1,1] for any parameter
@@ -181,15 +190,15 @@ class KANFit
     //! @brief Size of the starting \f$a_r\f$ with INIT at GRID: normal with
     //! deviation INITA/sqrt(n R) for an input of half-width one, in a layer
     //! with n inputs and R terms an edge. At zero, the network starts linear.
-    //! In the form KNOT, the starting values of an edge are off a line by
-    //! normal deviations of size INITA/4
+    //! In the forms KNOT and KNOTFREE, the starting values of an edge are off
+    //! a line by normal deviations of size INITA/4
     double INITA;
     //! @brief Number of points of the inputs, drawn uniformly within their
     //! ranges, over which the ranges of the nodes are taken with INIT at GRID
     //! (2 at least)
     size_t INITSAM;
     //! @brief Function from a parameter to the value of an edge of a hidden
-    //! layer at a knot, in the form KNOT: see SQUASH_TYPE. It may be changed
+    //! layer at a knot, in the forms KNOT and KNOTFREE: see SQUASH_TYPE. It may be changed
     //! at any time, as RELU2ABS; the parameters then stand for other values
     int SQUASH;
   } options;
@@ -302,7 +311,14 @@ class KANFit
   size_t
   _nedge(size_t const R) const
   {
-    return _form == KNOT ? R + 2 : _form == RELU1 ? 2 + 2 * R : 2 + 3 * R;
+    return _form == KNOT ? R + 2 : _form == KNOTFREE ? 2 * R + 2 : _form == RELU1 ? 2 + 2 * R : 2 + 3 * R;
+  }
+
+  //! @brief Whether the form has values at knots for parameters
+  bool
+  _knotted() const
+  {
+    return _form == KNOT || _form == KNOTFREE;
   }
 
   //! @brief Lower end and step of the knots of the edges from input i of
@@ -312,6 +328,43 @@ class KANFit
   {
     lo = l ? -1. : _xlo[i];
     h  = ((l ? 1. : _xup[i]) - lo) / double(R + 1);
+  }
+
+  //! @brief Gaps d (size R+1) between the knots of an edge over a range of
+  //! width wid, for the parameters gam (size R) of the form KNOTFREE: in
+  //! proportion to exp(gam_0), ..., exp(gam_{R-1}), 1
+  template <typename U>
+  static void
+  _gaps(U const* gam, size_t const R, double const wid, U* d)
+  {
+    U sum(1.);
+    for (size_t r = 0; r < R; ++r)
+    {
+      d[r] = Op<U>::exp(gam[r]);
+      sum += d[r];
+    }
+    for (size_t r = 0; r < R; ++r) d[r] = d[r] / sum * wid;
+    d[R] = U(wid) / sum;
+  }
+
+  //! @brief c, v, and a_r, b_r of each term of the edge that interpolates
+  //! the values y at R+2 knots from lo with the gaps d, times the gain g
+  template <typename U>
+  static void
+  _coef_free(U const* y, U const* d, size_t const R, double const lo, double const g, U& c, U& v,
+             U* a, U* b)
+  {
+    U slope = (y[1] - y[0]) / d[0], t(lo);
+    v       = slope * g;
+    c       = (y[0] - slope * lo) * g;
+    for (size_t r = 1; r <= R; ++r)
+    {
+      U const next = (y[r + 1] - y[r]) / d[r];
+      t += d[r - 1];
+      a[r - 1] = (next - slope) * g;
+      b[r - 1] = t * (-1.);
+      slope    = next;
+    }
   }
 
   //! @brief Set the sizes and positions of the parameters after a change of
@@ -355,7 +408,7 @@ class KANFit
                                     std::vector<double> const& xupper,
                                     unsigned long long const seed) const;
 
-  //! @brief Starting parameters in the form KNOT
+  //! @brief Starting parameters in the forms KNOT and KNOTFREE
   std::vector<double> _initial_knot(unsigned long long const seed) const;
 
   //! @brief Set expression tree
@@ -485,15 +538,15 @@ class KANFit
   //! and of terms R of the edges of each layer -- {{number of nodes of the
   //! first hidden layer, R}, ..., {number of outputs, R}} -- and the form,
   //! that is the parameters of an edge (FORM_TYPE: RELU by default; in the
-  //! form KNOT, R is the number of breakpoints of an edge between the ends of
-  //! the range of its input). The ranges of the inputs are set to [-1,1]:
+  //! forms KNOT and KNOTFREE, R is the number of breakpoints of an edge
+  //! between the ends of the range of its input). The ranges of the inputs are set to [-1,1]:
   //! see set_range. False, with the structure unchanged, for a layer without
   //! node, without input, or for an unknown form. No layer leaves a
   //! structure with inputs only, for append_layer
   bool
   set_structure(size_t const nin, t_Layers const& layers, int const form = RELU)
   {
-    if (!nin || form < RELU || form > KNOT) return false;
+    if (!nin || form < RELU || form > KNOTFREE) return false;
     for (auto const& lay : layers)
       if (!lay.first) return false;
     _nin    = nin;
@@ -519,8 +572,8 @@ class KANFit
   }
 
   //! @brief Set the ranges of the inputs, xlower and xupper (size nin each):
-  //! in the form KNOT, the ranges over which the knots of the edges of the
-  //! first layer are spread -- they are part of the network, and the inputs
+  //! in the forms KNOT and KNOTFREE, the ranges over which the knots of the
+  //! edges of the first layer are spread -- they are part of the network, and the inputs
   //! are meant to be within them; in every form, the ranges that
   //! initial(seed) works with. False, with the ranges unchanged, where they
   //! do not have the size nin, are not finite, or have a lower bound that is
@@ -534,7 +587,7 @@ class KANFit
         return false;
     _xlo = xlower;
     _xup = xupper;
-    if (_form == KNOT)
+    if (_knotted())
     {
       _update = true;
       _uid    = ffhome_uid();
@@ -570,8 +623,8 @@ class KANFit
   //! others have terms with \f$a_r = 0\f$ besides. The parameters are in
   //! weights(), and data(weights()) gives the same network; the options are
   //! kept. False, with the KANFit unchanged, where the layers do not fit one
-  //! another or have other than piecewise-linear edges, and for the form
-  //! KNOT, whose knots are fixed
+  //! another or have other than piecewise-linear edges, and for the forms
+  //! KNOT and KNOTFREE
   bool set_data(std::vector<typename KAN<T>::Layer> const& kan, int const form = RELU);
 
   //! @brief Set the structure and the parameters from a dictionary read by
@@ -580,7 +633,7 @@ class KANFit
   //! parameters of the first and last layers, and the ranges of its inputs,
   //! if it has them, become those of set_range. False, with the KANFit
   //! unchanged and the reason in <a>msg</a>, where the dictionary does not
-  //! hold a KANmodel, and for the form KNOT (a template only so that
+  //! hold a KANmodel, and for the forms KNOT and KNOTFREE (a template only so that
   //! set_data({}) remains a call with layers)
   template <typename DICT,
             typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
@@ -594,7 +647,7 @@ class KANFit
   //! dictionary saved by torch.save, as mc::KAN::read_data does, in the form
   //! RELU or RELU1: the parameters read are in weights(). False, with the
   //! KANFit unchanged, where the file cannot be read or holds anything else
-  //! (see mc::NETIO), and for the form KNOT; the reason is displayed with
+  //! (see mc::NETIO), and for the forms KNOT and KNOTFREE; the reason is displayed with
   //! disp
   bool read_data(std::string const& filename, bool const disp = false, int const form = RELU);
 
@@ -626,8 +679,8 @@ class KANFit
   //! parameters for another start. The KANFit is left as it is: weights()
   //! are not changed. Empty where the ranges do not have the size nin, are
   //! not finite, or have a lower bound above the upper one -- and in the
-  //! form KNOT, whose ranges are part of the network, for other ranges than
-  //! those of set_range: see initial(seed)
+  //! forms KNOT and KNOTFREE, whose ranges are part of the network, for other
+  //! ranges than those of set_range: see initial(seed)
   std::vector<double>
   initial(std::vector<double> const& xlower, std::vector<double> const& xupper,
           unsigned long long const seed = 0) const
@@ -636,7 +689,7 @@ class KANFit
     for (size_t i = 0; i < _nin; ++i)
       if (!std::isfinite(xlower[i]) || !std::isfinite(xupper[i]) || xlower[i] > xupper[i])
         return {};
-    if (_form == KNOT && (xlower != _xlo || xupper != _xup)) return {};
+    if (_knotted() && (xlower != _xlo || xupper != _xup)) return {};
     std::vector<double> wei(_nwei, 0.);
     if (options.INIT == Options::ZERO) return wei;
     if (options.INIT == Options::RANDOM)
@@ -645,22 +698,23 @@ class KANFit
       for (auto& p : wei) p = rnd.uniform(-0.5, 0.5);
       return wei;
     }
-    if (_form == KNOT) return _initial_knot(seed);
+    if (_knotted()) return _initial_knot(seed);
     wei = _initial_grid(xlower, xupper, seed);
     return _form == RELU1 ? _to_relu1(wei) : wei;
   }
 
   //! @brief Starting parameters for a fit over the ranges of the inputs of
   //! set_range ([-1,1] by default). In the forms RELU and RELU1, as
-  //! initial(xlower, xupper, seed) for these ranges. In the form KNOT and
-  //! with Options::INIT at GRID (default), the values of an edge at its
+  //! initial(xlower, xupper, seed) for these ranges. In the forms KNOT and
+  //! KNOTFREE with Options::INIT at GRID (default), the values of an edge at its
   //! knots are on a line across the range of its input, plus normal
   //! deviations of size Options::INITA/4: with a slope of either sign and of
   //! magnitude between a half and one in the hidden layers, whose values
   //! are kept within [-1,1], and between zero and one, over sqrt(n) for n
   //! inputs, in the output layer -- the nodes of the first hidden layer take
   //! most of [-1,1], and the outputs are of order one. The parameters
-  //! returned are those that Options::SQUASH turns into these values
+  //! returned are those that Options::SQUASH turns into these values; those
+  //! of the gaps of the form KNOTFREE are at zero, for uniform knots
   std::vector<double>
   initial(unsigned long long const seed = 0) const
   {
@@ -669,18 +723,18 @@ class KANFit
 
   //! @brief Bounds of the parameters, lower then upper, in the ordering of
   //! the operands (size nwei each): -1 and 1 for the values of the edges of
-  //! the hidden layers in the form KNOT with Options::SQUASH at NONE, within
-  //! which the nodes are within [-1,1]; infinite otherwise, the parameters
-  //! being free
+  //! the hidden layers in the forms KNOT and KNOTFREE with Options::SQUASH at
+  //! NONE, within which the nodes are within [-1,1]; infinite otherwise, the
+  //! parameters being free
   std::pair<std::vector<double>, std::vector<double>>
   bounds() const
   {
     double const inf = std::numeric_limits<double>::infinity();
     std::pair<std::vector<double>, std::vector<double>> bnd(std::vector<double>(_nwei, -inf),
                                                            std::vector<double>(_nwei, inf));
-    if (_form == KNOT && options.SQUASH == Options::NONE)
+    if (_knotted() && options.SQUASH == Options::NONE)
       for (size_t l = 0; l + 1 < _layers.size(); ++l)
-        for (size_t k = _off[l]; k < _off[l + 1]; ++k)
+        for (size_t k = _off[l]; k < _off[l] + _layers[l].first * _nprv(l) * (_layers[l].second + 2); ++k)
         {
           bnd.first[k]  = -1.;
           bnd.second[k] = 1.;
@@ -772,7 +826,8 @@ class KANFit
   //! @brief Position among the operands of the first parameter of each kind
   //! in layer l, followed by the position past the layer: {c, v, a, w, b,
   //! end} in the forms RELU and RELU1 -- where there is no w, and the
-  //! positions of w and b are the same -- and {values, end} in the form KNOT
+  //! positions of w and b are the same -- {values, end} in the form KNOT, and
+  //! {values, parameters of the gaps, end} in the form KNOTFREE
   std::vector<size_t>
   offsets(size_t const l) const
   {
@@ -780,12 +835,13 @@ class KANFit
       throw std::runtime_error("KANFit::offsets: no layer " + std::to_string(l) + "\n");
     size_t const E = _layers[l].first * _nprv(l), ER = E * _layers[l].second, o = _nin + _off[l];
     if (_form == KNOT) return {o, o + 2 * E + ER};
+    if (_form == KNOTFREE) return {o, o + 2 * E + ER, o + 2 * E + 2 * ER};
     size_t const EW = (_form == RELU ? ER : 0);
     return {o, o + E, o + 2 * E, o + 2 * E + ER, o + 2 * E + ER + EW, o + 2 * E + 2 * ER + EW};
   }
 
   //! @brief Stamp of the structure -- its layers, its form, the ranges of its
-  //! inputs in the form KNOT and the parameters taken or read with them: a
+  //! inputs in the forms KNOT and KNOTFREE and the parameters taken or read with them: a
   //! number that no other structure has had, drawn again whenever the
   //! structure is set, appended to, read or reset, and kept by
   //! the copies and by a KANFit it is assigned to. The options are not part
@@ -1326,13 +1382,13 @@ inline void
 KANFit<T>::_param(U const* wei, std::vector<U>& par) const
 {
   par.resize(_nrelu);
-  std::vector<U> y;
+  std::vector<U> y, d;
   for (size_t l = 0; l < _layers.size(); ++l)
   {
     size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
     U const* p = wei + _off[l];
     U *c = par.data() + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
-    if (_form != KNOT)
+    if (_form == RELU1)
     {
       // c, v, a and b as they are, w at one
       for (size_t k = 0; k < 2 * E + E * R; ++k) c[k] = p[k];
@@ -1348,17 +1404,22 @@ KANFit<T>::_param(U const* wei, std::vector<U>& par) const
     // the node is the average of its edges
     bool const hid = (l + 1 < _layers.size());
     y.resize(R + 2);
+    d.resize(R + 1);
     for (size_t e = 0; e < E; ++e)
     {
       double lo, h;
       _knots(l, e % nin, R, lo, h);
       for (size_t k = 0; k < R + 2; ++k) y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
-      _coef(y.data(), R, lo, h, hid ? 1. / double(nin) : 1., c[e], v[e], a + e * R);
-      for (size_t r = 0; r < R; ++r)
+      for (size_t r = 0; r < R; ++r) w[e * R + r] = U(1.);
+      if (_form == KNOTFREE)
       {
-        w[e * R + r] = U(1.);
-        b[e * R + r] = U(-(lo + double(r + 1) * h));
+        // knots from the parameters of their gaps, after the values of the layer
+        _gaps(p + E * (R + 2) + e * R, R, h * double(R + 1), d.data());
+        _coef_free(y.data(), d.data(), R, lo, hid ? 1. / double(nin) : 1., c[e], v[e], a + e * R, b + e * R);
+        continue;
       }
+      _coef(y.data(), R, lo, h, hid ? 1. / double(nin) : 1., c[e], v[e], a + e * R);
+      for (size_t r = 0; r < R; ++r) b[e * R + r] = U(-(lo + double(r + 1) * h));
     }
   }
 }
@@ -1370,13 +1431,13 @@ KANFit<T>::_param_tang(U const* wei, U const* dwei, std::vector<U>& par, std::ve
 {
   _param(wei, par);
   dpar.assign(_nrelu, U(0.));
-  std::vector<U> dy;
+  std::vector<U> dy, y, d, dd, ds;
   for (size_t l = 0; l < _layers.size(); ++l)
   {
     size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
     U const *p = wei + _off[l], *dp = dwei + _off[l];
     U *dc = dpar.data() + _roff[l], *dv = dc + E, *da = dv + E, *db = da + 2 * E * R;
-    if (_form != KNOT)
+    if (_form == RELU1)
     {
       for (size_t k = 0; k < 2 * E + E * R; ++k) dc[k] = dp[k];
       for (size_t k = 0; k < E * R; ++k) db[k] = dp[2 * E + E * R + k];
@@ -1393,7 +1454,35 @@ KANFit<T>::_param_tang(U const* wei, U const* dwei, std::vector<U>& par, std::ve
         size_t const m = e * (R + 2) + k;
         dy[k]          = (hid ? _dsquash(p[m], _squash(p[m])) * dp[m] : dp[m]);
       }
-      _coef(dy.data(), R, lo, h, hid ? 1. / double(nin) : 1., dc[e], dv[e], da + e * R);
+      double const gain = (hid ? 1. / double(nin) : 1.);
+      if (_form == KNOT)
+      {
+        _coef(dy.data(), R, lo, h, gain, dc[e], dv[e], da + e * R);
+        continue;
+      }
+      // Free knots: tangents dd of the gaps d, then ds of the slopes of the pieces
+      double const wid = h * double(R + 1);
+      U const *gam = p + E * (R + 2) + e * R, *dgam = dp + E * (R + 2) + e * R;
+      y.resize(R + 2);
+      d.resize(R + 1);
+      dd.resize(R + 1);
+      ds.resize(R + 1);
+      for (size_t k = 0; k < R + 2; ++k) y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
+      _gaps(gam, R, wid, d.data());
+      U sum(0.);
+      for (size_t r = 0; r < R; ++r) sum += d[r] * dgam[r] * (1. / wid);
+      for (size_t r = 0; r < R; ++r) dd[r] = d[r] * (dgam[r] - sum);
+      dd[R] = d[R] * sum * (-1.);
+      for (size_t k = 0; k <= R; ++k) ds[k] = ((dy[k + 1] - dy[k]) - (y[k + 1] - y[k]) / d[k] * dd[k]) / d[k];
+      dv[e] = ds[0] * gain;
+      dc[e] = (dy[0] - ds[0] * lo) * gain;
+      U dt(0.);
+      for (size_t r = 1; r <= R; ++r)
+      {
+        dt += dd[r - 1];
+        da[e * R + r - 1] = (ds[r] - ds[r - 1]) * gain;
+        db[e * R + r - 1] = dt * (-1.);
+      }
     }
   }
 }
@@ -1403,13 +1492,13 @@ template <typename U>
 inline void
 KANFit<T>::_param_adj(U const* wei, U const* adjpar, U* adjwei) const
 {
-  std::vector<U> gy;
+  std::vector<U> gy, y, d, gs, gd;
   for (size_t l = 0; l < _layers.size(); ++l)
   {
     size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
     U const *p = wei + _off[l], *gc = adjpar + _roff[l], *gv = gc + E, *ga = gv + E, *gb = ga + 2 * E * R;
     U* g = adjwei + _off[l];
-    if (_form != KNOT)
+    if (_form == RELU1)
     {
       for (size_t k = 0; k < 2 * E + E * R; ++k) g[k] = gc[k];
       for (size_t k = 0; k < E * R; ++k) g[2 * E + E * R + k] = gb[k];
@@ -1423,15 +1512,54 @@ KANFit<T>::_param_adj(U const* wei, U const* adjpar, U* adjwei) const
       double lo, h;
       _knots(l, e % nin, R, lo, h);
       double const gain = (hid ? 1. / double(nin) : 1.);
-      gy[0] = gc[e] * (gain * (1. + lo / h)) - gv[e] * (gain / h);
-      gy[1] = gv[e] * (gain / h) - gc[e] * (gain * lo / h);
-      for (size_t k = 2; k < R + 2; ++k) gy[k] = U(0.);
-      for (size_t r = 1; r <= R; ++r)
+      if (_form == KNOTFREE)
       {
-        U const t = ga[e * R + r - 1] * (gain / h);
-        gy[r + 1] += t;
-        gy[r] -= t * 2.;
-        gy[r - 1] += t;
+        // Adjoints gs of the slopes of the pieces and gd of the gaps, from
+        // those of c, v, a and b; then those of the values and of the
+        // parameters of the gaps
+        double const wid = h * double(R + 1);
+        U const* gam = p + E * (R + 2) + e * R;
+        U* gg        = g + E * (R + 2) + e * R;
+        y.resize(R + 2);
+        d.resize(R + 1);
+        for (size_t k = 0; k < R + 2; ++k) y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
+        _gaps(gam, R, wid, d.data());
+        gs.assign(R + 1, U(0.));
+        gd.assign(R + 1, U(0.));
+        gy.assign(R + 2, U(0.));
+        gs[0] = gv[e] * gain - gc[e] * (gain * lo);
+        gy[0] = gc[e] * gain;
+        U acc(0.);
+        for (size_t r = R; r >= 1; --r)
+        {
+          gs[r] += ga[e * R + r - 1] * gain;
+          gs[r - 1] -= ga[e * R + r - 1] * gain;
+          acc -= gb[e * R + r - 1];
+          gd[r - 1] += acc;
+        }
+        U sum(0.);
+        for (size_t k = 0; k <= R; ++k)
+        {
+          U const t = gs[k] / d[k];
+          gy[k + 1] += t;
+          gy[k] -= t;
+          gd[k] -= (y[k + 1] - y[k]) / d[k] * t;
+          sum += d[k] * gd[k] * (1. / wid);
+        }
+        for (size_t r = 0; r < R; ++r) gg[r] = d[r] * (gd[r] - sum);
+      }
+      else
+      {
+        gy[0] = gc[e] * (gain * (1. + lo / h)) - gv[e] * (gain / h);
+        gy[1] = gv[e] * (gain / h) - gc[e] * (gain * lo / h);
+        for (size_t k = 2; k < R + 2; ++k) gy[k] = U(0.);
+        for (size_t r = 1; r <= R; ++r)
+        {
+          U const t = ga[e * R + r - 1] * (gain / h);
+          gy[r + 1] += t;
+          gy[r] -= t * 2.;
+          gy[r - 1] += t;
+        }
       }
       for (size_t k = 0; k < R + 2; ++k)
       {

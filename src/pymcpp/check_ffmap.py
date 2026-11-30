@@ -574,5 +574,65 @@ for what, call in (("set_data of a KAN", lambda: FK.set_data(KD.data, mc.KANFit.
         check("KNOT: %s raises ValueError" % what, True, True)
 check("KNOT: read_data is refused, the KANFit unchanged", (FK.read_data(os.path.join(data, "dict_kan_scaled.pt"), form=mc.KANFit.KNOT), FK.form, FK.nwei), (False, mc.KANFit.KNOT, 87))
 
+section("N. KANFit: the form KNOTFREE (knots from the parameters of their gaps)")
+
+FF = mc.KANFit(2, [(3, 4), (3, 2), (1, 3)], mc.KANFit.KNOTFREE)
+FF.set_range([0., -2.], [1., 3.])
+check("form, sizes, positions", (FF.form, FF.nwei, FF.offsets(1)), (mc.KANFit.KNOTFREE, 6*10 + 9*6 + 3*8, [62, 98, 116]))
+FK.options.SQUASH = mc.KANFit.Options.TANH
+wf = []
+for l in range(3):
+    ok_, oe_ = [k - 2 for k in FK.offsets(l)]
+    wf += wn[ok_:oe_] + [0.] * (FF.offsets(l)[2] - FF.offsets(l)[1])
+check("parameters of the gaps at zero: the network of the form KNOT", FF.eval(xn + wf)[0], FK.eval(xn + wn)[0], 1e-13)
+
+def gaps_eval(F, x, w):
+    """the network on its own, knots from the parameters of their gaps"""
+    u = list(x)
+    for l, (nnod, R) in enumerate(F.layers):
+        nin = len(u); hid = l + 1 < F.nlay; o = [k - F.nin for k in F.offsets(l)]; y = [0.] * nnod
+        for e in range(nnod * nin):
+            i = e % nin
+            lo, up = (F.xlower[i], F.xupper[i]) if l == 0 else (-1., 1.)
+            g = [math.exp(t) for t in w[o[1] + e * R:o[1] + (e + 1) * R]] + [1.]
+            t = [lo]
+            for d in g: t.append(t[-1] + (up - lo) * d / sum(g))
+            k = 0
+            while k < R and u[i] >= t[k + 1]: k += 1
+            v = [w[o[0] + e * (R + 2) + k + m] for m in (0, 1)]
+            if hid: v = [math.tanh(z) for z in v]
+            y[e // nin] += (v[0] + (u[i] - t[k]) / (t[k + 1] - t[k]) * (v[1] - v[0])) / (nin if hid else 1.)
+        u = y
+    return u
+
+wg = [1.2 * math.cos(0.5 + 1.3 * i + 0.01 * i * i) for i in range(FF.nwei)]
+check("values against the interpolation of the values at the knots", FF.eval(xn + wg)[0], gaps_eval(FF, xn, wg)[0], 1e-12)
+KK = mc.KAN(); KK.set_data(FF.data(wg))
+check("the KAN of data(wei)", kan_eval(KK, xn)[0], FF.eval(xn + wg)[0], 1e-12)
+Jg = FF.grad(xn + wg)[0]
+fd = []
+for i in range(0, FF.nvar, 5):
+    vp = xn + wg; vm = xn + wg; vp[i] += 1e-6; vm[i] -= 1e-6
+    fd.append(abs((FF.eval(vp)[0] - FF.eval(vm)[0]) / 2e-6 - Jg[i]))
+check("Jacobian by passes against differences", max(fd), 0., 1e-6)
+d = [math.sin(0.7 * i) for i in range(FF.nvar)]
+check("tangent pass", FF.tang(xn + wg, d)[0], sum(a * b for a, b in zip(Jg, d)), 1e-11)
+check("adjoint pass", dist(FF.adj(xn + wg, [2.]), [2. * a for a in Jg]), 0., 1e-11)
+G = mc.FFGraph()
+Z = G.add_vars(2); P = G.add_vars(FF.nwei)
+Op = mc.FFKANFit()
+Y = Op(Z, P, FF)
+Op.KANFit.options.ADJOINT = True
+Jd, ops = jacobian(G, Y, Z + P, xn + wg, backward=True)
+check("gradient in a DAG with ADJOINT", dist(Jd[0], Jg), 0., 1e-11)
+p0 = FF.initial(3)
+o = [k - 2 for k in FF.offsets(0)]
+check("initial(seed): the values of the form KNOT, parameters of the gaps at zero", (p0[o[0]:o[1]] == FK.initial(3)[:36], set(p0[o[1]:o[2]])), (True, {0.}))
+try:
+    FF.set_data(KD.data, mc.KANFit.KNOTFREE)
+    check("set_data of a KAN raises ValueError", False, True)
+except ValueError:
+    check("set_data of a KAN raises ValueError", True, True)
+
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)
