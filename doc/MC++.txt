@@ -16,7 +16,7 @@ Version 5 of MC++ supports:
 - <b>Expression trees</b> (\ref page_FFUNC): construction of factorable functions as DAGs, with common-subexpression elimination; differentiation in both forward and reverse accumulation modes; evaluation in any of the arithmetics below; vectorized and multi-threaded evaluation over many points.  Also: \ref page_FFEXPR, \ref page_FFDEP and \ref page_FFINV.
 - <b>Decomposition</b> (\ref page_SLIFT): recursive decomposition of factorable expressions into linear/polynomial subexpressions and transcendental operations, the basis for tailored relaxation and reformulation strategies.
 - <b>Nested expression trees</b>: a DAG as an operation of another DAG, to enable tailored bounding strategies.
-- <b>External operations</b>: user-defined operations with their own evaluation and differentiation rules -- the mechanism CRONOS uses to embed differential-equation solvers.
+- <b>External operations</b> (\ref sec_FFUNC_ext): user-defined operations with their own evaluation and differentiation rules -- the mechanism CRONOS uses to embed differential-equation solvers. Operations on an object -- a network, an expression tree, a solver -- are built in layers (\ref sec_FFUNC_obj): mc::FFHOME for the object, mc::FFEXTERN for its bounds and relaxations, and mc::FFMAP for a complete operation on any object that is a function of its operands.
 .
 
 The bounding arithmetics, each a header that can be used on its own or through the DAGs:

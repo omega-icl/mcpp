@@ -89,6 +89,19 @@ Polyhedral and ellipsoidal images
 Machine-learning models
 -----------------------
 
+Each model comes with the operation that embeds it in a DAG. ``FFANN``, ``FFKAN``, ``FFANNFit`` and
+``FFKANFit`` are one and the same class of operation in MC++ -- ``FFMAP``, the operation on an object that is
+a function of its operands -- on four classes of object; ``FFDAGEXT`` is the operation on an expression tree
+(``DAGEXT``), which it differentiates symbolically. They share what their common base classes give them:
+
+* the object has one home per DAG -- a copy made at its first insertion there, shared by all the operations on
+  it and reached from an operation as ``Op.ANN``, ``Op.KAN``, ``Op.ANNFit``, ``Op.KANFit`` or ``Op.DAGEXT``
+  (``FFHOME`` in MC++);
+* the relaxations of the operation are selected with ``Op.options.RELAX`` (``FFEXTERN`` in MC++).
+
+A new class of operation is defined in C++: see "How do I define an external operation on an object?" in the
+documentation of MC++.
+
 .. autosummary::
    :toctree: generated
    :nosignatures:

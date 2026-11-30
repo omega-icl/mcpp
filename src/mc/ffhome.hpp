@@ -60,6 +60,24 @@ struct ffhome_nooptions
 //! (mc::FFANN), an expression tree (mc::FFDAGEXT), a solver (CANON's
 //! FFNLPSLV) -- and options of type OPT for the operations on it.
 //!
+//! <b>Layers.</b> The operations on an object are built in layers,
+//! each a base of the next (see also \ref sec_FFUNC_obj):
+//! - mc::FFOp, an operation of a DAG: operands, results, evaluation,
+//!   differentiation. An external operation without an object derives from
+//!   it directly;
+//! - mc::FFHOME<O,OPT>, this class: the object of the operation and the
+//!   options of the operations on it, with one home per object and per DAG.
+//!   An operation that has an object but no bounds or relaxations derives
+//!   from it directly, as CANON's FFNLPSLV does;
+//! - mc::FFEXTERN<T,O>: the bounds and relaxations of the operation, drawn
+//!   from evaluations of the object in the arithmetics of MC++. A class of
+//!   operations with an evaluation and a differentiation of its own derives
+//!   from it, as mc::FFDAGEXT does;
+//! - mc::FFMAP<T,MAP>, a complete operation derived from mc::FFEXTERN for
+//!   any object that is a function of its operands: nothing is left to
+//!   write but the members of the object. mc::FFANN, mc::FFKAN, mc::FFANNFit
+//!   and mc::FFKANFit are mc::FFMAP on four classes of object.
+//!
 //! <b>Home of an object in a DAG.</b> A class of operations that calls
 //! _attach before an insertion gives its object a home in the DAG: the
 //! object -- a copy made for that DAG, or the object itself, according to

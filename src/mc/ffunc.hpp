@@ -856,6 +856,155 @@ the independent variables. The hooks are not called by the legacy engines
 selected with MC__DAG_FADIFF and MC__DAG_BADIFF.
 
 
+\section sec_FFUNC_obj How do I define an external operation on an object?
+
+The norm above is an operation without data. Many external operations act on
+an object instead -- a neural network, an expression tree, the solver of a
+problem -- and MC++ provides for them in layers, each a base class of the next:
+
+- mc::FFOp is an operation of a DAG: operands, results, evaluation and
+  differentiation. An operation without an object derives from it, as
+  mc::FFnorm2 above.
+- mc::FFHOME<O,OPT> adds the object, of class O, and the options of the
+  operations on it, with one <i>home</i> per object and per DAG: one copy of
+  the object for all the operations on it in that DAG, found again by the stamp
+  of its content, with options that may be changed after the insertion. An
+  operation that has an object but no bounds or relaxations derives from it:
+  the solution of a nonlinear program in CANON (FFNLPSLV) does.
+- mc::FFEXTERN<T,O> adds the bounds and relaxations of the operation for the
+  interval type T: the choice of relaxations (mc::FFEXTERN_OPTIONS::RELAX --
+  interval bounds, McCormick relaxations, spectral bounds, Chebyshev or
+  superposition models, or the polyhedral image of the object itself) and the
+  cuts of the polyhedral image of the DAG that they give, from evaluations of
+  the object in the matching arithmetics. A class of operations with an
+  evaluation and a differentiation of its own derives from it: mc::FFDAGEXT, the
+  operation on an expression tree, which differentiates the tree symbolically
+  into another such operation.
+- mc::FFMAP<T,MAP> is a complete operation, derived from mc::FFEXTERN, for any
+  object that is a function of its operands -- a <i>map</i>. Its evaluation in
+  every arithmetic, its backward propagation, its relaxations and its
+  differentiation are generated from the members of the object, so that there
+  is no operation class to write. mc::FFANN, mc::FFKAN, mc::FFANNFit and
+  mc::FFKANFit are mc::FFMAP on four classes of object; its derivative
+  operations mc::FFGradMAP, mc::FFTanMAP and mc::FFAdjMAP ask the object for
+  its Jacobian, its directional derivative and its adjoint.
+
+Which one to use follows from what the operation needs: mc::FFOp where there is
+no object; mc::FFHOME where there is one but nothing to relax; mc::FFEXTERN
+where the operation is relaxed and evaluates or differentiates in a way of its
+own; and no operation class at all, only a map, for a function of its
+operands.
+
+As an illustration of the last case, here is the 2-norm again, as a map of
+\f$n\f$ operands. The class holds what mc::FFMAP asks of a map (see mc::FFMAP
+for the list):
+
+\code
+      class Norm2
+      {
+        size_t _n, _uid;
+        // Expression tree of the map itself, for its polyhedral image with
+        // auxiliary variables
+        mc::FFGraph _dag;
+        std::vector<mc::FFVar> _varin, _varout;
+        void _tree()
+          {
+            _varin = _dag.add_vars( _n );
+            _varout.resize( 1 );
+            eval( _varin.data(), _varout.data() );
+          }
+
+      public:
+        // Whether differentiation inserts the directional derivative and the
+        // adjoint in place of the Jacobian
+        struct Options { bool TANGENT = false, ADJOINT = false; } options;
+
+        explicit Norm2( size_t const n )
+          : _n( n ), _uid( mc::ffhome_uid() ) { _tree(); }
+        // A DAG holds a copy of the map: same content, same stamp
+        Norm2( Norm2 const& other )
+          : _n( other._n ), _uid( other._uid ), options( other.options ) { _tree(); }
+
+        // Sizes, stamp of the content, name of the operation
+        size_t nvar() const { return _n; }    // operands
+        size_t nout() const { return 1; }     // results
+        size_t nwei() const { return 0; }     // parameters held by the object
+        size_t uid()  const { return _uid; }
+        static std::string tag() { return "NORM2"; }
+        std::vector<mc::FFVar> const& varin() const { return _varin; }
+
+        // Evaluation in the arithmetics of MC++
+        template< typename U >
+        void eval( U const* x, U* y ) const
+          {
+            U s = mc::Op<U>::sqr( x[0] );
+            for( size_t i=1; i<_n; ++i ) s += mc::Op<U>::sqr( x[i] );
+            y[0] = mc::Op<U>::sqrt( s );
+          }
+        // Polyhedral image with auxiliary variables: that of its expression tree
+        void eval( mc::PolVar<I> const* x, mc::PolVar<I>* y )
+          {
+            std::vector<mc::PolVar<I>> vx( x, x+_n ), vy( 1 );
+            _dag.eval( _varout, vy, _varin, vx );
+            y[0] = vy[0];
+          }
+        // Backward propagation of interval bounds: none here
+        bool reval( I* x, I* y ) const { return true; }
+
+        // Jacobian, directional derivative and adjoint, in the same arithmetics
+        template< typename U >
+        void grad( U const* x, U* J, U* y = nullptr ) const
+          {
+            U r; eval( x, &r ); if( y ) y[0] = r;
+            for( size_t i=0; i<_n; ++i ) J[i] = x[i] / r;
+          }
+        template< typename U >
+        void tang( U const* x, U const* dx, U* dy, U* y = nullptr ) const
+          {
+            U r; eval( x, &r ); if( y ) y[0] = r;
+            dy[0] = x[0] * dx[0] / r;
+            for( size_t i=1; i<_n; ++i ) dy[0] += x[i] * dx[i] / r;
+          }
+        template< typename U >
+        void adj( U const* x, U const* ay, U* ax, U* y = nullptr ) const
+          {
+            U r; eval( x, &r ); if( y ) y[0] = r;
+            for( size_t i=0; i<_n; ++i ) ax[i] = ay[0] * x[i] / r;
+          }
+      };
+\endcode
+
+with <a>I</a> the interval type. The operation is then mc::FFMAP on that class,
+and it is used as any other:
+
+\code
+      typedef mc::FFMAP<I,Norm2> FFnorm2;
+
+      mc::FFGraph DAG;
+      std::vector<mc::FFVar> X = DAG.add_vars( 3 );
+      Norm2 norm( 3 );
+      FFnorm2 Op;
+      mc::FFVar F = Op( X, &norm )[0] * X[0];
+\endcode
+
+The DAG holds a copy of <a>norm</a>, reached with <a>Op.map()</a>. The
+function \f$F\f$ can be evaluated in double precision, bounded with intervals
+or McCormick relaxations, and relaxed into a polyhedral image as a function
+made of intrinsic operations would be; <a>Op.options.RELAX</a> selects the
+relaxations of the operation, those of mc::FFEXTERN. Its differentiation with
+mc::FFGraph::FAD or mc::FFGraph::BAD inserts the operation GradNORM2, the
+Jacobian of the map, or TanNORM2 and AdjNORM2 once
+<a>Op.map().options.TANGENT</a> and <a>ADJOINT</a> are set. The complete
+example is in <tt>test/DAG/DAG_doxygen_map.cpp</tt>.
+
+One member deserves attention: the overload of <a>eval</a> for mc::PolVar. The
+relaxation AUX of mc::FFEXTERN builds the polyhedral image of the map itself,
+with one auxiliary variable per operation of the map, and needs an expression
+tree of the map for that -- hence the tree that the class keeps, and its
+variables <a>varin()</a>. The member template cannot serve: applied to
+mc::PolVar it has no tree to refer to, and fails.
+
+
 \section sec_FFUNC_err What errors may I encounter while creating or
 manipulating the DAG of a factorable function?
 

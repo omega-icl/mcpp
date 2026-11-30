@@ -453,6 +453,14 @@ far: `c`, `v` and `a_r`, `w_r`, `b_r` of each term, as the dictionaries have the
   `Home::aux` keeps what the operations of a class share on the object (a cache of solutions, the tree of
   a Jacobian).  `FFEXTERN<T, O>::Options` is `FFEXTERN_OPTIONS<T, O>`, now at namespace scope, and
   `ffextern_uid()` is `ffhome_uid()`.
+* Documentation: the layers of the operations on an object -- `FFOp`, `FFHOME` (the object and its home),
+  `FFEXTERN` (bounds and relaxations), `FFMAP` (a complete operation on any object that is a function of
+  its operands), with `FFDAGEXT` beside it -- are stated in the comments of these classes, with what each
+  asks of the object, and in a new section of the page on expression trees, "How do I define an external
+  operation on an object?".  Its example, the 2-norm as a map, is `test/DAG/DAG_doxygen_map.cpp`.  The
+  comment of `FFMAP` said that `grad`, `tang` and `adj` were needed in double precision only; they are member
+  templates in the arithmetics of the operation, and a map also provides `varin()` and an evaluation of its
+  own expression tree in `PolVar` for the relaxation `AUX`.
 
 ### DAG evaluation
 

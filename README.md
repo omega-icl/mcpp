@@ -33,7 +33,9 @@ Version 5 of MC++ supports:
   transcendental operations, the basis for tailored relaxation and reformulation strategies.
 * **Nested expression trees**: a DAG as an operation of another DAG, to enable tailored bounding strategies.
 * **External operations**: user-defined operations with their own evaluation and differentiation rules -- the
-  mechanism CRONOS uses to embed differential-equation solvers.
+  mechanism CRONOS uses to embed differential-equation solvers.  Operations on an object -- a network, an
+  expression tree, a solver -- are built in layers: `FFHOME` for the object, `FFEXTERN` for its bounds and
+  relaxations, and `FFMAP` for a complete operation on any object that is a function of its operands.
 
 The bounding arithmetics, each a header that can be used on its own or through the DAGs:
 

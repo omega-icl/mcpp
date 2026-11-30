@@ -27,26 +27,64 @@ class ANN;
 template <typename T>
 class ANNFit;
 
-//! @brief C++ class defining networks as external DAG operations in MC++.
+//! @brief C++ class defining a function of its operands, held by an object,
+//! as an external DAG operation in MC++
 ////////////////////////////////////////////////////////////////////////
-//! mc::FFMAP is a C++ class for defining a network -- a map from its
-//! inputs to its outputs held by an object of class MAP -- as an external
-//! DAG operation in MC++: mc::FFANN<T> is mc::FFMAP<T, mc::ANN<T>>, for a
-//! multilayer perceptron, and mc::FFKAN<T> is mc::FFMAP<T, mc::KAN<T>>, for
-//! a Kolmogorov-Arnold network. As any mc::FFEXTERN, the operation has the
-//! network as its home object in the DAG, and is evaluated by the network
-//! in the arithmetics of MC++. The class MAP provides, as mc::ANN and
-//! mc::KAN do:
-//! - nvar(), the number of operands of the map -- the inputs of a network, or
-//!   its inputs followed by its weights where these are variables
-//!   (mc::ANNFit) -- nout(), nwei() and uid(), and the static tag(), the name
-//!   of the operation;
-//! - eval(U const* x, U* y) in the arithmetics U of mc::FFEXTERN, and
-//!   reval(T* x, T* y), the backward propagation of interval bounds;
-//! - grad(x, J, y), tang(x, dx, dy, y) and adj(x, ay, ax, y) in double
-//!   precision, for the operations mc::FFGradMAP, mc::FFTanMAP and
-//!   mc::FFAdjMAP that the differentiation of the DAG inserts -- the last
-//!   two where its options TANGENT and ADJOINT are set;
+//! mc::FFMAP is the external operation on a map: an object of class MAP
+//! that is a function from n operands to m results. It is a complete
+//! operation, generated from the members of the object alone -- its
+//! evaluation in the arithmetics of MC++, its bounds and relaxations, its
+//! backward propagation and its differentiation -- so that a new class of
+//! object needs no operation class. mc::FFANN<T> is mc::FFMAP<T,
+//! mc::ANN<T>>, for a multilayer perceptron; mc::FFKAN<T> is mc::FFMAP<T,
+//! mc::KAN<T>>, for a Kolmogorov-Arnold network; and mc::FFANNFit<T> and
+//! mc::FFKANFit<T> are mc::FFMAP on mc::ANNFit<T> and mc::KANFit<T>, the
+//! same networks with their weights among the operands. Nothing in mc::FFMAP
+//! is particular to networks: see test/DAG/DAG_doxygen_map.cpp for the
+//! 2-norm as a map, and \ref sec_FFUNC_obj.
+//!
+//! <b>Layers.</b> mc::FFMAP derives from mc::FFEXTERN<T,MAP>, which gives
+//! it the relaxations of the operation and their options (Options::RELAX),
+//! itself derived from mc::FFHOME, which gives the map one home per DAG:
+//! the copy that the DAG holds (policy COPY) or the object given, shared by
+//! every operation on that map in that DAG and reached with map(). The
+//! derivative operations mc::FFGradMAP, mc::FFTanMAP and mc::FFAdjMAP are
+//! three further classes on mc::FFEXTERN<T,MAP>, in the same home. Where
+//! an operation is not a function evaluated by its object in this way --
+//! an expression tree differentiated symbolically (mc::FFDAGEXT), the
+//! solution of a problem (CANON's FFNLPSLV) -- it is a class of its own on
+//! mc::FFEXTERN or mc::FFHOME.
+//!
+//! <b>What the map provides.</b> The class MAP has, as mc::ANN, mc::KAN,
+//! mc::ANNFit and mc::KANFit do:
+//! - nvar(), the number of operands -- the inputs of a network, or its
+//!   inputs followed by its weights where these are variables -- nout(), the
+//!   number of results, and nwei(), the number of parameters that the
+//!   object holds (for the estimate of the cost of a pass);
+//! - the static tag(), the name of the operation, and optionally uid(), a
+//!   stamp of the content of the object by which a DAG finds it again (see
+//!   mc::ffhome_uid; its address otherwise);
+//! - eval(U const* x, U* y) as a member template, for the arithmetics U in
+//!   which the operation is evaluated: double, mc::FADType<double>, T,
+//!   mc::McCormick<T>, mc::Specbnd<T>, mc::SCVar<T>, mc::SupVar,
+//!   mc::OCVar;
+//! - varin() and eval(mc::PolVar<T> const* x, mc::PolVar<T>* y), an
+//!   expression tree of the function and its evaluation, for the relaxation
+//!   AUX of mc::FFEXTERN;
+//! - reval(T* x, T* y), the backward propagation of interval bounds: true
+//!   unless it finds the bounds inconsistent, and true without doing
+//!   anything is valid;
+//! - grad(x, J, y = nullptr), tang(x, dx, dy, y = nullptr) and adj(x, ay,
+//!   ax, y = nullptr) as member templates in the same arithmetics, for the
+//!   operations mc::FFGradMAP, mc::FFTanMAP and mc::FFAdjMAP that the
+//!   differentiation of the DAG inserts: the Jacobian (row-major, the
+//!   derivative of result k in operand i at k*nvar()+i), the derivative
+//!   along the direction dx, and the product of the transposed Jacobian
+//!   with the weights ay of the results; each returns the values in y if
+//!   given;
+//! - options.TANGENT and options.ADJOINT, whether the forward and backward
+//!   differentiation insert mc::FFTanMAP and mc::FFAdjMAP -- one pass per
+//!   sweep -- in place of the whole Jacobian mc::FFGradMAP;
 //! - copy construction, for the policy COPY.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename MAP>
@@ -433,11 +471,17 @@ class FFMAP
   }
 };
 
-//! @brief C++ class defining gradient of neural networks as external DAG
-//! operations in MC++.
+//! @brief C++ class defining the Jacobian of a map as an external DAG
+//! operation in MC++
 ////////////////////////////////////////////////////////////////////////
-//! mc::FFGradMAP is a C++ class for defining gradient of neural
-//! networks as external DAG operations in MC++.
+//! mc::FFGradMAP is the Jacobian of an mc::FFMAP as an external DAG
+//! operation: its operands are those of the map, and its results are the
+//! derivatives of result k in operand i at position k*nvar()+i, evaluated
+//! by the member grad of the map in the arithmetics of MC++. It is inserted
+//! by the symbolic differentiation of mc::FFMAP (mc::FFOp::deriv) and can
+//! also be defined directly. Like mc::FFMAP, it derives from
+//! mc::FFEXTERN<T,MAP>, for its bounds and relaxations, and shares the home
+//! of the map in the DAG. It has no derivative of its own.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename MAP>
 class FFGradMAP
@@ -666,17 +710,18 @@ class FFGradMAP
   }
 };
 
-//! @brief C++ class defining directional derivatives of neural networks as
-//! external DAG operations in MC++.
+//! @brief C++ class defining the directional derivative of a map as an
+//! external DAG operation in MC++
 ////////////////////////////////////////////////////////////////////////
-//! mc::FFTanMAP is a C++ class for defining the directional derivative
-//! of a neural network as an external DAG operation in MC++: its
-//! operands are the inputs of the network followed by a direction of
-//! the same size, and its results are the derivatives of the outputs
-//! of the network along that direction, evaluated in a single forward
-//! pass. It is inserted by the forward symbolic differentiation of
-//! mc::FFMAP when the option TANGENT of the network is set (FFOp::tangent),
-//! and can also be defined directly. It has no derivative of its own.
+//! mc::FFTanMAP is the directional derivative of an mc::FFMAP as an
+//! external DAG operation: its operands are those of the map followed by a
+//! direction of the same size, and its results are the derivatives of the
+//! results of the map along that direction, evaluated in a single forward
+//! pass by the member tang of the map. It is inserted by the forward
+//! symbolic differentiation of mc::FFMAP when the option TANGENT of the
+//! map is set (mc::FFOp::tangent), and can also be defined directly. Like
+//! mc::FFMAP, it derives from mc::FFEXTERN<T,MAP> and shares the home of
+//! the map in the DAG. It has no derivative of its own.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename MAP>
 class FFTanMAP
@@ -972,18 +1017,19 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
   }
 }
 
-//! @brief C++ class defining adjoints of neural networks as external
-//! DAG operations in MC++.
+//! @brief C++ class defining the adjoint of a map as an external DAG
+//! operation in MC++
 ////////////////////////////////////////////////////////////////////////
-//! mc::FFAdjMAP is a C++ class for defining the adjoint of a neural
-//! network as an external DAG operation in MC++: its operands are the
-//! inputs of the network followed by one weight per output, and its
-//! results are the derivatives of the weighted sum of the outputs with
-//! respect to the inputs -- the product of the transposed Jacobian with
-//! the weights -- evaluated in a single backward pass. It is inserted
-//! by the backward symbolic differentiation of mc::FFMAP when
-//! the option ADJOINT of the network is set (FFOp::adjoint), and can also be
-//! defined directly. It has no derivative of its own.
+//! mc::FFAdjMAP is the adjoint of an mc::FFMAP as an external DAG
+//! operation: its operands are those of the map followed by one weight per
+//! result, and its results are the derivatives of the weighted sum of the
+//! results of the map with respect to its operands -- the product of the
+//! transposed Jacobian with the weights -- evaluated in a single backward
+//! pass by the member adj of the map. It is inserted by the backward
+//! symbolic differentiation of mc::FFMAP when the option ADJOINT of the map
+//! is set (mc::FFOp::adjoint), and can also be defined directly. Like
+//! mc::FFMAP, it derives from mc::FFEXTERN<T,MAP> and shares the home of
+//! the map in the DAG. It has no derivative of its own.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename MAP>
 class FFAdjMAP

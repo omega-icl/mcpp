@@ -505,11 +505,23 @@ struct lt_DAGEXT
   }
 };
 
-//! @brief C++ class defining expression tree as external DAG operations in
-//! MC++.
+//! @brief C++ class defining an expression tree as an external DAG operation
+//! in MC++
 ////////////////////////////////////////////////////////////////////////
-//! mc::FFDAGEXT is a C++ class for defining expression trees as
-//! external DAG operations in MC++.
+//! mc::FFDAGEXT is the external operation on an expression tree
+//! (mc::DAGEXT): a DAG as a single operation of another DAG, bounded and
+//! relaxed as a whole.
+//!
+//! <b>Layers.</b> mc::FFDAGEXT derives from mc::FFEXTERN<T,mc::DAGEXT<T>>,
+//! which gives it the relaxations of the operation and their options, itself
+//! derived from mc::FFHOME, which gives the tree one home per DAG (see
+//! \ref sec_FFUNC_obj). It is a class of its own beside mc::FFMAP, the
+//! operation on an object that is a function of its operands, because of
+//! its differentiation: where mc::FFMAP inserts an operation that asks the
+//! object for its Jacobian, directional derivative or adjoint, mc::FFDAGEXT
+//! differentiates the tree symbolically, and its derivative is another
+//! mc::FFDAGEXT, on a tree derived from the first and kept in its home --
+//! sparse, bounded and relaxed like any tree, and differentiable again.
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class FFDAGEXT

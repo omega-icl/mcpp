@@ -178,16 +178,45 @@ struct FFEXTERN_OPTIONS
   typename SupModel<PWLU>::Options PWLSUP;
 };
 
-//! @brief C++ class defining external DAG operations in MC++ for template-type
-//! objects
+//! @brief C++ base class of the external DAG operations on an object that
+//! have bounds and relaxations
 ////////////////////////////////////////////////////////////////////////
-//! mc::FFEXTERN is a C++ class for defining an external DAG operations
-//! in MC++ for a generic template-type object O. The other template
-//! parameter T specifies the type for interval arithmetic.
+//! mc::FFEXTERN is the base class of the external operations on an object
+//! of type O that MC++ bounds and relaxes, for the interval type T. It is
+//! the middle one of three layers (see also \ref sec_FFUNC_obj):
+//! - its base mc::FFHOME<O,OPT> gives the object and the options of the
+//!   operations on it one home per object and per DAG, shared by all the
+//!   operations on that object in that DAG;
+//! - mc::FFEXTERN<T,O> adds the relaxation of the operation: the options
+//!   FFEXTERN_OPTIONS -- which relaxations (RELAX) and how -- and what turns
+//!   evaluations of the object into the polyhedral image of the operation
+//!   (_resize_relax, _propagate_relax, _backpropagate_relax), with the cuts
+//!   of each relaxation and their work arrays;
+//! - a class derived from it defines the operation: its operands and
+//!   results, its evaluation (mc::FFOp::feval, reval), its differentiation
+//!   (mc::FFOp::deriv, tangent, adjoint) and its name. mc::FFMAP does so for
+//!   any object that is a function of its operands, from the members of the
+//!   object alone; mc::FFDAGEXT does so for an expression tree, which it
+//!   differentiates symbolically.
 //!
-//! The object and the options of the operations -- the relaxation options
-//! FFEXTERN_OPTIONS -- have one home per object and per DAG, shared by all
-//! the operations on that object in that DAG: see mc::FFHOME.
+//! mc::FFEXTERN defines no operation and is not inserted in a DAG itself.
+//! An operation that has an object but no relaxation derives from
+//! mc::FFHOME (CANON's FFNLPSLV), and one without an object from mc::FFOp.
+//!
+//! <b>What the object provides.</b> The relaxations call the object, each
+//! in its arithmetic: for an operation with n operands and m results,
+//! - eval(U const* x, U* y), with x of size n and y of size m, for U = T
+//!   (relaxation INT), mc::McCormick<T> (MC), mc::Specbnd<T> (SB),
+//!   mc::SCVar<T> (SCM), mc::SupVar<mc::PWCU> (PWCS) and
+//!   mc::SupVar<mc::PWLU> (PWLS): a member template does for all of them;
+//! - for the relaxation AUX, the polyhedral image of the object itself with
+//!   auxiliary variables: varin(), the variables of an expression tree of
+//!   the function that the object holds, and eval(mc::PolVar<T> const* x,
+//!   mc::PolVar<T>* y), which evaluates that tree. This is an overload of
+//!   its own: a member template applied to mc::PolVar<T> has no tree to
+//!   refer to, and fails;
+//! - grad(double const* x, double* J, double* y), the Jacobian (row-major)
+//!   and the values, for the cuts of the relaxation SB.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename O>
 class FFEXTERN
