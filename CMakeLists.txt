@@ -56,9 +56,29 @@ set_property(CACHE MC_INTERVAL_LIBRARY PROPERTY STRINGS BOOST PROFIL FILIB
 # Python 3 Configuration CUSTOM_PYTHON_PATH may be either: * an executable, e.g.
 # /path/to/.venv/bin/python * a virtual-environment/root directory, e.g.
 # /path/to/.venv Leave empty to let CMake find Python.
+# Of type PATH: CMake then turns a relative path given on the command line into
+# an absolute one, taken from the directory cmake was run in. Left relative, it
+# would be read from the BUILD directory when the build regenerates its files
+# after a change of CMakeLists.txt, and no longer be found. A value that an
+# earlier configuration left relative in the cache is resolved here, against the
+# source directory, then the build directory, and stored absolute.
 set(CUSTOM_PYTHON_PATH
     ""
-    CACHE STRING "Custom Python root directory or Python executable")
+    CACHE PATH "Custom Python root directory or Python executable")
+if(CUSTOM_PYTHON_PATH AND NOT IS_ABSOLUTE "${CUSTOM_PYTHON_PATH}")
+  foreach(_base "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")
+    get_filename_component(_abs "${CUSTOM_PYTHON_PATH}" ABSOLUTE BASE_DIR
+                           "${_base}")
+    if(EXISTS "${_abs}")
+      message(
+        STATUS "CUSTOM_PYTHON_PATH='${CUSTOM_PYTHON_PATH}' taken as ${_abs}")
+      set(CUSTOM_PYTHON_PATH
+          "${_abs}"
+          CACHE PATH "Custom Python root directory or Python executable" FORCE)
+      break()
+    endif()
+  endforeach()
+endif()
 
 if(CUSTOM_PYTHON_PATH)
   if(EXISTS "${CUSTOM_PYTHON_PATH}" AND NOT IS_DIRECTORY

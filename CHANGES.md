@@ -516,6 +516,14 @@ models it generates), `test_ANNFit` (rewritten), `test_ANNFit_torch`; `src/pymcp
 gate.  `test_ANN`, `DAG_external`, `DAG_unittests` and `FFDAGEXT_2d` print the same output
 as 5.1.1.
 
+### CMake: a relative `CUSTOM_PYTHON_PATH`
+
+* `CUSTOM_PYTHON_PATH` is a cache entry of type PATH (it was STRING): a relative path given on the command line
+  (`-DCUSTOM_PYTHON_PATH=../.venv`) is stored absolute.  Left relative, it was read from the build directory when
+  the build regenerated its files after a change of `CMakeLists.txt`, and the build stopped with
+  "CUSTOM_PYTHON_PATH='...' does not exist".  A build directory configured before this change recovers at its
+  next regeneration: the relative value is resolved against the source directory, then the build directory.
+
 ## 5.1.1 (2026-11-12)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
