@@ -343,10 +343,11 @@ public:
     ()
     {}
 
-  //! @brief Uniform finite-element constructor
+  //! @brief Uniform finite-element constructor.  Without a type, it and the two below take Legendre-Gauss-Radau nodes,
+  //! as a default-constructed domain has (the member's default)
   FFDom
     ( double const& lo_dom, double const& up_dom,
-      size_t n_elem=1, TYPE const& type=LG, size_t n_node=4 )
+      size_t n_elem=1, TYPE const& type=LGR, size_t n_node=4 )
     : type   ( type   ),
       n_node ( n_node )
     {
@@ -356,7 +357,7 @@ public:
 
   //! @brief Nonuniform finite-element constructor from element boundaries
   FFDom
-    ( std::vector<double> const& elem_bnd, TYPE const& type=LG, size_t n_node=4 )
+    ( std::vector<double> const& elem_bnd, TYPE const& type=LGR, size_t n_node=4 )
     : type   ( type   ),
       n_node ( n_node )
     {
@@ -367,7 +368,7 @@ public:
   //! @brief Nonuniform finite-element constructor from lower bound and element lengths
   FFDom
     ( double const& lo_dom, std::vector<double> const& elem_len,
-      TYPE const& type=LG, size_t n_node=4 )
+      TYPE const& type=LGR, size_t n_node=4 )
     : type   ( type   ),
       n_node ( n_node )
     {

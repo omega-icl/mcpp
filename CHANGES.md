@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+### FFDom: the constructors default to Legendre-Gauss-Radau nodes
+
+`FFDom( lo, up, n_elem )`, `FFDom( elem_bnd )` and `FFDom( lo, elem_len )` took Legendre-Gauss nodes (`LG`) when no
+type was given, while a default-constructed `FFDom` -- the member's own default -- has Legendre-Gauss-Radau nodes
+(`LGR`): the same domain had two node families depending on how it was written.  The three constructors now default
+to `LGR`, with 4 nodes as before.  **Source change:** a domain declared without a type changes node family; give
+`FFDom::LG` to keep Gauss nodes.  Nothing in MC++ relies on the default.
+
 ## 5.2.0 (2026-11-18)
 
 A minor version, by the rule INSTALL.md's "Releasing" states: classes shared with dependent modules changed.
