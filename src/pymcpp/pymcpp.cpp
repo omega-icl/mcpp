@@ -83,6 +83,7 @@ void mc_kanfit(py::module_&);
 void mc_ffdagext(py::module_&);
 void mc_ffcustom(py::module_&);
 void mc_ffvect(py::module_&);
+void mc_ffdet(py::module_&);
 
 PYBIND11_MODULE(pymcpp, m)
 {
@@ -149,6 +150,7 @@ worked examples of each arithmetic.
   mc_ffdagext(m);
   mc_ffcustom(m);
   mc_ffvect(m);
+  mc_ffdet(m);
 
   // Former names, kept for one version: pymcpp.MLP and pymcpp.FFMLP are
   // pymcpp.ANN and pymcpp.FFANN, with a DeprecationWarning. They are served by

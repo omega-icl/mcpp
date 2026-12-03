@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+### FFDet: the determinant of a square matrix as an external operation
+
+`ffdet.hpp` (new): `mc::FFDet<T>`, the determinant of an n-by-n matrix of DAG variables, given row by row, as an
+external operation -- `Op( A )` -- with its Jacobian, tangent and adjoint operations (`GradDET`,
+`TanDET`, `AdjDET`).  It is `FFMAP` on the map `mc::Det<T>`, which it keeps to itself, one per size: the determinant
+of the same entries is one operation of a DAG.  Its options, `Op.options`, are those of the determinant
+(`MEANVALUE`, `MAXSIZE`, `REVAL`, `TANGENT`, `ADJOINT`) alongside those of its relaxations (`RELAX`, ...), shared by
+the operations on a determinant of that size in a DAG -- the derivative operations included -- and changeable after
+the insertion; a copy of the DAG has its own.  `mc::Det` can be used on its own, with options of its own.  In
+Python, `pymcpp.FFDet`, which takes the matrix as nested or flat lists of `FFVar` and numbers.
+
+* **Evaluation**: an LU factorization with partial pivoting in double precision (Armadillo's under
+  `MC__USE_ARMADILLO`, one of its own otherwise); in the other arithmetics (intervals,
+  McCormick, spectral bounds, Chebyshev and superposition models), the Laplace expansion along the rows with the
+  minors of the last rows reused -- the exact polynomial, in n·2ⁿ⁻¹ products and no division.  The
+  division-free alternatives through the powers of the matrix (Faddeev-LeVerrier, Berkowitz, Bird) give much wider
+  bounds: 13, 5 and 1.8 times the range for LeVerrier, Bird and the Laplace expansion on random 4x4 interval
+  matrices, 5000, 1600 and 22 times on 8x8.  Beyond `MAXSIZE` (12), only the evaluations in double precision and
+  with forward derivatives are available.
+* **Interval bounds**: the Laplace expansion intersected with the mean-value form from Jacobi's formula
+  (`MEANVALUE`, on by default), whose overestimation vanishes with the width of the box: 1.01 times the range on
+  4x4 matrices of radius 0.001, against 1.84 for the Laplace expansion alone.
+* **Derivatives** (Jacobi's formula): the cofactors -- in double precision, from a singular value decomposition
+  under `MC__USE_ARMADILLO`, by the backward differentiation of the Laplace expansion otherwise (both defined for a
+  singular matrix too), from the inverse of the LU factors beyond `MAXSIZE` without Armadillo; by the backward
+  differentiation of the Laplace expansion in the other arithmetics.  As for every `FFMAP`, the derivative operations have no derivative of their own.
+* **Relaxations**: those of `FFEXTERN`; with `AUX`, through the expression tree of the Laplace expansion, an
+  auxiliary variable for each minor: on random 4x4 matrices, the range of the determinant over the polyhedral
+  relaxation is 1.01 to 1.3 times the exact range, against 1.2 to 1.8 with the McCormick relaxations (`MC`).
+* **Backward propagation** (`REVAL`): the determinant is affine in each entry, det = a_ij C_ij + R_ij, and an entry
+  is contracted to (y - R_ij)/C_ij where the bounds on its cofactor exclude zero.
+* Tests: `test/DAG/DAG_det.cpp` and `src/pymcpp/check_ffdet.py` (in the `check` target).
+
+### FFHOME: an object may read the options of its home
+
+`ffhome_traits<O>` may define `copy( O const& obj, std::shared_ptr<OPT> const& popt )` besides `copy( obj )`: the
+copy that a home holds -- made at the first insertion of the object in a DAG, or for a copy of the DAG -- is then
+made with the options of that home, which it can read.  This is how `mc::Det` takes the options of `FFDet`: without
+it, the copy in a DAG would keep options of its own, out of reach after the insertion, and a copy of the DAG would
+read the options of the original.  Classes whose traits define `copy( obj )` only are unchanged.
+
 ### FFDom: the constructors default to Legendre-Gauss-Radau nodes
 
 `FFDom( lo, up, n_elem )`, `FFDom( elem_bnd )` and `FFDom( lo, elem_len )` took Legendre-Gauss nodes (`LG`) when no

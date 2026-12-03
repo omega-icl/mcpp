@@ -443,6 +443,7 @@ set(PYMCPP_SOURCES
     src/pymcpp/ffdagext.cpp
     src/pymcpp/ffvect.cpp
     src/pymcpp/ffcustom.cpp
+    src/pymcpp/ffdet.cpp
     src/pymcpp/ocbase.cpp
     src/pymcpp/pymcpp.cpp)
 
@@ -619,7 +620,8 @@ set(MC_HEADERS
     kan.hpp
     kanfit.hpp
     netio.hpp
-    ffcustom.hpp)
+    ffcustom.hpp
+    ffdet.hpp)
 
 # Prefix headers with source path
 set(MC_HEADERS_FULL "")
@@ -694,7 +696,8 @@ find_package(Doxygen QUIET)
 set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffgraph.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffextern.py
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffmap.py)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffmap.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffdet.py)
 set(_mc_check_commands
     COMMAND ${CMAKE_COMMAND} -E echo "== check_version.py"
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_version.py ${CMAKE_CURRENT_SOURCE_DIR}

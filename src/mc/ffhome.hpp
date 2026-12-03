@@ -38,7 +38,12 @@ ffhome_uid()
 //! copies of a DAG). The default uses the copy constructor; a class that
 //! cannot be copied that way -- one that needs a DAG of its own for its
 //! copy, say -- specializes this template, the shared pointer then owning
-//! whatever the copy needs besides the object
+//! whatever the copy needs besides the object. A specialization may also
+//! define <tt>template \<typename OPT\> static std::shared_ptr\<O\>
+//! copy(O const& obj, std::shared_ptr\<OPT\> const& popt)</tt>: mc::FFHOME then calls it
+//! instead, with the options of the home that the copy is made for, so that
+//! an object whose options are those of its operations (mc::Det for
+//! mc::FFDet) reads them from its home -- in every DAG, its copies included
 template <typename O>
 struct ffhome_traits
 {
@@ -185,6 +190,23 @@ class FFHOME
     return 0;
   }
 
+  //! @brief Copy of an object for a home with the options <a>popt</a>: by
+  //! ffhome_traits<O>::copy(obj, popt) where the traits define it, by
+  //! ffhome_traits<O>::copy(obj) otherwise
+  template <typename OBJ>
+  static auto
+  _copy_of(OBJ const& obj, std::shared_ptr<OPT> const& popt, int)
+      -> decltype(ffhome_traits<OBJ>::copy(obj, popt))
+  {
+    return ffhome_traits<OBJ>::copy(obj, popt);
+  }
+  template <typename OBJ>
+  static std::shared_ptr<OBJ>
+  _copy_of(OBJ const& obj, std::shared_ptr<OPT> const&, long)
+  {
+    return ffhome_traits<OBJ>::copy(obj);
+  }
+
   //! @brief Key of an object, whether or not the DAG holds a copy of it
   static t_Key
   _key(O const* pObj, bool const copy)
@@ -266,10 +288,11 @@ class FFHOME
     if (image) return image;
     std::shared_ptr<Home> parent;
     if (home->parent) parent = _home_image(home->parent, dag);
+    std::shared_ptr<OPT> const popt =
+        parent ? parent->popt : std::make_shared<OPT>(*home->popt);
     std::shared_ptr<O> copy;
-    if (own) copy = ffhome_traits<O>::copy(*home->obj);
-    return _home_make(dag, key, own ? copy.get() : home->obj, copy,
-                      parent ? parent->popt : std::make_shared<OPT>(*home->popt),
+    if (own) copy = _copy_of(*home->obj, popt, 0);
+    return _home_make(dag, key, own ? copy.get() : home->obj, copy, popt,
                       parent);
   }
 
@@ -320,7 +343,7 @@ class FFHOME
       if (!home)
       {
         std::shared_ptr<O> copy;
-        if (policy > 0) copy = ffhome_traits<O>::copy(*pObj);
+        if (policy > 0) copy = _copy_of(*pObj, _popt, 0);
         home = _home_make(dag, key, policy > 0 ? copy.get() : pObj, copy,
                           _popt, nullptr);
       }
@@ -555,7 +578,7 @@ class FFHOME
     _ownObj = other._ownObj;
     if (_ownObj)
     {
-      std::shared_ptr<O> copy = ffhome_traits<O>::copy(*other._ptrObj);
+      std::shared_ptr<O> copy = _copy_of(*other._ptrObj, _popt, 0);
       _ptrObj                 = copy.get();
       _keep                   = copy;
     }

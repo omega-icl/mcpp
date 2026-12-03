@@ -21,6 +21,7 @@ Expression DAGs
    FFCustom
    FFLin
    FFVect
+   FFDet
    Vect
    FFDep
    FFInv
