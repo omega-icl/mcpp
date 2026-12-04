@@ -45,7 +45,9 @@ and for the C++ headers.
 * **Structure and reformulation**: dependence and sparsity (`FFDep`), sparse polynomials (`SPoly`), lifting into
   polynomial and univariate subexpressions (`SLift`).
 * **External operations**, with their own evaluation, differentiation and relaxation rules: affine expressions
-  (`FFLin`), the determinant of a square matrix (`FFDet`), a graph nested in another (`FFDAGEXT`),
+  (`FFLin`), the determinant of a square matrix (`FFDet`), the log-determinant of a positive-definite matrix,
+  the trace of its inverse and the extreme eigenvalues of a symmetric matrix (`FFLogDet`, `FFTrInv`, `FFEigMax`,
+  `FFEigMin`, for D-, A- and E-optimal design), a graph nested in another (`FFDAGEXT`),
   operations written in Python (`FFCustom`).
 * **Neural networks as operations of a graph**: multilayer perceptrons (`ANN`, `FFANN`), read from ONNX or
   PyTorch files; Kolmogorov-Arnold networks with piecewise-linear edges (`KAN`, `FFKAN`); and the same

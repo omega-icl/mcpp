@@ -154,13 +154,15 @@ Copy constructor.
 )doc")
       .def(
           "__call__",
-          [](FFDET& self, py::sequence const& A) -> mc::FFVar&
+          // a copy of the dependent: a reference into the DAG would outlive the DAG in Python, and a later
+          // object at its address would be taken for it (pybind11 looks up the registered instances first)
+          [](FFDET& self, py::sequence const& A) -> mc::FFVar
           {
             size_t n = 0;
             std::vector<mc::FFVar> const v = ffdet_entries(A, n);
             return self(v);
           },
-          py::return_value_policy::reference_internal, py::arg("A"), R"doc(
+          py::arg("A"), R"doc(
 Insert the determinant of the matrix `A` into the DAG of its entries.
 
 The determinant of the same entries is one operation of the DAG, whichever
@@ -219,7 +221,9 @@ bool: Whether the object has inserted an operation in a DAG.
 
   py::enum_<RELAX>(pyFFDetOptions, "RELAX_TYPE")
       .value("INT", RELAX::INT, "Interval bounds")
-      .value("AUX", RELAX::AUX, "Auxiliary variable polyhedral relaxation, through the Laplace expansion")
+      .value("AUX", RELAX::AUX,
+             "Auxiliary variable polyhedral relaxation, through the expression tree of the operation: the Laplace "
+             "expansion for FFDet, the LDL^T factorization for FFLogDet")
       .value("MC", RELAX::MC, "McCormick relaxation with interval bounds")
       .value("SB", RELAX::SB, "Spectral bounds")
       .value("SCM", RELAX::SCM, "Sparse Chebyshev model relaxation")
@@ -228,7 +232,7 @@ bool: Whether the object has inserted an operation in a DAG.
       .export_values();
 
   py::class_<std::set<RELAX>>(m, "RELAX_FFDET", py::module_local(), R"doc(
-Set of relaxation strategies for FFDet operations.
+Set of relaxation strategies for FFDet and FFLogDet operations.
 
 A mutable, set-like container of :class:`FFDet.Options.RELAX_TYPE` values
 backing the ``RELAX`` field of :class:`FFDet.Options`. Supports ``add``,

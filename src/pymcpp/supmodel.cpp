@@ -48,6 +48,33 @@ namespace py = pybind11;
 void
 mc_supmodel(py::module& m)
 {
+  // Translate the exceptions of the superposition models and of their univariate estimators into
+  // RuntimeError, instead of pybind11's generic "unknown exception" fallback
+  py::register_exception_translator(
+      [](std::exception_ptr p)
+      {
+        try
+        {
+          if (p) std::rethrow_exception(p);
+        }
+        catch (PWLSM::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+        catch (PWCSM::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+        catch (PWLU::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+        catch (PWCU::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+      });
+
   py::class_<PWLSM> pyPWLSModel(m, "PWLSModel", R"doc(
 Environment for superposition relaxations with piecewise-linear estimators.
 

@@ -65,8 +65,15 @@ pymcpp must be compiled locally against your installed torch:
 .. code-block:: bash
 
    pip install torch
-   pip install scikit-build-core pybind11 pybind11-stubgen ninja cmake
+   pip install "scikit-build-core>=0.10" "pybind11==3.0.4" "pybind11-stubgen>=2.5" ninja cmake
    pip install pymcpp --no-binary pymcpp --no-build-isolation -C cmake.define.ENABLE_TORCH=ON
+
+Without build isolation, pip does not install the build requirements of
+pymcpp, so they are installed first, with pybind11 at the release of the
+wheels, 3.0.4: modules exchange objects only when built with the same
+pybind11 internals, and ``cronos-mcpp`` and ``canon-mcpp`` are built with
+3.0.4. The module is compiled against the installed torch and finds its
+libraries there: rebuild it after upgrading torch.
 
 A local build requires a C++20 compiler plus Boost, Armadillo and a
 BLAS/LAPACK on the system.

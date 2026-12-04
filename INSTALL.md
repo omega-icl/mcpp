@@ -29,6 +29,21 @@ source when you need the C++ headers, a different interval backend, the Torch op
 built against the same headers and pybind11 release as another module that exchanges objects with it (CRONOS's
 `cronos`, for instance).
 
+With the Torch option, `pymcpp` can be built from the source distribution on PyPI against the `torch` installed in
+the environment.  Without build isolation -- so that CMake finds that `torch` -- pip does not install the build
+requirements, which come first, with pybind11 at the release of the wheels:
+
+```
+pip install torch
+pip install "scikit-build-core>=0.10" "pybind11==3.0.4" "pybind11-stubgen>=2.5" ninja cmake
+pip install pymcpp --no-binary pymcpp --no-build-isolation -C cmake.define.ENABLE_TORCH=ON
+```
+
+Modules exchange objects only when built with the same pybind11 internals: with another pybind11 -- 3.1, say, or the
+copy that PyTorch bundles -- `pymcpp` would not exchange objects with the `cronos-mcpp` and `canon-mcpp` wheels,
+built with 3.0.4, and the configuration warns.  The module finds the Torch libraries where it was built against
+them: rebuild it after upgrading `torch`.
+
 ## Option B: building from source with CMake
 
 ### Requirements
@@ -137,10 +152,11 @@ python tools/abi/check_abi.py build/abi_fingerprint          # compares with too
 It passes when the fingerprint matches the one recorded for the minor version, and fails otherwise, showing what
 changed.  On the pybind11 line the INTERNALS number binds -- it is what decides whether two modules can exchange
 objects, and pybind11 keeps it across patch releases -- while a different pybind11 version with the same internals
-is noted, not failed: a Torch-enabled build compiles against PyTorch's bundled pybind11.  The CI job `abi` runs it on every push, and publishing a release requires it.  At a new minor version,
+is noted, not failed.  The CI job `abi` runs it on every push, and publishing a release requires it.  At a new
+minor version,
 record its fingerprint (`check_abi.py build/abi_fingerprint --record`) and commit the file.  Record it in the
-WHEELS' configuration -- no Torch, the vendored pybind11 -- in a build directory of its own, since a
-Torch-enabled build takes pybind11 from PyTorch's include directory and the record would carry the wrong version:
+WHEELS' configuration -- no Torch, the vendored pybind11 -- in a build directory of its own, so that the record
+carries the definitions and the pybind11 of the wheels:
 `cmake -S . -B build-abi -DENABLE_TORCH=OFF -DPYMCPP_VENDORED_PYBIND11=ON && cmake --build
 build-abi --target abi_fingerprint && python3 tools/abi/check_abi.py build-abi/abi_fingerprint --record`.  Only Linux x86-64 is
 recorded: a source change shows on any platform.  The fingerprint cannot see everything -- a virtual function
@@ -154,6 +170,7 @@ the check is silent.
 | `extern/pybind11` is empty | the submodule is not checked out: `git submodule update --init`, or clone with `--recurse-submodules` |
 | `pybind11-stubgen` warning at configure time | `pip install pybind11-stubgen` into the build's Python, or `-DPYMCPP_STUBS=OFF` |
 | `ENABLE_TORCH=ON, but torch could not be imported` | install `torch` into the build's Python, or set `TORCH_PYTHON_PREFIX` |
+| warning `pybind11 X found ... will not exchange objects with them` | the build found a pybind11 other than 3.0.x (an sdist build has no `extern/pybind11`): `pip install pybind11==3.0.4`, or check out the submodule |
 | `PROFIL_HOME not set` / `FILIB_HOME not set` | the chosen interval backend's prefix must be given (cache or environment variable) |
 | crash when another module exchanges objects with `pymcpp` | the two modules were built from different MC++ headers or pybind11 releases: rebuild both from clean |
 | the Python docstrings or stub look stale after a header change | rebuild `pymcpp` (the stub is regenerated after each build) |

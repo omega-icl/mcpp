@@ -1,6 +1,13 @@
 # Changes
 
-## Unreleased
+## 5.2.0 (2026-12-03)
+
+A minor version, by the rule INSTALL.md's "Releasing" states: classes shared with dependent modules changed.
+`FFOp` has four more virtual functions (the tangent and adjoint hooks below), and the operation on a
+multilayer perceptron and `FFDAGEXT` changed layout (1632 to 1168 bytes, now derived from `FFHOME`); the
+former is also another type, `FFANN`, an alias of `FFMAP` (below).  A module built on `pymcpp` (CRONOS's
+`cronos`) must be rebuilt against 5.2 and require `pymcpp~=5.2.0`.  Code using `MLPREG` follows the new
+interface of `ANNFit` (below).  The ABI fingerprint for 5.2 is recorded in `tools/abi/`.
 
 ### FFDet: the determinant of a square matrix as an external operation
 
@@ -35,6 +42,88 @@ Python, `pymcpp.FFDet`, which takes the matrix as nested or flat lists of `FFVar
   is contracted to (y - R_ij)/C_ij where the bounds on its cofactor exclude zero.
 * Tests: `test/DAG/DAG_det.cpp` and `src/pymcpp/check_ffdet.py` (in the `check` target).
 
+### FFLogDet, FFTrInv, FFEigMax, FFEigMin: criteria of optimal design on a symmetric matrix
+
+`ffsymmat.hpp` (new), for functions of a symmetric matrix as external operations, whose operands are the n(n+1)/2
+entries of a triangle, packed row by row: the upper one by default, the lower one with `Op( A, Op.LOWER )`, reordered
+at the insertion so that a DAG holds one layout.  `mc::FFSYMMAP<T,MAP>` is `FFMAP` on such a map, kept by the
+operation, one per size, as `FFDet` does.  The maps derive from `mc::SymMatMap<T,MAP>`, which holds what they share:
+the members `FFMAP` asks of a map, the LDLᵀ factorization in any arithmetic, the proof that a box is positive
+definite, and the McCormick relaxations and spectral bounds of a convex or concave function from its tangents and
+the spectrum of its Hessian.  `mc::SymMat` gathers the packing, the eigenvalues -- `arma::eig_sym` under
+`MC__USE_ARMADILLO`, the cyclic Jacobi method otherwise -- the inverse of a positive-definite matrix, and bounds on
+the eigenvalues of a symmetric interval matrix: the best of Gershgorin's, Rohn's and, up to `MAXHERTZ` (8), Hertz's,
+exact from 2ⁿ⁻¹ vertex matrices.  The functions, with their Jacobian, tangent and adjoint operations, and options
+`CENTRED`, `CHOLESKY`, `MAXHERTZ`, `REVAL`, `TANGENT`, `ADJOINT` alongside those of their relaxations:
+* `mc::FFLogDet<T>` on `mc::LogDet<T>`: log det A, the criterion of D-optimal design, concave (`LOGDET`);
+* `mc::FFTrInv<T>` on `mc::TrInv<T>`: tr A⁻¹, the criterion of A-optimal design, convex (`TRINV`);
+* `mc::FFEigMax<T>`, `mc::FFEigMin<T>` on `mc::EigMax<T>`, `mc::EigMin<T>` (`mc::SymEigMap`): λ_max(A), convex, and
+  λ_min(A), the criterion of E-optimal design, concave (`EIGMAX`, `EIGMIN`), on any symmetric matrix.
+
+In Python, `pymcpp.FFLogDet`, `pymcpp.FFTrInv`, `pymcpp.FFEigMax` and `pymcpp.FFEigMin`, which take a symmetric matrix as nested lists, or a triangle as a
+flat list (`lower=True` for the lower one).
+
+* **Domain**: positive-definite matrices.  In double precision, NaN off them, as the logarithm of a negative number;
+  in the arithmetics on bounds, every matrix of the box must be shown positive definite -- by the bound λ̲ on the
+  smallest eigenvalue or the interval factorization -- and the evaluation throws otherwise.
+* **Evaluation**: a Cholesky factorization in double precision (`arma::log_det_sympd`, `arma::inv_sympd` under
+  `MC__USE_ARMADILLO` from Armadillo 11, one of its own otherwise); the LDLᵀ factorization without square roots in
+  the other arithmetics, with W = L⁻¹: log det A = Σ log d_k, tr A⁻¹ = Σ (1 + Σ_{i<k} w_ki²)/d_k.  The gradients are
+  A⁻¹ and -A⁻², their off-diagonal entries doubled.
+* **Interval bounds**: the intersection of the interval LDLᵀ factorization (`CHOLESKY`), the centred forms at the
+  midpoint (`CENTRED`: the tangent, valid on the box on the side of convexity or concavity; on the other, the
+  second-order Taylor bound, from the Hessian bounded by λ̲) and bounds of their own: Hadamard's inequality above and
+  n log λ̲ below for the log-determinant; Σ 1/a_ii below, since (A⁻¹)_ii ≥ 1/a_ii, and n/λ̲ above for the trace of
+  the inverse.  On random boxes of 3x3 to 5x5 matrices, the interval factorization overestimates the lower end of
+  the log-determinant by up to 25% of the exact range, far ahead of Ostrowski's bound, n log λ_min and the
+  first-order mean-value form (each 1 to 27 times the range); the second-order bound improves on it on the
+  narrowest boxes and on larger matrices (0.4 against 1.3 times the range at 12x12, radius 0.005); the tangent and
+  Hadamard's inequality bound the upper end within a few percent.  For the trace of the inverse, the tangent and
+  the factorization bound the lower end within 10% of the range, and the factorization and the Taylor bound the
+  upper end within 40% on all but the widest boxes, where n/λ̲ is what remains.
+* **Relaxations**: McCormick (`MC`) and spectral (`SB`) by default.  On the exact side -- above the log-determinant,
+  below the trace of the inverse, the side that D- and A-optimality need -- the tangents, valid on the whole
+  positive-definite cone; on the other, the tangent of the αBB estimator or the interval bound.  The spectral bounds
+  take the spectrum of the Hessian in the packed entries, [-2/λ̲², -1/λ̄²] and [2/λ̄³, 4/λ̲³], and the relaxation `SB`
+  then has exact tangents at 2m+1 points, against one at the midpoint for `MC`: on the prototype, half the gap of
+  the LP relaxation on the exact side of the log-determinant.  With `AUX`, through the expression tree of the LDLᵀ
+  factorization, tighter still on wide boxes (0.09 against 0.3 times the range below the log-determinant, 4x4,
+  radius 0.15), where its pivots stay positive.
+* **Backward propagation** (`REVAL`): the diagonal is contracted, by Hadamard's inequality for the
+  log-determinant, log a_jj ≥ y_L - Σ_{i≠j} log a_ii^U, and by 1/a_jj ≤ y_U - Σ_{i≠j} 1/a_ii^U for the trace of the
+  inverse.
+* **Extreme eigenvalues**: a symmetric eigendecomposition in double precision (`arma::eig_sym`, the cyclic Jacobi
+  method otherwise); the gradient v vᵀ, a subgradient where the eigenvalue is multiple.  No expression in the other
+  arithmetics nor expression tree (`AUX`): these throw.  Interval bounds: at the far end, those on the eigenvalues
+  of the interval matrix -- exact with Hertz's method, checked against the vertices of the box; at the near end,
+  Weyl's inequality, the diagonal entries and the tangent at the midpoint (`CENTRED`): bounds 1.0 to 1.26 times the
+  sampled range on 2x2 to 4x4 boxes (1.05 to 1.4 without the tangent).  The tangents v^T A v are the exact side of the relaxations everywhere; on the
+  other, the αBB estimators where the eigenvalue stays simple on the box (Hessian spectrum within [0, 4/g̲],
+  g̲ the gap of the midpoint less twice ρ(R)), the interval bound otherwise.  Gradient bounds: v vᵀ for a unit
+  vector, tightened by Davis-Kahan's sin θ ≤ ρ(R)/(g - ρ(R)).  Backward propagation: a_ii ≤ y_U for the largest,
+  a_ii ≥ y_L for the smallest.
+* `Specbnd::set( n, D, N, FB, SB )` (new) sets the result of an operation whose bounds are computed otherwise, for
+  the spectral bounds of these maps; the relaxation `SB` of `FFEXTERN` leaves a side with an unbounded spectral
+  bound to the interval bound, in place of infinite or NaN coefficients.
+* In Python, `FFDet`, `FFLogDet`, `FFTrInv`, `FFEigMax` and `FFEigMin` return a copy of the dependent, in place of
+  a reference into the DAG: such a reference outlived its DAG, and pybind11, which looks up the registered
+  instances before making one, could hand it back for a later object at the same address -- a crash (bus error)
+  after a DAG was destroyed while the variable of an operation lived on.
+* Tests: `test/DAG/DAG_logdet.cpp`, `test/DAG/DAG_trinv.cpp`, `test/DAG/DAG_eig.cpp`, `src/pymcpp/check_fflogdet.py`,
+  `src/pymcpp/check_fftrinv.py` and `src/pymcpp/check_ffeig.py` (in the `check` target).
+
+### PWLU: sums and differences of estimators whose breakpoints part by rounding
+
+`PWLU::operator+=` and `operator-=` threw `PWLU::Exceptions::RANGE` when the estimator on the left had more than one
+segment left past the last breakpoint of the other: the breakpoints, matched within `BKPTATOL`/`BKPTRTOL` one by
+one, part by up to that tolerance each, and the gaps add up -- 1e-11 after the log-pivots of a 5x5 LDLᵀ
+factorization, five times `BKPTATOL`.  Those segments now take the last slope of the other estimator, as a single
+one did, as long as their total length is within the tolerances times the number of segments.  On random boxes of
+5x5 positive-definite matrices, the superposition models of the log-determinant failed on 8 to 9 boxes in 10 and
+now evaluate, enclosing the sampled values.  In Python, the exceptions of `PWLU`, `PWCU` and their superposition
+models are translated into `RuntimeError` with their message, in place of pybind11's "Caught an unknown
+exception!".
+
 ### FFHOME: an object may read the options of its home
 
 `ffhome_traits<O>` may define `copy( O const& obj, std::shared_ptr<OPT> const& popt )` besides `copy( obj )`: the
@@ -43,6 +132,15 @@ made with the options of that home, which it can read.  This is how `mc::Det` ta
 it, the copy in a DAG would keep options of its own, out of reach after the insertion, and a copy of the DAG would
 read the options of the original.  Classes whose traits define `copy( obj )` only are unchanged.
 
+### Building with the Torch option from the source distribution
+
+The commands of `docs/index.rst` installed the build requirements without pinning pybind11, and the source
+distribution has no `extern/pybind11`: a Torch-enabled `pymcpp` built from it took the latest pybind11 (3.1) or the
+copy that PyTorch bundles in its include directory (3.1 with torch 2.15), whose internals differ from those of 3.0.4
+-- and it would not exchange objects with the `cronos-mcpp` and `canon-mcpp` wheels.  The commands now pin
+`pybind11==3.0.4` (`docs/index.rst`, and a new paragraph of `INSTALL.md`); CMake puts the include directory of the
+pybind11 it finds ahead of PyTorch's, as it does for the vendored copy, and warns about a pybind11 other than 3.0.x.
+
 ### FFDom: the constructors default to Legendre-Gauss-Radau nodes
 
 `FFDom( lo, up, n_elem )`, `FFDom( elem_bnd )` and `FFDom( lo, elem_len )` took Legendre-Gauss nodes (`LG`) when no
@@ -50,15 +148,6 @@ type was given, while a default-constructed `FFDom` -- the member's own default 
 (`LGR`): the same domain had two node families depending on how it was written.  The three constructors now default
 to `LGR`, with 4 nodes as before.  **Source change:** a domain declared without a type changes node family; give
 `FFDom::LG` to keep Gauss nodes.  Nothing in MC++ relies on the default.
-
-## 5.2.0 (2026-11-18)
-
-A minor version, by the rule INSTALL.md's "Releasing" states: classes shared with dependent modules changed.
-`FFOp` has four more virtual functions (the tangent and adjoint hooks below), and the operation on a
-multilayer perceptron and `FFDAGEXT` changed layout (1632 to 1168 bytes, now derived from `FFHOME`); the
-former is also another type, `FFANN`, an alias of `FFMAP` (below).  A module built on `pymcpp` (CRONOS's
-`cronos`) must be rebuilt against 5.2 and require `pymcpp~=5.2.0`.  Code using `MLPREG` follows the new
-interface of `ANNFit` (below).  The ABI fingerprint for 5.2 is recorded in `tools/abi/`.
 
 ### Names: `ANN` and `ANNFit` for `MLP` and `MLPREG`; `ann.hpp`, `annfit.hpp`, `kan.hpp`
 

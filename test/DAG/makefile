@@ -5,7 +5,7 @@ include $(PATH_MC)/src/makeoptions.mk
 
 #####
 
-all: DAG_doxygen DAG_unittests DAG_compose DAG_differentiate DAG_evaluate DAG_analyze DAG_external DAG_store DAG_linear_operator DAG_sparsead_scaling DAG_tangent DAG_adjoint DAG_doxygen_hooks DAG_doxygen_map DAG_dagext_home DAG_reval_univariate DAG_reval_nan DAG_pwlu DAG_det
+all: DAG_doxygen DAG_unittests DAG_compose DAG_differentiate DAG_evaluate DAG_analyze DAG_external DAG_store DAG_linear_operator DAG_sparsead_scaling DAG_tangent DAG_adjoint DAG_doxygen_hooks DAG_doxygen_map DAG_dagext_home DAG_reval_univariate DAG_reval_nan DAG_pwlu DAG_det DAG_logdet DAG_trinv DAG_eig
 
 DAG_doxygen : DAG_doxygen.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
@@ -64,6 +64,15 @@ DAG_pwlu : DAG_pwlu.o
 DAG_det : DAG_det.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
+DAG_logdet : DAG_logdet.o
+	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
+
+DAG_trinv : DAG_trinv.o
+	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
+
+DAG_eig : DAG_eig.o
+	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
+
 %.o: %.cpp
 	$(CPP) -c $(FLAG_CPP) $(FLAG_MC) $(INC_MC) $< -o $@
 
@@ -84,6 +93,6 @@ gensvg :
 #####
 
 clean :
-	rm -f DAG_doxygen DAG_unittests DAG_compose DAG_differentiate DAG_evaluate DAG_analyze DAG_external DAG_store DAG_linear_operator DAG_sparsead_scaling DAG_tangent DAG_adjoint DAG_doxygen_hooks DAG_doxygen_map DAG_dagext_home DAG_reval_univariate DAG_reval_nan DAG_pwlu DAG_det
+	rm -f DAG_doxygen DAG_unittests DAG_compose DAG_differentiate DAG_evaluate DAG_analyze DAG_external DAG_store DAG_linear_operator DAG_sparsead_scaling DAG_tangent DAG_adjoint DAG_doxygen_hooks DAG_doxygen_map DAG_dagext_home DAG_reval_univariate DAG_reval_nan DAG_pwlu DAG_det DAG_logdet DAG_trinv DAG_eig
 	rm -f *.o *.out *.eps *.dot *.png *.lp *~
 

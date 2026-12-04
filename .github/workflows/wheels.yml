@@ -158,9 +158,13 @@ jobs:
           path: wheelhouse/*.whl
 
   # Source distribution: lets users build locally against their own
-  # dependencies, notably `pip install pymcpp --no-binary pymcpp
-  # -C cmake.define.ENABLE_TORCH=ON` to get a torch-enabled module compiled
-  # against exactly their installed torch version.
+  # dependencies, notably a torch-enabled module compiled against exactly their
+  # installed torch version (docs/index.rst): with torch and the build
+  # requirements installed first -- pybind11==3.0.4, as pyproject.toml pins --
+  # `pip install pymcpp --no-binary pymcpp --no-build-isolation
+  # -C cmake.define.ENABLE_TORCH=ON`. Without build isolation, CMake finds torch
+  # in the build's Python; the sdist has no extern/pybind11, so it uses the
+  # pybind11 installed there.
   build_sdist:
     name: Build sdist
     runs-on: ubuntu-latest

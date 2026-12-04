@@ -605,6 +605,23 @@ class Specbnd
   Specbnd<T>& set(std::set<unsigned> const& D, FT const& FB,
                   T const& SB);
 
+  //! @brief Set the number <a>n</a> of independent variables, the dependencies
+  //! <a>D</a> and nonlinear dependencies <a>N</a>, the bounds <a>FB</a> on the
+  //! function and its gradient, and the spectral bound <a>SB</a> of its Hessian
+  //! on the nonlinear dependencies -- the result of an operation whose bounds
+  //! are computed otherwise, such as an external operation
+  Specbnd<T>&
+  set(unsigned const n, std::set<unsigned> const& D, std::set<unsigned> const& N,
+      FT const& FB, T const& SB)
+  {
+    _n  = n;
+    _D  = D;
+    _N  = N;
+    _FI = FB;
+    _SI = SB;
+    return *this;
+  }
+
   //! @brief Set the index of a variable (and total number of variables)
   Specbnd<T>&
   dep(unsigned const i, unsigned const n)

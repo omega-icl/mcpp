@@ -898,30 +898,24 @@ class PWLU
       }
     }
 
+    // Segments of this estimator past the last breakpoint of var: var's last slope extends to them. They
+    // are left over by the rounding of the breakpoints -- each matched within BKPTATOL/BKPTRTOL above, the
+    // gaps adding up over the segments -- and one may be of any length, as before; several must together be
+    // within the tolerances times the number of segments
     if (idx1 != _dx.end())
-    {  //&& isequal( *idx1, 0., options.BKPTATOL, options.BKPTRTOL ) ){
+    {
+      double rem    = 0.;
+      size_t nrem   = 0;
+      for (auto it = idx1; it != _dx.end(); ++it, ++nrem) rem += *it;
+      double const tol = static_cast<double>(_dx.size() + var._dx.size()) *
+                         (options.BKPTATOL + options.BKPTRTOL * std::fabs(xU() - _x0));
 #ifdef MC__PWLU_CHECK
-      std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << std::endl;
+      std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << "  " << nrem
+                << " segment(s) left, of length " << rem << " (tolerance " << tol << ")" << std::endl;
 #endif
-      *idy1 += *(--idy2);
-      ++idx1;
-      ++idy1;
-      ++idy2;
-    }
-
-    if (idx1 != _dx.end())
-    {  //|| idx2 != var._dx.cend() ){
-#ifdef MC__PWLU_CHECK
-      if (idx1 != _dx.end()) std::cout << " dx = " << *idx1 << std::endl;
-      if (idx2 != var._dx.cend())
-      {
-        display(std::cout);
-        var.display(std::cout);
-        std::cout << " var.dx = " << *idx2 << std::endl;
-      }
-      std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << std::endl;
-#endif
-      throw Exceptions(Exceptions::RANGE);
+      if (nrem > 1 && rem > tol) throw Exceptions(Exceptions::RANGE);
+      double const dy2 = *(--idy2);
+      for (; idx1 != _dx.end(); ++idx1, ++idy1) *idy1 += dy2;
     }
 
     return *this;
@@ -974,29 +968,24 @@ class PWLU
       }
     }
 
+    // Segments of this estimator past the last breakpoint of var: var's last slope extends to them. They
+    // are left over by the rounding of the breakpoints -- each matched within BKPTATOL/BKPTRTOL above, the
+    // gaps adding up over the segments -- and one may be of any length, as before; several must together be
+    // within the tolerances times the number of segments
     if (idx1 != _dx.end())
-    {  //&& isequal( *idx1, 0., options.BKPTATOL, options.BKPTRTOL ) ){
+    {
+      double rem    = 0.;
+      size_t nrem   = 0;
+      for (auto it = idx1; it != _dx.end(); ++it, ++nrem) rem += *it;
+      double const tol = static_cast<double>(_dx.size() + var._dx.size()) *
+                         (options.BKPTATOL + options.BKPTRTOL * std::fabs(xU() - _x0));
 #ifdef MC__PWLU_CHECK
-      std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << std::endl;
+      std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << "  " << nrem
+                << " segment(s) left, of length " << rem << " (tolerance " << tol << ")" << std::endl;
 #endif
-      *idy1 -= *(--idy2);
-      ++idx1;
-      ++idy1;
-      ++idy2;
-    }
-
-    if (idx1 != _dx.end())
-    {  //|| idx2 != var._dx.cend() ){
-#ifdef MC__PWLU_CHECK
-      if (idx1 != _dx.end()) std::cout << " dx = " << *idx1 << std::endl;
-      if (idx2 != var._dx.cend())
-      {
-        var.display(std::cout);
-        std::cout << " var.dx = " << *idx2 << std::endl;
-      }
-      std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << std::endl;
-#endif
-      throw Exceptions(Exceptions::RANGE);
+      if (nrem > 1 && rem > tol) throw Exceptions(Exceptions::RANGE);
+      double const dy2 = *(--idy2);
+      for (; idx1 != _dx.end(); ++idx1, ++idy1) *idy1 -= dy2;
     }
 
     return *this;

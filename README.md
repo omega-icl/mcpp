@@ -37,7 +37,9 @@ Version 5 of MC++ supports:
   expression tree, a solver -- are built in layers: `FFHOME` for options that stay accessible and can be
   changed after an operation has been inserted, with one copy of the object per DAG; `FFEXTERN` for the
   bounds and relaxations of the operation; and `FFMAP` for a complete operation on any object that is a
-  function of its operands -- the determinant of a square matrix (`FFDet`) is one.
+  function of its operands -- the determinant of a square matrix (`FFDet`) is one, the log-determinant of a
+  positive-definite matrix (`FFLogDet`), the trace of its inverse (`FFTrInv`) and the extreme eigenvalues of a
+  symmetric matrix (`FFEigMax`, `FFEigMin`), the criteria of D-, A- and E-optimal design, others.
 
 The bounding arithmetics, each a header that can be used on its own or through the DAGs:
 

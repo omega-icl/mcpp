@@ -147,6 +147,13 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/pybind11/CMakeLists.txt")
 else()
   find_package(pybind11 CONFIG REQUIRED)
   set(PYMCPP_VENDORED_PYBIND11 OFF)
+  # The wheels of pymcpp, cronos-mcpp and canon-mcpp are built with pybind11 3.0.4 (pyproject.toml): modules exchange
+  # objects only when built with the same pybind11 internals, which 3.1 changed.
+  if(pybind11_VERSION VERSION_LESS 3.0 OR pybind11_VERSION VERSION_GREATER_EQUAL 3.1)
+    message(WARNING "pybind11 ${pybind11_VERSION} found (${pybind11_DIR}): the pymcpp wheels, and the cronos-mcpp and "
+                    "canon-mcpp wheels built on them, use pybind11 3.0.4, and this module will not exchange objects with "
+                    "them. Install pybind11==3.0.4, or check out the submodule extern/pybind11.")
+  endif()
 endif()
 
 # Boost Always find Boost because it might be used for other things or by
@@ -405,7 +412,9 @@ target_link_libraries(mc INTERFACE ${LAPACK_LIBRARIES} ${BLAS_LIBRARIES}
                                    ${INTERVAL_LIBRARIES})
 
 if(ENABLE_TORCH)
-  target_include_directories(mc INTERFACE ${MC_TORCH_INCLUDE_DIRS})
+  # SYSTEM: searched after the pybind11 include directory of pymcpp, so that the pybind11
+  # bundled in torch/include does not replace the one the module is built with.
+  target_include_directories(mc SYSTEM INTERFACE ${MC_TORCH_INCLUDE_DIRS})
   target_compile_definitions(mc INTERFACE MC__USE_TORCH
                                           ${MC_TORCH_COMPILE_DEFINITIONS})
   target_link_libraries(mc INTERFACE ${TORCH_CPU_LIBRARY} ${C10_LIBRARY})
@@ -444,15 +453,22 @@ set(PYMCPP_SOURCES
     src/pymcpp/ffvect.cpp
     src/pymcpp/ffcustom.cpp
     src/pymcpp/ffdet.cpp
+    src/pymcpp/ffsymmat.cpp
     src/pymcpp/ocbase.cpp
     src/pymcpp/pymcpp.cpp)
 
 pybind11_add_module(pymcpp ${PYMCPP_SOURCES})
 
-# Keep the vendored pybind11 include directory ahead of Torch's bundled copy.
+# Keep pybind11's include directory -- the vendored copy, or the pybind11 found -- ahead of the copy that PyTorch
+# bundles in its include directory (pybind11 3.1 with torch 2.15), which a Torch-enabled build adds to the target mc.
 if(PYMCPP_VENDORED_PYBIND11)
   target_include_directories(
     pymcpp BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extern/pybind11/include")
+elseif(pybind11_INCLUDE_DIRS)
+  # The include directory of an imported pybind11 is a system one (-isystem), which compilers search after every -I
+  # directory, Torch's included, whatever the order: make it an ordinary one, first
+  set_target_properties(pymcpp PROPERTIES NO_SYSTEM_FROM_IMPORTED ON)
+  target_include_directories(pymcpp BEFORE PRIVATE ${pybind11_INCLUDE_DIRS})
 endif()
 
 target_link_libraries(pymcpp PRIVATE mc)
@@ -472,6 +488,9 @@ endif()
 if(PYMCPP_VENDORED_PYBIND11)
   target_include_directories(
     abi_fingerprint BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/extern/pybind11/include")
+elseif(pybind11_INCLUDE_DIRS)
+  set_target_properties(abi_fingerprint PROPERTIES NO_SYSTEM_FROM_IMPORTED ON)
+  target_include_directories(abi_fingerprint BEFORE PRIVATE ${pybind11_INCLUDE_DIRS})
 endif()
 
 if(ENABLE_TORCH
@@ -621,7 +640,8 @@ set(MC_HEADERS
     kanfit.hpp
     netio.hpp
     ffcustom.hpp
-    ffdet.hpp)
+    ffdet.hpp
+    ffsymmat.hpp)
 
 # Prefix headers with source path
 set(MC_HEADERS_FULL "")
@@ -697,7 +717,10 @@ set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffgraph.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffextern.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffmap.py
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffdet.py)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffdet.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fflogdet.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fftrinv.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffeig.py)
 set(_mc_check_commands
     COMMAND ${CMAKE_COMMAND} -E echo "== check_version.py"
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_version.py ${CMAKE_CURRENT_SOURCE_DIR}

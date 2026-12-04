@@ -22,6 +22,10 @@ Expression DAGs
    FFLin
    FFVect
    FFDet
+   FFLogDet
+   FFTrInv
+   FFEigMax
+   FFEigMin
    Vect
    FFDep
    FFInv

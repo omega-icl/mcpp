@@ -1208,6 +1208,18 @@ FFEXTERN<T, O>::_sample_SBcuts(std::vector<Specbnd<T>> const& vSBVar,
                            corrSlope * DVar[i];
         }
       }
+      // An unbounded spectral bound -- an operation whose Hessian is not
+      // bounded on the box -- leaves that side to the interval bound
+      if (!std::isfinite(alphal))
+      {
+        for (size_t i = 0; i < nin; ++i) DCvUCoef[k][j * nin + i] = 0.;
+        DCvURef[k][j] = Op<T>::l(vSBRes[j].I());
+      }
+      if (!std::isfinite(alphau))
+      {
+        for (size_t i = 0; i < nin; ++i) DCcOCoef[k][j * nin + i] = 0.;
+        DCcORef[k][j] = Op<T>::u(vSBRes[j].I());
+      }
     }
   }
 }

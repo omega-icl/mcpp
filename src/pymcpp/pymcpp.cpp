@@ -84,6 +84,7 @@ void mc_ffdagext(py::module_&);
 void mc_ffcustom(py::module_&);
 void mc_ffvect(py::module_&);
 void mc_ffdet(py::module_&);
+void mc_ffsymmat(py::module_&);
 
 PYBIND11_MODULE(pymcpp, m)
 {
@@ -151,6 +152,7 @@ worked examples of each arithmetic.
   mc_ffcustom(m);
   mc_ffvect(m);
   mc_ffdet(m);
+  mc_ffsymmat(m);  // after mc_ffdet: shares its relaxation strategies
 
   // Former names, kept for one version: pymcpp.MLP and pymcpp.FFMLP are
   // pymcpp.ANN and pymcpp.FFANN, with a DeprecationWarning. They are served by
