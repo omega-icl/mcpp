@@ -12,6 +12,21 @@
 
 namespace py = pybind11;
 
+namespace
+{
+// The node of the DAG that a Python FFVar refers to.  The monomials and polynomials in DAG variables are keyed
+// on pointers: these must be to the nodes of the DAG, which live as long as the DAG does -- not to the Python
+// object that was passed, which may be collected while the polynomial still holds its address
+mc::FFVar const*
+dagvar(mc::FFVar const* var)
+{
+  mc::FFBase* dag = var ? var->dag() : nullptr;
+  mc::FFVar const* node = dag ? dag->find_var(*var) : nullptr;
+  if (!node) throw py::value_error("FFPoly: the variable does not belong to a DAG");
+  return node;
+}
+}  // namespace
+
 void
 mc_ffpoly(py::module_& m)
 {
@@ -43,6 +58,11 @@ by a polynomial that divides exactly, otherwise FFPoly.Exceptions is
 raised) and ** with a nonnegative integer exponent. FFPoly objects also
 arise from the sparse lifting interface, e.g. as the numerator and
 denominator polynomials of SLiftVar.
+
+A polynomial refers to the nodes of the DAG that its variables stand for:
+it stays valid for as long as the DAG does, whatever becomes of the Python
+variables it was built from, and a variable that does not belong to a DAG
+raises ValueError.
 
 Examples
 --------
@@ -137,8 +157,9 @@ Parameters
 coef : float
     Value of the constant.
 )doc")
-      .def(py::init<KEY const&, double const&>(), py::arg("var"),
-           py::arg("coef") = 1., R"doc(
+      .def(py::init([](KEY const& var, double const& coef)
+                    { return new SP(dagvar(var), coef); }),
+           py::arg("var"), py::arg("coef") = 1., R"doc(
 Construct the linear polynomial coef * var.
 
 Parameters
@@ -330,7 +351,9 @@ der : FFPoly
     New polynomial holding the partial derivative; the zero polynomial if
     `x` does not participate.
 )doc")
-      .def("var", &SP::var, py::arg("x"), R"doc(
+      .def(
+          "var", [](SP& self, KEY const& x) -> SP& { return self.var(dagvar(x)); },
+          py::arg("x"), R"doc(
 Reset the polynomial to equal the variable `x`, in place.
 
 Parameters

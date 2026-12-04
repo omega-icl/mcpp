@@ -440,41 +440,31 @@ PolyModel::_ext_expmon(const unsigned maxord, const bool full)
   _set_expmon(maxord);
   if (!full) return;
 
+  // The exponents of total order up to maxord come first, in the graded
+  // order of the model. The other exponents of the tensor product -- every
+  // exponent up to maxord, total order above maxord -- follow, each one
+  // once, in lexicographic order
   unsigned* iexp = new unsigned[_nvar];
-  for (unsigned iord = maxord + 1, jmon = _posord[maxord + 1];
-       jmon < _expmon_size; iord++)
+  for (unsigned ivar = 0; ivar < _nvar; ivar++) iexp[ivar] = 0;
+  for (poly_size jmon = _posord[maxord + 1]; jmon < _expmon_size;)
   {
-    _ext_binom(iord);
-    _ext_posord(iord);
-    if (_posord[iord] >= _posord[iord + 1])
-      throw typename PolyModel::Exceptions(PolyModel::Exceptions::MAXSIZE);
-    for (unsigned ivar = 0; ivar < _nvar; ivar++)
-      iexp[ivar] = _expmon[(_nmon - 1) * _nvar + ivar];  // 0;
-    for (unsigned kmon = _posord[iord]; kmon < _posord[iord + 1]; kmon++)
-    {
-      _next_expmon(iexp, _nvar);  // iord );
-      bool lt_maxord = true;
-      for (unsigned ivar = 0; ivar < _nvar; ivar++)
-      {
-        if (iexp[ivar] > maxord)
-        {
-          lt_maxord = false;
-          break;
-        }
-        _expmon[jmon * _nvar + ivar] = iexp[ivar];
-      }
-      if (lt_maxord)
-      {
+    // Next exponent in [0,maxord]^nvar
+    unsigned ivar = _nvar;
+    while (ivar && iexp[ivar - 1] == maxord) iexp[--ivar] = 0;
+    if (!ivar) break;
+    ++iexp[ivar - 1];
+    unsigned iord = 0;
+    for (ivar = 0; ivar < _nvar; ivar++) iord += iexp[ivar];
+    if (iord <= maxord) continue;
+    for (ivar = 0; ivar < _nvar; ivar++)
+      _expmon[jmon * _nvar + ivar] = iexp[ivar];
 #ifdef MC__POLYMODEL_DEBUG
-        std::cout << jmon << ":";
-        for (unsigned ivar = 0; ivar < _nvar; ivar++)
-          std::cout << "  " << _expmon[jmon * _nvar + ivar];
-        std::cout << std::endl;
+    std::cout << jmon << ":";
+    for (ivar = 0; ivar < _nvar; ivar++)
+      std::cout << "  " << _expmon[jmon * _nvar + ivar];
+    std::cout << std::endl;
 #endif
-        jmon++;
-        if (jmon >= _expmon_size) break;
-      }
-    }
+    jmon++;
   }
   delete[] iexp;
   return;

@@ -5,9 +5,11 @@ include $(PATH_MC)/src/makeoptions.mk
 
 #####
 
-all: SPOLY-TEST
+TESTS = SPOLY-TEST SPOLY-CHECK POLYBND-TEST
 
-SPOLY-TEST : SPOLY-TEST.o
+all: $(TESTS)
+
+$(TESTS) : % : %.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
 %.o: %.cpp
@@ -15,6 +17,13 @@ SPOLY-TEST : SPOLY-TEST.o
 
 #####
 
+# The checks exit non-zero when one of them fails (SPOLY-TEST is a demonstration: it only prints)
+check : SPOLY-CHECK POLYBND-TEST
+	./SPOLY-CHECK
+	./POLYBND-TEST
+
+#####
+
 clean :
-	rm -f SPOLY-TEST
+	rm -f $(TESTS)
 	-(rm -f *.o *.out *.eps *.dot *.svg *.lp *~)

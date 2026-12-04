@@ -720,7 +720,8 @@ set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffdet.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fflogdet.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fftrinv.py
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffeig.py)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffeig.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffpoly.py)
 set(_mc_check_commands
     COMMAND ${CMAKE_COMMAND} -E echo "== check_version.py"
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_version.py ${CMAKE_CURRENT_SOURCE_DIR}

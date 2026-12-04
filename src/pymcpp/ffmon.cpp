@@ -13,6 +13,21 @@
 
 namespace py = pybind11;
 
+namespace
+{
+// The node of the DAG that a Python FFVar refers to.  The monomials and polynomials in DAG variables are keyed
+// on pointers: these must be to the nodes of the DAG, which live as long as the DAG does -- not to the Python
+// object that was passed, which may be collected while the monomial still holds its address
+mc::FFVar const*
+dagvar(mc::FFVar const* var)
+{
+  mc::FFBase* dag = var ? var->dag() : nullptr;
+  mc::FFVar const* node = dag ? dag->find_var(*var) : nullptr;
+  if (!node) throw py::value_error("FFMon: the variable does not belong to a DAG");
+  return node;
+}
+}  // namespace
+
 void
 mc_ffmon(py::module_& m)
 {
@@ -42,6 +57,11 @@ comparable for equality. The overloaded operators act on exponents:
 the power products), ``mon1 - mon2`` subtracts exponents (requires mon2 to
 be a subset), ``mon * k`` and ``mon / k`` multiply and divide every
 exponent by the integer k.
+
+A monomial refers to the nodes of the DAG that its variables stand for: it
+stays valid for as long as the DAG does, whatever becomes of the Python
+variables it was built from, and a variable that does not belong to a DAG
+raises ValueError.
 
 Examples
 --------
@@ -87,8 +107,9 @@ Return a string describing the error.
       .def(py::init<>(), R"doc(
 Construct the constant monomial 1 (no variables, total order 0).
 )doc")
-      .def(py::init<KEY const&, unsigned const>(), py::arg("var"),
-           py::arg("ord") = 1, R"doc(
+      .def(py::init([](KEY const& var, unsigned const ord)
+                    { return new FFMon(dagvar(var), ord); }),
+           py::arg("var"), py::arg("ord") = 1, R"doc(
 Construct the univariate monomial var**ord.
 
 Parameters
@@ -99,8 +120,13 @@ ord : int, optional
     Exponent of the variable. Default is 1. If 0, the constant monomial 1
     is constructed.
 )doc")
-      .def(py::init<std::map<KEY, unsigned, COMP> const&>(), py::arg("expr"),
-           R"doc(
+      .def(py::init([](std::map<KEY, unsigned, COMP> const& expr)
+                    {
+                      std::map<KEY, unsigned, COMP> nodes;
+                      for (auto const& [var, ord] : expr) nodes[dagvar(var)] = ord;
+                      return new FFMon(nodes);
+                    }),
+           py::arg("expr"), R"doc(
 Construct a monomial from a dictionary of variables and exponents.
 
 Parameters

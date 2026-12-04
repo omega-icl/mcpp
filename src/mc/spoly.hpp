@@ -429,7 +429,7 @@ class SPoly
       BASIS    = opt.BASIS;
       REMZERO  = opt.REMZERO;
       DISPLEN  = opt.DISPLEN;
-      DISPLINE = opt.DISPLEN;
+      DISPLINE = opt.DISPLINE;
       return *this;
     }
     //! @brief Available basis representations

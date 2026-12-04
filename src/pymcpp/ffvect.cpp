@@ -249,10 +249,15 @@ into the DAG referenced by that object.
           "__call__",
           [](mc::FFVect<I>& self, mc::Vect* pFun)
           {
+            // Copies of the dependents, as FFGraph.add_vars returns its variables: a reference to the node of
+            // the DAG would be handed back as whichever Python object was last registered at that address
             auto pDep = self(pFun);
-            return std::vector<mc::FFVar*>(pDep, pDep + pFun->nFun());
+            std::vector<mc::FFVar> vDep;
+            vDep.reserve(pFun->nFun());
+            for (unsigned i = 0; i < pFun->nFun(); ++i) vDep.push_back(*pDep[i]);
+            return vDep;
           },
-          py::return_value_policy::reference_internal, py::arg("fun"), R"doc(
+          py::arg("fun"), R"doc(
 Insert the vectorized operation into the DAG and return all outputs.
 
 A single external operation node with the participating variables (and

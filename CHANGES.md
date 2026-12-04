@@ -124,6 +124,36 @@ now evaluate, enclosing the sampled values.  In Python, the exceptions of `PWLU`
 models are translated into `RuntimeError` with their message, in place of pybind11's "Caught an unknown
 exception!".
 
+### Bernstein bounder of the Taylor and Chebyshev models
+
+The bounder `BERNSTEIN` of `TModel` and `CModel` did not enclose the range of the polynomial part: `x + y` on
+[-1,1]² at order 3 was bounded by [-2, 0.667].  The table of the exponents of the Bernstein coefficients
+(`PolyModel::_ext_expmon`, every exponent up to the Bernstein order) restarted from the last monomial of the model
+at each total order above it, so that it held duplicates and missed the exponents of high total order -- for two
+variables at order 3, 13 distinct exponents of 16, the corners (3,3), (3,2), (2,3) among the missing ones.  The
+exponents of total order up to the Bernstein order still come first, in the graded order of the model; the others
+now follow by a plain count over the tensor product, each one once, which also lifts the limit that the graded
+count put on the total order.  On four functions of 2 to 4 variables at orders 2, 3 and 5, the bound was not an
+enclosure in 32 cases of 48 for the two models, leaving out up to 58% of the range; it now is in all, within 15% of the
+sampled range at twice the order of the model.  The other bounders and the sparse models (`SCModel`, `SICModel`,
+whose Bernstein form is their own) are unchanged.
+
+### SPoly: assignment of the options
+
+`SPoly::Options::operator=` copied `DISPLEN` into `DISPLINE`: an assignment turned the one-line display on unless
+the number of digits was zero.
+
+### Python: `FFMon`, `FFPoly` and `FFVect` refer to the nodes of the DAG
+
+`pymcpp.FFMon` and `pymcpp.FFPoly` are keyed on pointers to DAG variables, and held the addresses of the Python
+objects passed to their constructors -- freed as soon as these were collected: a polynomial returned by a function
+that built it from local variables displayed other variables, then crashed.  The constructors and `FFPoly.var` now
+take the node of the DAG that the variable stands for (`FFGraph::find_var`), which lives as long as the DAG does, the
+rule that already holds for an `FFVar`; a variable that does not belong to a DAG raises `ValueError`.
+`pymcpp.FFVect.__call__` returns its dependents as variables of their own, as `FFGraph.add_vars` does, in place of
+references to the nodes of the DAG (the return fixed in `FFDet` and the operations on a symmetric matrix).  New
+`src/pymcpp/check_ffpoly.py`, in the `check` target.
+
 ### FFHOME: an object may read the options of its home
 
 `ffhome_traits<O>` may define `copy( O const& obj, std::shared_ptr<OPT> const& popt )` besides `copy( obj )`: the
@@ -655,6 +685,10 @@ modules it generates), `test_ANN_ident`, `test_ANN_home`, `test_ANN_onnx` (with 
 models it generates), `test_ANNFit` (rewritten), `test_ANNFit_torch`; `src/pymcpp/check_ffextern.py` in the release
 gate.  `test_ANN`, `DAG_external`, `DAG_unittests` and `FFDAGEXT_2d` print the same output
 as 5.1.1.
+
+`test/POLYSYMB/SPOLY-CHECK` (the sparse polynomials in both bases: values, derivatives, factors, conversion, options)
+and `test/POLYSYMB/POLYBND-TEST` (every bounder of `TModel`, `CModel` and `SCModel` encloses the sampled range of
+the polynomial part); `make check` in that folder runs both.
 
 ### CMake: a relative `CUSTOM_PYTHON_PATH`
 
