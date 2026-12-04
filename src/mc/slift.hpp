@@ -456,13 +456,19 @@ class SLiftEnv
     return _AuxLift;
   }
 
-  //! @brief Transcribe sparse polynomial into DAG
+  //! @brief Transcribe sparse polynomial into DAG, in the basis of the
+  //! polynomial
   FFVar insert_dag(t_poly const& poly, bool const useprod = false,
                    bool const dagaux = false);
 
-  //! @brief Transcribe sparse monomial into DAG
+  //! @brief Transcribe sparse monomial into DAG, in the default basis of the
+  //! sparse polynomials (mc::SPoly::Options::BASIS)
   FFVar insert_dag(t_mon const& mon, bool const useprod = false,
                    bool const dagaux = false);
+
+  //! @brief Transcribe sparse monomial into DAG, in the basis <a>BASIS</a>
+  FFVar insert_dag(t_mon const& mon, int const BASIS, bool const useprod,
+                   bool const dagaux);
 
   //! @brief Lift an external operation
   void lift(unsigned const nres, SLiftVar* pres, unsigned const nvar,
@@ -537,6 +543,7 @@ class SLiftEnv
       ATAN2TAN = false;
       TAN2ATAN = true;
       DISPFULL = false;
+      BASIS    = -1;
     }
 
     //! @brief Assignment of mc::SLiftEnv::Options
@@ -554,6 +561,7 @@ class SLiftEnv
       ATAN2TAN = opt.ATAN2TAN;
       TAN2ATAN = opt.TAN2ATAN;
       DISPFULL = opt.DISPFULL;
+      BASIS    = opt.BASIS;
       return *this;
     }
 
@@ -594,7 +602,19 @@ class SLiftEnv
     //! @brief Whether to display a full subgraph of the lifted expressions
     //! (default: false)
     bool DISPFULL;
+    //! @brief Basis of the sparse polynomials of the lifted expressions:
+    //! mc::SPoly::Options::MONOM or mc::SPoly::Options::CHEB; a negative
+    //! value for the default basis of the sparse polynomials,
+    //! mc::SPoly::Options::BASIS, when a variable is lifted (default: -1)
+    int BASIS;
   } options;
+
+  //! @brief Basis of the sparse polynomials of the lifted expressions
+  int
+  basis() const
+  {
+    return options.BASIS < 0 ? t_poly::options.BASIS : options.BASIS;
+  }
 
  protected:
   //! @brief pointer to underlying dag
@@ -1266,19 +1286,26 @@ SLiftEnv::insert_dag(t_poly const& pol, bool const useprod, bool const dagaux)
   {
     if (first)
     {
-      var   = coef * insert_dag(mon, useprod, dagaux);
+      var   = coef * insert_dag(mon, pol.basis(), useprod, dagaux);
       first = false;
     }
     else if (coef >= 0)
-      var += coef * insert_dag(mon, useprod, dagaux);
+      var += coef * insert_dag(mon, pol.basis(), useprod, dagaux);
     else
-      var -= (-coef) * insert_dag(mon, useprod, dagaux);
+      var -= (-coef) * insert_dag(mon, pol.basis(), useprod, dagaux);
   }
   return var;
 }
 
 inline FFVar
 SLiftEnv::insert_dag(t_mon const& mon, bool const useprod, bool const dagaux)
+{
+  return insert_dag(mon, t_poly::options.BASIS, useprod, dagaux);
+}
+
+inline FFVar
+SLiftEnv::insert_dag(t_mon const& mon, int const BASIS, bool const useprod,
+                     bool const dagaux)
 {
   if (useprod)
   {
@@ -1292,7 +1319,7 @@ SLiftEnv::insert_dag(t_mon const& mon, bool const useprod, bool const dagaux)
       else
         oper = _insert_aux(var, true);
       if (oper == nullptr) throw Exceptions(Exceptions::INTERNAL);
-      switch (t_poly::options.BASIS)
+      switch (BASIS)
       {
         case t_poly::Options::MONOM:
           pvar.push_back(pow(*oper, (int)ord));
@@ -1315,7 +1342,7 @@ SLiftEnv::insert_dag(t_mon const& mon, bool const useprod, bool const dagaux)
     else
       oper = _insert_aux(var, true);
     if (oper == nullptr) throw Exceptions(Exceptions::INTERNAL);
-    switch (t_poly::options.BASIS)
+    switch (BASIS)
     {
       case t_poly::Options::MONOM:
         prodmon *= pow(*oper, (int)ord);
@@ -1414,6 +1441,9 @@ inline SLiftVar::SLiftVar(SLiftEnv* env, FFVar const& x) : _env(env)
   if (env->dag() != x.dag())
     throw typename SLiftEnv::Exceptions(SLiftEnv::Exceptions::DAGERR);
   _set(x);
+  // The variable in the basis of the environment, which the polynomials built
+  // from it carry
+  _numer = t_poly(std::make_pair(t_poly::t_mon(&x), 1.), env->basis());
 }
 
 inline SLiftVar::SLiftVar(SLiftVar const& var) { _set(var); }
@@ -1430,6 +1460,7 @@ SLiftVar::set(SLiftEnv* env, FFVar const& x)
   if (env->dag() != x.dag())
     throw typename SLiftEnv::Exceptions(SLiftEnv::Exceptions::DAGERR);
   _set(x);
+  _numer = t_poly(std::make_pair(t_poly::t_mon(&x), 1.), env->basis());
   return *this;
 }
 

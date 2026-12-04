@@ -5,7 +5,7 @@ include $(PATH_MC)/src/makeoptions.mk
 
 #####
 
-TESTS = SPOLY-TEST SPOLY-CHECK POLYBND-TEST
+TESTS = SPOLY-TEST SPOLY-CHECK SLIFT-CHECK NDEBUG-CHECK POLYBND-TEST
 
 all: $(TESTS)
 
@@ -18,8 +18,10 @@ $(TESTS) : % : %.o
 #####
 
 # The checks exit non-zero when one of them fails (SPOLY-TEST is a demonstration: it only prints)
-check : SPOLY-CHECK POLYBND-TEST
+check : SPOLY-CHECK SLIFT-CHECK NDEBUG-CHECK POLYBND-TEST
 	./SPOLY-CHECK
+	./SLIFT-CHECK
+	./NDEBUG-CHECK
 	./POLYBND-TEST
 
 #####

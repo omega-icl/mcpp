@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""check_ffpoly.py -- monomials and polynomials in the variables of a DAG from Python (FFMon, FFPoly), and the
-dependents of a vectorized operation (FFVect): what they refer to once the Python variables they were built from are
-gone.
+"""check_ffpoly.py -- sparse polynomials from Python: monomials and polynomials in the variables of a DAG (FFMon,
+FFPoly) and the dependents of a vectorized operation (FFVect), what they refer to once the Python variables they were
+built from are gone; and the basis of a polynomial (SPoly, FFPoly), monomial or Chebyshev -- set at its construction,
+kept whatever becomes of the default, changed by a conversion only -- with the operations between polynomials in
+different bases.
 
 Run against the freshly built module (the `check` CMake target does), it exits non-zero when any check fails.  Every
 check names what it tests and prints what it got, so a failure is a diagnosis, not a flag.
@@ -114,6 +116,95 @@ del F2
 churn(G)
 check("after collection, the dependents and their values", ([str(f) for f in F], G.eval(F, X, [0., 2.])),
       (names, [2.0, -2.0, 0.0]))
+
+section("SPoly: the basis of a polynomial")
+MONOM, CHEB = mc.SPoly.Options.MONOM, mc.SPoly.Options.CHEB
+pt = {0: 0.3, 1: -0.6}
+val = (0.3 + 0.36 - 2.) ** 3
+
+
+def maxabs(poly):
+    """Largest coefficient of a polynomial in absolute value."""
+    return max([abs(c) for c in poly.coefmon.values()] + [0.])
+
+
+def raises(op, text):
+    try:
+        op()
+    except RuntimeError as e:
+        return text in str(e)
+    return False
+
+
+mc.SPoly.options.BASIS = MONOM
+x, y = mc.SPoly(0), mc.SPoly(1)
+pm = (x + y * y - 2.) ** 3
+mc.SPoly.options.BASIS = CHEB
+u, v = mc.SPoly(0), mc.SPoly(1)
+pc = (u + v * v - 2.) ** 3
+check("the basis is the default at the construction", (pm.basis, pc.basis), (int(MONOM), int(CHEB)))
+check("a variable is the same in both bases, the polynomial is not", (x.basisfree, pm.basisfree), (True, False))
+for dflt in (CHEB, MONOM):
+    mc.SPoly.options.BASIS = dflt
+    tag = "default %s: " % str(dflt).split(".")[-1]
+    check(tag + "the polynomials keep their basis", (pm.basis, pc.basis), (int(MONOM), int(CHEB)))
+    check(tag + "value of the polynomial built in the monomial basis", pm.eval(pt), val, 1e-13)
+    check(tag + "value of the polynomial built in the Chebyshev basis", pc.eval(pt), val, 1e-13)
+    check(tag + "derivatives carry the basis", (pm.diff(1).basis, pc.diff(1).basis), (int(MONOM), int(CHEB)))
+    check(tag + "value of the derivative in y, both", max(abs(q.diff(1).eval(pt) - 3. * (0.3 + 0.36 - 2.) ** 2 * (-1.2))
+                                                              for q in (pm, pc)), 0., 1e-12)
+    check(tag + "squares and products carry the basis", (mc.sqr(pc).basis, (pm * pm).basis, (2. * pc - 1.).basis),
+          (int(CHEB), int(MONOM), int(CHEB)))
+mc.SPoly.options.BASIS = MONOM
+check("sum of polynomials in different bases: RuntimeError", raises(lambda: pm + pc, "different bases"), True)
+check("product of polynomials in different bases: RuntimeError", raises(lambda: pm * pc, "different bases"), True)
+check("division by a polynomial: RuntimeError with the message of SPoly", raises(lambda: pm / (x + 1.), "Division"), True)
+check("a variable built in the other basis takes the basis of the polynomial",
+      ((pc * x).basis, (x * pc).basis, (pm * u).basis, (pc + x).basis), (int(CHEB), int(CHEB), int(MONOM), int(CHEB)))
+check("... with the same values", max(abs((pc * x).eval(pt) - 0.3 * val), abs((x * pc).eval(pt) - 0.3 * val)), 0., 1e-13)
+check("a constant gives way to a variable", ((1. + u).basis, (2. * u).basis, (u - 1.).basis), (int(CHEB),) * 3)
+check("two variables built in different bases: the basis of the left one", ((x * u).basis, (u * x).basis),
+      (int(MONOM), int(CHEB)))
+q = mc.SPoly(pc.coefmon, basis=CHEB)
+check("constructed from a coefficient dictionary with a basis", (q.basis, q == pc, q.eval(pt)), (int(CHEB), True, pc.eval(pt)))
+check("constructed from a coefficient dictionary without one: the default", mc.SPoly(pc.coefmon).basis, int(MONOM))
+check("the same coefficients read in the other basis: another polynomial", mc.SPoly(pc.coefmon) == pc, False)
+t3 = mc.SPoly(mc.SMon(0, 3), 1., basis=CHEB)
+check("constructed from a monomial with a basis: T3(x) at 0.3", t3.eval(pt), 4. * 0.3 ** 3 - 3. * 0.3, 1e-14)
+q = mc.SPoly(pm)
+q.convert(CHEB)
+check("conversion: the new basis, the same value, the coefficients of the polynomial built in that basis",
+      (q.basis, abs(q.eval(pt) - val) < 1e-13, maxabs(q - pc) < 1e-12),
+      (int(CHEB), True, True))
+q.convert(MONOM)
+check("and back", (q.basis, maxabs(q - pm) < 1e-12), (int(MONOM), True))
+check("the display is in the basis of the polynomial", ("T2" in str(pc), "T2" in str(pm), "^2" in str(pm)),
+      (True, False, True))
+
+section("FFPoly: the basis of a polynomial")
+G = mc.FFGraph()
+X = G.add_vars(2, "x")
+mc.FFPoly.options.BASIS = MONOM
+P = (mc.FFPoly(X[0]) + mc.FFPoly(X[1]) ** 2) ** 2
+check("the basis at the construction, and the default of FFPoly is its own", (P.basis, mc.SPoly.options.BASIS),
+      (int(MONOM), int(MONOM)))
+mc.FFPoly.options.BASIS = CHEB
+Q = (mc.FFPoly(X[0]) + mc.FFPoly(X[1]) ** 2) ** 2
+check("built with the Chebyshev basis as the default", (Q.basis, P.basis), (int(CHEB), int(MONOM)))
+ptX = {X[0]: 0.3, X[1]: -0.6}
+check("values of both", max(abs(P.eval(ptX) - 0.66 ** 2), abs(Q.eval(ptX) - 0.66 ** 2)), 0., 1e-14)
+check("sum of the two: RuntimeError", raises(lambda: P + Q, "different bases"), True)
+R = mc.FFPoly(P)
+R.convert(CHEB)
+check("converted: the coefficients of the one built in that basis",
+      (R.basis, maxabs(R - Q) < 1e-13), (int(CHEB), True))
+mc.FFPoly.options.BASIS = MONOM
+
+section("SLiftEnv: the basis of the lifted polynomials")
+E = mc.SLiftEnv(G)
+check("default: that of the sparse polynomials (negative)", E.options.BASIS, -1)
+E.options.BASIS = CHEB
+check("set to the Chebyshev basis", E.options.BASIS, int(CHEB))
 
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

@@ -138,6 +138,39 @@ enclosure in 32 cases of 48 for the two models, leaving out up to 58% of the ran
 sampled range at twice the order of the model.  The other bounders and the sparse models (`SCModel`, `SICModel`,
 whose Bernstein form is their own) are unchanged.
 
+### SPoly: the basis belongs to the polynomial
+
+A sparse polynomial (`SPoly`) had no basis of its own: its values, derivatives, products and display read the static
+option `SPoly::options.BASIS` when they were computed, so that a polynomial built in one basis was read in another
+once the option changed, and code working in the Chebyshev basis had to write the static -- shared by every
+environment and thread -- before each operation (CANON's `SQuad` did).  The basis is now a member of the polynomial,
+`SPoly::basis()`:
+
+* it is `options.BASIS` when the polynomial is constructed -- the option is the default basis of the polynomials
+  constructed from then on --, or the one given to the constructors from a monomial or from a coefficient map,
+  `SPoly( mapmon, BASIS )`;
+* it is carried by the results of the operations -- sums, products, powers, derivatives (`diff`), factors (`factor`)
+  -- and by the display, and it changes with `convert( BASIS )` only, which now converts from the basis of the
+  polynomial (it converted from the static option, and left it as it was: a second call converted again);
+* an operation between two polynomials in different bases throws `SPoly::Exceptions::WRONGBASIS`, unless one of them
+  is the same in both bases -- no variable at a power above one (`basisfree()`), a constant or a variable for instance
+  --, which then takes the basis of the other.  Where both are, a constant gives way, and otherwise the result is in
+  the basis of the left operand;
+* `operator==`, `lt_SPoly` and `ismultiple` tell apart the same coefficients in two bases.
+
+Code that sets `options.BASIS` and then builds its polynomials works as before.  What changes is a polynomial used
+after the option was changed: it stays what it was.  `SLiftEnv` has an option `BASIS` for the polynomials of the lifted
+expressions (negative by default: the default basis of the sparse polynomials when a variable is lifted), and
+`SLiftEnv::insert_dag` transcribes a polynomial in its own basis.  In Python, `SPoly.basis`, `SPoly.basisfree`, the
+argument `basis` of the constructors, `SLiftEnv.Options.BASIS`; the exceptions of `SPoly` and `FFPoly` are raised as
+`RuntimeError` with their message, in place of pybind11's "Caught an unknown exception!".
+
+Three defects found on the way: `operator!=` between two `SPoly` did not compile (it named `operator==` with explicit
+template arguments, which the standard library's overloads took too); the products of `SPoly`, `SCModel` and
+`SICModel` inserted the variable of a lifted monomial within an `assert`, so that a program built on MC++ with
+`-DNDEBUG` lost it -- a product of two polynomials did not return (MC++'s own builds do not define `NDEBUG`); and
+`SPoly::Options::operator=`, below.
+
 ### SPoly: assignment of the options
 
 `SPoly::Options::operator=` copied `DISPLEN` into `DISPLINE`: an assignment turned the one-line display on unless
@@ -686,9 +719,11 @@ models it generates), `test_ANNFit` (rewritten), `test_ANNFit_torch`; `src/pymcp
 gate.  `test_ANN`, `DAG_external`, `DAG_unittests` and `FFDAGEXT_2d` print the same output
 as 5.1.1.
 
-`test/POLYSYMB/SPOLY-CHECK` (the sparse polynomials in both bases: values, derivatives, factors, conversion, options)
-and `test/POLYSYMB/POLYBND-TEST` (every bounder of `TModel`, `CModel` and `SCModel` encloses the sampled range of
-the polynomial part); `make check` in that folder runs both.
+`test/POLYSYMB/SPOLY-CHECK` (the sparse polynomials in both bases: values, derivatives, factors, conversion, options,
+the basis of a polynomial and the operations between bases), `SLIFT-CHECK` (the basis of the lifted polynomials),
+`NDEBUG-CHECK` (products of polynomials and of sparse models with `NDEBUG` defined) and `POLYBND-TEST` (every
+bounder of `TModel`, `CModel` and `SCModel` encloses the sampled range of the polynomial part); `make check` in that
+folder runs the four.
 
 ### CMake: a relative `CUSTOM_PYTHON_PATH`
 

@@ -489,7 +489,13 @@ Reset all options to their default values.
       .def_readwrite("DISPFULL", &SL::Options::DISPFULL,
                      "bool: Whether to display a full subgraph of the lifted "
                      "expressions when printing the environment. Default is "
-                     "False.");
+                     "False.")
+      .def_readwrite("BASIS", &SL::Options::BASIS,
+                     "int: Basis of the sparse polynomials of the lifted "
+                     "expressions: 0 for the monomial (power) basis, 1 for the "
+                     "Chebyshev basis; a negative value for the default basis "
+                     "of the sparse polynomials, FFPoly.options.BASIS, when a "
+                     "variable is lifted. Default is -1.");
 
   // --- SLiftEnv Main Class ---
   pySLiftEnv

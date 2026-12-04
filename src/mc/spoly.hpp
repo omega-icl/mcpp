@@ -19,7 +19,19 @@ namespace mc
 //! @brief C++ class for sparse polynomial representation and arithmetic
 ////////////////////////////////////////////////////////////////////////
 //! mc::SPoly is a C++ class for sparse polynomial representation
-//! and arithmetic
+//! and arithmetic. A polynomial is a map from monomials (mc::SMon) to
+//! coefficients, in the monomial basis or in the Chebyshev basis, where
+//! the exponent k of a variable x stands for the Chebyshev polynomial
+//! T_k(x). The basis belongs to the polynomial (mc::SPoly::basis): it is
+//! mc::SPoly::Options::BASIS at construction, unless one is given, and
+//! changes with mc::SPoly::convert only. An operation between two
+//! polynomials in different bases throws
+//! mc::SPoly::Exceptions::WRONGBASIS, except that a polynomial with no
+//! variable at a power above one -- a constant or a variable, say --, which
+//! is the same in both bases (mc::SPoly::basisfree), takes the basis of
+//! the other one. Where both operands are the same in both bases, a
+//! constant gives way, and otherwise the result is in the basis of the
+//! operand on the left.
 ////////////////////////////////////////////////////////////////////////
 template <typename KEY = unsigned, typename COMP = std::less<unsigned>>
 class SPoly
@@ -46,6 +58,9 @@ class SPoly
 
   //! @brief Set of participating variables in polynomial expression
   t_var _setvar;
+
+  //! @brief Basis of the monomial terms: Options::MONOM or Options::CHEB
+  int _basis;
 
   //! @brief Initialize private/protected members of model variable
   void _init();
@@ -153,17 +168,22 @@ class SPoly
     if (coef != 1.) operator*=(coef);
   }
 
-  //! @brief Constructor of sparse polynomial expression as monomial
-  SPoly(std::pair<t_mon, double> const& mon)
+  //! @brief Constructor of sparse polynomial expression as monomial, in the
+  //! basis <a>BASIS</a>
+  SPoly(std::pair<t_mon, double> const& mon,
+        int const BASIS = SPoly<KEY, COMP>::options.BASIS)
   {
     _init();
+    _basis = BASIS;
     _set(mon);
   }
 
-  //! @brief Constructor of sparse polynomial expression as monomial map
-  SPoly(t_poly const& mapmon)
+  //! @brief Constructor of sparse polynomial expression as monomial map, in
+  //! the basis <a>BASIS</a>
+  SPoly(t_poly const& mapmon, int const BASIS = SPoly<KEY, COMP>::options.BASIS)
   {
     _init();
+    _basis = BASIS;
     _set(mapmon);
   }
 
@@ -196,8 +216,28 @@ class SPoly
   //! <a>tol</a>
   void clean(double const& tol);
 
-  //! @brief Convert coefficient map to desired <a>BASIS</a>
+  //! @brief Convert the polynomial from its basis to <a>BASIS</a>, which
+  //! becomes its basis
   SPoly<KEY, COMP>& convert(int const BASIS);
+
+  //! @brief Basis of the polynomial: Options::MONOM or Options::CHEB
+  int
+  basis() const
+  {
+    return _basis;
+  }
+
+  //! @brief Whether the polynomial is the same in the monomial and Chebyshev
+  //! bases: no variable at a power above one
+  bool basisfree() const;
+
+  //! @brief Basis of the result of an operation between <a>spoly1</a>, on
+  //! the left, and <a>spoly2</a>: their basis; that of the other one where a
+  //! polynomial is the same in both bases; where both are, that of the one
+  //! that is not a constant, or of the left one; throws
+  //! Exceptions::WRONGBASIS otherwise
+  static int basis(SPoly<KEY, COMP> const& spoly1,
+                   SPoly<KEY, COMP> const& spoly2);
 
   //! @brief Check if polynomial is multiple of other polynomial <a>spoly</a>
   std::pair<bool, double> ismultiple(SPoly<KEY, COMP> const& spoly) const;
@@ -344,8 +384,13 @@ class SPoly
   //! @brief Overloaded operator '+=' for sparse polynomial
   SPoly<KEY, COMP>& operator+=(SPoly<KEY, COMP> const& spoly);
 
-  //! @brief Overloaded operator '+=' for monomial
+  //! @brief Overloaded operator '+=' for monomial, in the basis of the
+  //! polynomial
   SPoly<KEY, COMP>& operator+=(std::pair<t_mon, double> const& mon);
+
+  //! @brief Overloaded operator '-=' for monomial, in the basis of the
+  //! polynomial
+  SPoly<KEY, COMP>& operator-=(std::pair<t_mon, double> const& mon);
 
   //! @brief Overloaded operator '-=' for constant
   SPoly<KEY, COMP>& operator-=(double const& d);
@@ -374,8 +419,8 @@ class SPoly
     {
       DIVZERO = 1,  //!< Scalar division by zero
       DIVPOLY = 2,  //!< Division between two polynomials
-      // WRONGBASIS = 3, //!< Operation between two polynomials in different
-      // bases
+      WRONGBASIS = 3,  //!< Operation between two polynomials in different
+                       //!< bases
       INTERNAL = -33  //!< Internal error
     };
     //! @brief Constructor for error <a>ierr</a>
@@ -396,9 +441,9 @@ class SPoly
           return "mc::SPoly\t Scalar division by zero";
         case DIVPOLY:
           return "mc::SPoly\t Division between two polynomials";
-        // case WRONGBASIS:
-        //   return "mc::SPoly\t Operation between two polynomials in different
-        //   bases";
+        case WRONGBASIS:
+          return "mc::SPoly\t Operation between two polynomials in different "
+                 "bases";
         case INTERNAL:
         default:
           return "mc::SPoly\t Internal error";
@@ -438,7 +483,9 @@ class SPoly
       MONOM = 0,  //!< Monomial basis
       CHEB        //!< Chebyshev basis
     };
-    //! @brief Basis representation of sparse polynomial
+    //! @brief Basis of the polynomials constructed without one: the default
+    //! basis. A polynomial keeps the basis it was constructed in
+    //! (mc::SPoly::basis), whatever becomes of this option
     int BASIS;
     //! @brief Whether to remove zeros entries from sparse polynomials
     bool REMZERO;
@@ -461,12 +508,14 @@ SPoly<KEY, COMP>::swap(SPoly<KEY, COMP>& spoly)
 {
   _mapmon.swap(spoly._mapmon);
   _setvar.swap(spoly._setvar);
+  std::swap(_basis, spoly._basis);
 }
 
 template <typename KEY, typename COMP>
 inline void
 SPoly<KEY, COMP>::_init()
 {
+  _basis = options.BASIS;
   return;
 }
 
@@ -490,7 +539,7 @@ template <typename KEY, typename COMP>
 inline SPoly<KEY, COMP>&
 SPoly<KEY, COMP>::_set(double const d)
 {
-  _reinit();
+  _cleanup();
   if (!isequal(d, 0.)) _mapmon.insert(std::make_pair(t_mon(), d));
   return *this;
 }
@@ -499,7 +548,7 @@ template <typename KEY, typename COMP>
 inline SPoly<KEY, COMP>&
 SPoly<KEY, COMP>::_set(KEY const& x)
 {
-  _reinit();
+  _cleanup();
   _mapmon.insert(std::make_pair(t_mon(x), 1.));
   _setvar.insert(x);
   return *this;
@@ -533,6 +582,7 @@ SPoly<KEY, COMP>::_set(SPoly<KEY, COMP> const& spoly)
   if (this == &spoly) return *this;
   _mapmon = spoly._mapmon;
   _setvar = spoly._setvar;
+  _basis  = spoly._basis;
   return *this;
 }
 
@@ -687,8 +737,37 @@ template <typename KEY, typename COMP>
 inline SPoly<KEY, COMP>&
 SPoly<KEY, COMP>::convert(int const BASIS)
 {
-  if (BASIS != options.BASIS) _convert(_mapmon, _setvar, BASIS);
+  if (BASIS == _basis) return *this;
+  _convert(_mapmon, _setvar, BASIS);
+  _basis = BASIS;
   return *this;
+}
+
+template <typename KEY, typename COMP>
+inline bool
+SPoly<KEY, COMP>::basisfree() const
+{
+  if (maxord() <= 1) return true;
+  for (auto const& [mon, coef] : _mapmon)
+    for (auto const& [var, ord] : mon.expr)
+      if (ord > 1) return false;
+  return true;
+}
+
+template <typename KEY, typename COMP>
+inline int
+SPoly<KEY, COMP>::basis(SPoly<KEY, COMP> const& spoly1,
+                        SPoly<KEY, COMP> const& spoly2)
+{
+  if (spoly1._basis == spoly2._basis) return spoly1._basis;
+  bool const free1 = spoly1.basisfree(), free2 = spoly2.basisfree();
+  if (!free1 && !free2)
+    throw typename SPoly<KEY, COMP>::Exceptions(
+        SPoly<KEY, COMP>::Exceptions::WRONGBASIS);
+  if (!free1) return spoly1._basis;
+  if (!free2) return spoly2._basis;
+  // Both the same in both bases: a constant gives way, otherwise the left one
+  return (!spoly1.maxord() && spoly2.maxord()) ? spoly2._basis : spoly1._basis;
 }
 
 template <typename KEY, typename COMP>
@@ -738,7 +817,7 @@ SPoly<KEY, COMP>::_convert(t_poly& mapmon, t_var const& setvar,
       }
     }
 #ifdef MC__SPOLY_DEBUG_CONVERT
-    std::cout << display(mapmon, options.BASIS, options.DISPLEN);
+    std::cout << display(mapmon, BASIS, options.DISPLEN);
 #endif
     //_clean( mapmon );
   }
@@ -850,7 +929,7 @@ template <typename KEY, typename COMP>
 inline std::ostream&
 operator<<(std::ostream& out, SPoly<KEY, COMP> const& spoly)
 {
-  return out << spoly.display(spoly._mapmon, spoly.options.BASIS,
+  return out << spoly.display(spoly._mapmon, spoly._basis,
                               spoly.options.DISPLEN, spoly.options.DISPLINE);
 }
 
@@ -861,7 +940,7 @@ SPoly<KEY, COMP>::eval(std::map<KEY, T, COMP> const& x) const
 {
   T val(0.);
   for (auto const& [mon, coef] : _mapmon)
-    val += coef * mon.eval(x, options.BASIS);
+    val += coef * mon.eval(x, _basis);
   return val;
 }
 
@@ -875,6 +954,7 @@ SPoly<KEY, COMP>::factor(KEY ivar) const
   if (itvar == _setvar.end()) return spmap;
 
   for (auto const& mon : _mapmon) _svec1Dfull(itvar, mon, spmap);
+  for (auto& [iord, spfac] : spmap) spfac._basis = _basis;
 #ifdef MC__SPOLY_DEBUG_FACTOR
   _sdisp1D(spmap, itvar, "Var: ");
 #endif
@@ -887,6 +967,7 @@ inline SPoly<KEY, COMP>
 SPoly<KEY, COMP>::diff(KEY ivar) const
 {
   SPoly<KEY, COMP> spder;
+  spder._basis = _basis;
   auto itvar = _setvar.find(
       ivar);  // Do not use ivar below since could be a temporary variable
   if (itvar == _setvar.end()) return spder;
@@ -897,7 +978,7 @@ SPoly<KEY, COMP>::diff(KEY ivar) const
   _sdisp1D(spmap, itvar, "Var: ");
 #endif
 
-  switch (options.BASIS)
+  switch (_basis)
   {
     case Options::MONOM:
       for (auto const& [iord, mapmon] : spmap)
@@ -905,11 +986,13 @@ SPoly<KEY, COMP>::diff(KEY ivar) const
         if (!iord)
           continue;
         else if (iord == 1)
-          spder += SPoly<KEY, COMP>(mapmon);
+          spder += SPoly<KEY, COMP>(mapmon, _basis);
         else
           spder += SPoly<KEY, COMP>(std::make_pair(
-                       SMon<KEY, COMP>(*itvar, iord - 1), (double)iord)) *
-                   SPoly<KEY, COMP>(mapmon);
+                                        SMon<KEY, COMP>(*itvar, iord - 1),
+                                        (double)iord),
+                                    _basis) *
+                   SPoly<KEY, COMP>(mapmon, _basis);
       }
       break;
 
@@ -919,18 +1002,20 @@ SPoly<KEY, COMP>::diff(KEY ivar) const
         if (!iord)
           continue;
         else if (iord == 1)
-          spder += SPoly<KEY, COMP>(mapmon);
+          spder += SPoly<KEY, COMP>(mapmon, _basis);
         else if (iord == 2)
           spder +=
-              SPoly<KEY, COMP>(std::make_pair(SMon<KEY, COMP>(*itvar, 1), 4.)) *
-              SPoly<KEY, COMP>(mapmon);
+              SPoly<KEY, COMP>(std::make_pair(SMon<KEY, COMP>(*itvar, 1), 4.),
+                               _basis) *
+              SPoly<KEY, COMP>(mapmon, _basis);
         else
         {
           SPoly<KEY, COMP> monder(iord % 2 ? (double)iord : 0.);
           for (int jord = iord - 1; jord > 0; jord -= 2)
             monder += SPoly<KEY, COMP>(
-                std::make_pair(SMon<KEY, COMP>(*itvar, jord), 2. * iord));
-          spder += monder * SPoly<KEY, COMP>(mapmon);
+                std::make_pair(SMon<KEY, COMP>(*itvar, jord), 2. * iord),
+                _basis);
+          spder += monder * SPoly<KEY, COMP>(mapmon, _basis);
         }
       }
       break;
@@ -950,6 +1035,7 @@ template <typename KEY, typename COMP>
 inline SPoly<KEY, COMP>&
 SPoly<KEY, COMP>::operator+=(SPoly<KEY, COMP> const& spoly)
 {
+  _basis = basis(*this, spoly);
   _setvar.insert(spoly._setvar.begin(), spoly._setvar.end());
   for (auto&& [mon, coef] : spoly._mapmon)
   {
@@ -1003,6 +1089,19 @@ SPoly<KEY, COMP>::operator+=(std::pair<t_mon, double> const& mon)
 }
 
 template <typename KEY, typename COMP>
+inline SPoly<KEY, COMP>&
+SPoly<KEY, COMP>::operator-=(std::pair<t_mon, double> const& mon)
+{
+  // The monomial is read in the basis of the polynomial, as operator+= reads
+  // it: not through a polynomial constructed from it in the default basis
+  for (auto&& [ivar, iord] : mon.first.expr) _setvar.insert(ivar);
+  auto [itmon, ins] = _mapmon.insert(std::make_pair(mon.first, -mon.second));
+  if (!ins) itmon->second -= mon.second;
+  _clean(_mapmon);
+  return *this;
+}
+
+template <typename KEY, typename COMP>
 inline SPoly<KEY, COMP>
 operator+(SPoly<KEY, COMP> const& spoly1, SPoly<KEY, COMP> const& spoly2)
 {
@@ -1012,9 +1111,11 @@ operator+(SPoly<KEY, COMP> const& spoly1, SPoly<KEY, COMP> const& spoly2)
     spoly3 += spoly2;
     return spoly3;
   }
+  // The operands swapped: the result in the basis of spoly1 on the left
+  int const basis = SPoly<KEY, COMP>::basis(spoly1, spoly2);
   SPoly<KEY, COMP> spoly3(spoly2);
   spoly3 += spoly1;
-  return spoly3;
+  return spoly3.convert(basis);
 }
 
 template <typename KEY, typename COMP>
@@ -1059,6 +1160,7 @@ template <typename KEY, typename COMP>
 inline SPoly<KEY, COMP>&
 SPoly<KEY, COMP>::operator-=(SPoly<KEY, COMP> const& spoly)
 {
+  _basis = basis(*this, spoly);
   _setvar.insert(spoly._setvar.begin(), spoly._setvar.end());
   for (auto&& [mon, coef] : spoly._mapmon)
   {
@@ -1080,9 +1182,11 @@ operator-(SPoly<KEY, COMP> const& spoly1, SPoly<KEY, COMP> const& spoly2)
     spoly3 -= spoly2;
     return spoly3;
   }
+  // The operands swapped: the result in the basis of spoly1 on the left
+  int const basis = SPoly<KEY, COMP>::basis(spoly1, spoly2);
   SPoly<KEY, COMP> spoly3(-spoly2);
   spoly3 += spoly1;
-  return spoly3;
+  return spoly3.convert(basis);
 }
 
 template <typename KEY, typename COMP>
@@ -1171,6 +1275,7 @@ inline SPoly<KEY, COMP>&
 SPoly<KEY, COMP>::operator*=(SPoly<KEY, COMP> const& spoly)
 {
   // Construct vectors of coefficients for first participating variable
+  _basis = basis(*this, spoly);
   _setvar.insert(spoly._setvar.begin(), spoly._setvar.end());
   auto itvar = _setvar.begin();
   std::map<unsigned, t_poly> sp1map, sp2map;
@@ -1198,9 +1303,11 @@ operator*(SPoly<KEY, COMP> const& spoly1, SPoly<KEY, COMP> const& spoly2)
     spoly3 *= spoly2;
     return spoly3;
   }
+  // The operands swapped: the result in the basis of spoly1 on the left
+  int const basis = SPoly<KEY, COMP>::basis(spoly1, spoly2);
   SPoly<KEY, COMP> spoly3(spoly2);
   spoly3 *= spoly1;
-  return spoly3;
+  return spoly3.convert(basis);
 }
 
 template <typename KEY, typename COMP>
@@ -1217,6 +1324,7 @@ sqr(SPoly<KEY, COMP> const& spoly)
 
   // Call recursive product of univariate Chebyshev polynomials
   SPoly<KEY, COMP> spsqr;
+  spsqr._basis  = spoly._basis;
   spsqr._setvar = spoly._setvar;
   spoly._sprod1D(spmap, spmap, spsqr._mapmon, spsqr._setvar, itvar);
   return spsqr;
@@ -1295,7 +1403,7 @@ SPoly<KEY, COMP>::_sprod1D(std::map<unsigned, t_poly> const& sp1map,
     // Product between non-constant terms
     else
     {
-      switch (options.BASIS)
+      switch (_basis)
       {
         // Chebyshev basis functions
         case Options::CHEB:
@@ -1358,7 +1466,10 @@ SPoly<KEY, COMP>::_slift1D(t_poly const& spoly, double const& dscal,
   {
     auto monlift = mon;  // local copy for modification
     monlift.tord += ndxord;
-    assert(monlift.expr.insert(std::make_pair(*itvar, ndxord)).second);
+    // Not within the assertion: it would go with NDEBUG
+    [[maybe_unused]] bool const inserted =
+        monlift.expr.insert(std::make_pair(*itvar, ndxord)).second;
+    assert(inserted);
     auto [itmon, ins] = splift.insert(std::make_pair(monlift, coef * dscal));
     if (!ins) itmon->second += coef * dscal;
   }
@@ -1392,7 +1503,7 @@ SPoly<KEY, COMP>::_sdisp1D(t_poly const& spoly, std::string const& name,
     if (itmon != spoly.begin()) os << " + ";
     os << itmon->second;
     for (auto const& [ivar, iord] : itmon->first.expr)
-      os << "·" << t_mon(ivar, iord).display(options.BASIS);
+      os << "·" << t_mon(ivar, iord).display(_basis);
   }
 }
 
@@ -1407,7 +1518,7 @@ SPoly<KEY, COMP>::_sdisp1D(std::map<unsigned, t_poly> const& mapspoly,
   for (auto const& [iord, spoly] : mapspoly)
   {
     if (!first)
-      os << " + " << t_mon(*itvar, iord).display(options.BASIS) << " ·";
+      os << " + " << t_mon(*itvar, iord).display(_basis) << " ·";
     os << " { ";
     _sdisp1D(spoly, "", os);
     os << " }";
@@ -1427,7 +1538,7 @@ SPoly<KEY, COMP>::_sdisp1D(std::map<unsigned, SPoly<KEY, COMP>> const& mapspoly,
   for (auto const& [iord, spoly] : mapspoly)
   {
     if (!first)
-      os << " + " << t_mon(*itvar, iord).display(options.BASIS) << " ·";
+      os << " + " << t_mon(*itvar, iord).display(_basis) << " ·";
     os << " { ";
     _sdisp1D(spoly._mapmon, "", os);
     os << " }";
@@ -1508,6 +1619,7 @@ SPoly<KEY, COMP>::ismultiple(SPoly<KEY, COMP> const& spoly) const
 {
   if (nmon() != spoly.nmon() || maxord() != spoly.maxord())
     return std::make_pair(false, 0.);
+  if (_basis != spoly._basis && !basisfree()) return std::make_pair(false, 0.);
 
   auto it1 = _mapmon.cbegin();
   if (it1 == _mapmon.cend()) return std::make_pair(true, 1.);
@@ -1534,6 +1646,7 @@ operator==(SPoly<KEY, COMP> const& spoly1, SPoly<KEY, COMP> const& spoly2)
 {
   if (spoly1.nmon() != spoly2.nmon() || spoly1.maxord() != spoly2.maxord())
     return false;
+  if (spoly1.basis() != spoly2.basis() && !spoly1.basisfree()) return false;
 
   auto it1 = spoly1.mapmon().cbegin();
   auto it2 = spoly2.mapmon().cbegin();
@@ -1550,7 +1663,7 @@ template <typename KEY, typename COMP>
 inline bool
 operator!=(SPoly<KEY, COMP> const& spoly1, SPoly<KEY, COMP> const& spoly2)
 {
-  return (!operator== <KEY, COMP>(spoly1, spoly2));
+  return !(spoly1 == spoly2);
 }
 
 //! @brief C++ structure for ordering of polynomials
@@ -1580,7 +1693,8 @@ struct lt_SPoly
       if (coef1 < coef2) return true;
       if (coef1 > coef2) return false;
     }
-    return false;
+    // The same coefficients: by their basis, unless they are the same in both
+    return spoly1.basis() < spoly2.basis() && !spoly1.basisfree();
   }
 };
 

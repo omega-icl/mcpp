@@ -2511,7 +2511,10 @@ SICModel<T, KEY, COMP>::_slift1D(t_poly const& coefmon0, double const& dscal,
               << ndxord << ")" << std::endl;
 #endif
     mon.tord += ndxord;
-    assert(mon.expr.insert(std::make_pair(*itvar, ndxord)).second);
+    // Not within the assertion: it would go with NDEBUG
+    [[maybe_unused]] bool const inserted =
+        mon.expr.insert(std::make_pair(*itvar, ndxord)).second;
+    assert(inserted);
     auto [itmon, ins] = coefmon.insert(std::make_pair(mon, coef0 * dscal));
     if (!ins) itmon->second += coef0 * dscal;
   }

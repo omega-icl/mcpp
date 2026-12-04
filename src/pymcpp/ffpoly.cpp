@@ -46,16 +46,21 @@ graded lexicographic order; it is exposed through the ``coefmon``
 property, and the set of participating FFVar variables through ``setvar``.
 
 The monomial keys are interpreted either in the monomial (power) basis or
-in the Chebyshev basis, as selected by the static option
-``FFPoly.options.BASIS``; this choice affects arithmetic, display,
-differentiation and evaluation. Use convert() to change the basis of a
-given polynomial.
+in the Chebyshev basis. The basis belongs to the polynomial (``basis``):
+it is the default ``FFPoly.options.BASIS`` at its construction, unless one is
+given, it is carried by the results of the operations, and it changes with
+convert() only -- not when the default does. An operation between two
+polynomials in different bases raises RuntimeError, except that a
+polynomial with no variable at a power above one (a constant or a
+variable, say; see ``basisfree``), which is the same in both bases, takes
+the basis of the other one; where both operands are such, a constant gives
+way, and otherwise the result is in the basis of the left operand.
 
 Polynomials are built from constants, DAG variables, monomials or
 coefficient dictionaries via the constructors, and combined with the
-overloaded arithmetic operators +, -, *, / (division only by a scalar or
-by a polynomial that divides exactly, otherwise FFPoly.Exceptions is
-raised) and ** with a nonnegative integer exponent. FFPoly objects also
+overloaded arithmetic operators +, -, *, / (division only by a scalar or by a
+constant polynomial, otherwise RuntimeError is raised) and ** with a
+nonnegative integer exponent. FFPoly objects also
 arise from the sparse lifting interface, e.g. as the numerator and
 denominator polynomials of SLiftVar.
 
@@ -76,18 +81,36 @@ Examples
 5.0
 )doc");
 
+  // Translate the exceptions of the sparse polynomials into RuntimeError, instead of pybind11's generic "unknown
+  // exception" fallback
+  py::register_exception_translator(
+      [](std::exception_ptr p)
+      {
+        try
+        {
+          if (p) std::rethrow_exception(p);
+        }
+        catch (SP::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+      });
+
   // --- Exceptions Nested Class ---
   py::class_<SP::Exceptions> pySPExceptions(pyFFPoly, "Exceptions", R"doc(
-Exception information for errors raised during FFPoly arithmetic.
+Error codes and descriptions of the errors of FFPoly arithmetic.
 
 Instances carry an error code (ierr) and a human-readable description
-(what).
+(what). In Python, an error is raised as RuntimeError with that
+description.
 )doc");
   py::enum_<SP::Exceptions::TYPE>(pySPExceptions, "TYPE",
                                   "Error codes for FFPoly exceptions")
       .value("DIVZERO", SP::Exceptions::DIVZERO, "Scalar division by zero")
       .value("DIVPOLY", SP::Exceptions::DIVPOLY,
-             "Division between two polynomials that is not exact")
+             "Division by a polynomial that is not a constant")
+      .value("WRONGBASIS", SP::Exceptions::WRONGBASIS,
+             "Operation between two polynomials in different bases")
       .value("INTERNAL", SP::Exceptions::INTERNAL, "Internal error")
       .export_values();
 
@@ -103,8 +126,9 @@ Return a string describing the error.
   py::class_<SP::Options> pySPOptions(pyFFPoly, "Options", R"doc(
 Options controlling sparse polynomial arithmetic and display.
 
-Options take effect through the static member ``FFPoly.options``, shared
-by all FFPoly objects.
+Options take effect through the static member ``FFPoly.options``, shared by
+all FFPoly objects. ``BASIS`` is the default basis of the polynomials
+constructed from then on: the existing ones keep theirs.
 )doc");
 
   py::enum_<SP::Options::BASIS_TYPE>(pySPOptions, "BASIS_TYPE",
@@ -122,9 +146,10 @@ by all FFPoly objects.
 Construct an option set with default values.
 )doc")
       .def_readwrite("BASIS", &SP::Options::BASIS, R"doc(
-Basis in which the monomial keys of the coefficient maps are interpreted:
-0 for the monomial (power) basis, 1 for the Chebyshev basis (see
-FFPoly.Options.BASIS_TYPE). Default is 0.
+Default basis of the polynomials constructed without one: 0 for the
+monomial (power) basis, 1 for the Chebyshev basis (see
+FFPoly.Options.BASIS_TYPE). A polynomial keeps the basis it was constructed in
+(``FFPoly.basis``), whatever becomes of this option. Default is 0.
 )doc")
       .def_readwrite("REMZERO", &SP::Options::REMZERO, R"doc(
 Whether to remove zero coefficient entries from the coefficient map during
@@ -171,9 +196,12 @@ coef : float, optional
 )doc")
       .def(
           // py::init<std::pair<SM, double> const&>(),
-          py::init([](SM const& mon, double const& coef)
-                   { return new SP({mon, coef}); }),
-          py::arg("mon"), py::arg("coef") = 1., R"doc(
+          py::init([](SM const& mon, double const& coef, py::object const& basis)
+                   {
+                     return new SP({mon, coef},
+                                   basis.is_none() ? SP::options.BASIS : basis.cast<int>());
+                   }),
+          py::arg("mon"), py::arg("coef") = 1., py::arg("basis") = py::none(), R"doc(
 Construct the single-term polynomial coef * mon.
 
 Parameters
@@ -182,13 +210,15 @@ mon : FFMon
     Monomial making up the single term.
 coef : float, optional
     Coefficient multiplying the monomial. Default is 1.0.
+basis : int, optional
+    Basis of the polynomial: 0 for the monomial (power) basis, 1 for the
+    Chebyshev basis. Default is the current ``FFPoly.options.BASIS``.
 )doc")
-      .def(py::init<SP::t_poly const&>(),
-           // py::init( []( std::vector< std::pair< SM, double > > const&
-           // coefmon )
-           //           { return new SP( SP::t_poly( coefmon.cbegin(),
-           //           coefmon.cend() ) ); } ),
-           py::arg("coefmon"), R"doc(
+      .def(py::init([](SP::t_poly const& coefmon, py::object const& basis)
+                    {
+                      return new SP(coefmon, basis.is_none() ? SP::options.BASIS : basis.cast<int>());
+                    }),
+           py::arg("coefmon"), py::arg("basis") = py::none(), R"doc(
 Construct a polynomial from a coefficient dictionary.
 
 Parameters
@@ -196,6 +226,10 @@ Parameters
 coefmon : dict of FFMon to float
     Dictionary mapping each monomial to its coefficient, e.g.
     ``{mon1: coef1, mon2: coef2}``.
+basis : int, optional
+    Basis in which the monomials are read: 0 for the monomial (power)
+    basis, 1 for the Chebyshev basis. Default is the current
+    ``FFPoly.options.BASIS``.
 )doc")
       .def(py::init<SP const&>(), R"doc(
 Construct a copy of another sparse polynomial.
@@ -251,8 +285,18 @@ Return the number of participating variables (int).
 Coefficient map of the polynomial, as a dictionary.
 
 Returns a dict mapping each monomial (FFMon) to its float coefficient. The
-monomial keys are interpreted in the basis given by
-``FFPoly.options.BASIS``.
+monomial keys are interpreted in the basis of the polynomial (``basis``).
+)doc")
+      .def_property_readonly(
+          "basis", [](SP const& self) { return self.basis(); }, R"doc(
+Basis of the polynomial (int): 0 for the monomial (power) basis, 1 for the
+Chebyshev basis (see FFPoly.Options.BASIS_TYPE). It is set at the construction
+and changes with convert() only.
+)doc")
+      .def_property_readonly("basisfree", &SP::basisfree, R"doc(
+Whether the polynomial is the same in the monomial and Chebyshev bases
+(bool): no variable at a power above one. Such a polynomial takes the basis
+of the other operand in an operation.
 )doc")
       .def_property_readonly("setvar",
                              py::overload_cast<>(&SP::setvar, py::const_),
@@ -279,12 +323,11 @@ tol : float, optional
     Default is 0.0, removing exact zeros only.
 )doc")
       .def("convert", &SP::convert, py::arg("basis"), R"doc(
-Convert the coefficient map to another basis, in place.
+Convert the polynomial to another basis, in place.
 
-The current coefficients are interpreted in the basis given by
-``FFPoly.options.BASIS`` and converted to `basis`; no conversion is
-performed if the two coincide. Note that ``FFPoly.options.BASIS`` itself
-is not modified.
+The coefficients are converted from the basis of the polynomial to
+`basis`, which becomes its basis; nothing is done if the two coincide. The
+default ``FFPoly.options.BASIS`` is not modified.
 
 Parameters
 ----------
@@ -337,8 +380,8 @@ factors : dict of int to FFPoly
       .def("diff", &SP::diff, py::arg("x"), R"doc(
 Differentiate the polynomial with respect to variable `x`.
 
-The differentiation rules follow the current basis
-``FFPoly.options.BASIS``.
+The differentiation rules are those of the basis of the polynomial, which
+is that of the derivative too.
 
 Parameters
 ----------
@@ -405,8 +448,7 @@ s : str
           { return self.eval(val); }, py::arg("x"), R"doc(
 Evaluate the polynomial at a point using float arithmetic.
 
-The monomials are interpreted in the basis given by
-``FFPoly.options.BASIS``.
+The monomials are interpreted in the basis of the polynomial.
 
 Parameters
 ----------
@@ -479,14 +521,13 @@ val : float
 
   m.def(
       "sqr", [](SP const& s) { return mc::sqr(s); }, R"doc(
-FFPoly overload: square of a sparse polynomial over DAG variables,
-computed in the basis given by FFPoly.options.BASIS.
+FFPoly overload: square of a sparse polynomial over DAG variables, in the basis of the
+polynomial.
 )doc");
   m.def(
       "pow", [](SP const& s, unsigned n) { return mc::pow(s, n); }, R"doc(
-FFPoly overload: n-th power of a sparse polynomial over DAG variables for
-a nonnegative integer n, computed in the basis given by
-FFPoly.options.BASIS.
+FFPoly overload: n-th power of a sparse polynomial over DAG variables for a
+nonnegative integer n, in the basis of the polynomial.
 )doc");
   m.def(
       "cheb", [](SP const& s, unsigned n) { return mc::cheb(s, n); }, R"doc(
