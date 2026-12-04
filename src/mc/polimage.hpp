@@ -1786,11 +1786,33 @@ class PolCut
     _qvar2.insert(_qvar2.end(), X2, X2 + n);
     return *this;
   }
+  //! @brief Fold the terms in constants -- auxiliary constants or constant
+  //! DAG variables -- into the right-hand side of a linear or quadratic cut
+  PolCut<T>& fold();
   /** @} */
 
  private:
   //! @brief Private methods to block default compiler methods
   PolCut();
+
+  //! @brief Whether <a>X</a> is a constant, then of value <a>v</a>
+  static bool
+  _constant(PolVar<T> const& X, double& v)
+  {
+    switch (X.id().first)
+    {
+      case PolVar<T>::AUXCST:
+        v = Op<T>::l(X.range());
+        return true;
+      case PolVar<T>::VARCONT:
+      case PolVar<T>::VARINT:
+        if (!X.var().cst()) return false;
+        v = X.var().num().val();
+        return true;
+      default:
+        return false;
+    }
+  }
 
   //! @brief Substitute variable from another image as new auxliary into
   //! <a>img</a>
@@ -1824,6 +1846,57 @@ class PolCut
     mapvar[&refvar] = newvar;
   }
 };
+
+template <class T>
+inline PolCut<T>&
+PolCut<T>::fold()
+{
+  if (_type != EQ && _type != LE && _type != GE) return *this;
+
+  double v1, v2;
+  // Linear terms
+  if (_coef.size() == _var.size())
+  {
+    size_t k = 0;
+    for (size_t i = 0; i < _var.size(); ++i)
+    {
+      if (_constant(_var[i], v1))
+      {
+        _rhs -= _coef[i] * v1;
+        continue;
+      }
+      _var[k]  = _var[i];
+      _coef[k] = _coef[i];
+      ++k;
+    }
+    _var.resize(k);
+    _coef.resize(k);
+  }
+  // Quadratic terms: a constant factor makes a linear term
+  size_t k = 0;
+  for (size_t i = 0; i < _qvar1.size(); ++i)
+  {
+    bool const c1 = _constant(_qvar1[i], v1), c2 = _constant(_qvar2[i], v2);
+    if (c1 && c2)
+      _rhs -= _qcoef[i] * v1 * v2;
+    else if (c1)
+      append(_qvar2[i], _qcoef[i] * v1);
+    else if (c2)
+      append(_qvar1[i], _qcoef[i] * v2);
+    else
+    {
+      _qvar1[k] = _qvar1[i];
+      _qvar2[k] = _qvar2[i];
+      _qcoef[k] = _qcoef[i];
+      ++k;
+      continue;
+    }
+  }
+  _qvar1.resize(k);
+  _qvar2.resize(k);
+  _qcoef.resize(k);
+  return *this;
+}
 
 template <class T>
 inline std::ostream&
@@ -3006,6 +3079,8 @@ PolImg<T>::insert_cuts(
   for (auto const& pCutRef : img->_Cuts)
   {
     PolCut<T>* pCut = _new_cut(this, pCutRef, POLMap);
+    // A variable mapped onto a constant leaves a term in the right-hand side
+    pCut->fold();
     _Cuts.insert(pCut);
   }
 }
@@ -8329,12 +8404,19 @@ PolImg<T>::_append_cuts_external(FFOp const* pOp, PolVar<T>* pPolVar)
 
   std::vector<PolVar<T>> vPolIn;
   vPolIn.reserve(nin);
+  bool hascst = false;
   for (auto const& pvar : pOp->varin)
   {
     auto itvar = _Vars.find(pvar->id());
-#ifdef MC__POLIMG_CHECK
-    if (itvar == _Vars.end()) throw Exceptions(Exceptions::INTERNAL);
-#endif
+    // A constant operand has no polyhedral variable: pass its value, folded
+    // into the right-hand sides of the cuts below
+    if (itvar == _Vars.end())
+    {
+      if (!pvar->cst()) throw Exceptions(Exceptions::INTERNAL);
+      vPolIn.push_back(PolVar<T>(pvar->num().val()));
+      hascst = true;
+      continue;
+    }
 #ifdef MC__POLIMG_DEBUG_EXTERNAL
     std::cout << std::endl << "varin: " << **itvar << std::endl;
 #endif
@@ -8367,6 +8449,11 @@ PolImg<T>::_append_cuts_external(FFOp const* pOp, PolVar<T>* pPolVar)
     }
     pOp->reval(typeid(PolVar<T>), nout, vPolOut.data(), nin, vPolIn.data());
   }
+
+  // Fold the constant operands in the cuts of the operation
+  if (!hascst) return;
+  for (auto pCut : _Cuts)
+    if (pCut->op() == pOp) pCut->fold();
 }
 
 template <typename T>

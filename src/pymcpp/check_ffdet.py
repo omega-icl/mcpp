@@ -224,6 +224,42 @@ print("  (cuts, auxiliary variables):", sizes)
 check("McCormick (MC): cuts, no auxiliary variable", sizes["MC"][0] > 0 and sizes["MC"][1] == 0, True)
 check("through the Laplace expansion (AUX): cuts and auxiliary variables", sizes["AUX"][0] > 0 and sizes["AUX"][1] > 0, True)
 
+
+def linear_cuts(img, fixed={}):
+    """The cuts as (type, {variable: coefficient}, rhs), the variables in `fixed` moved to the right-hand side and
+    the variables of the image other than the entries named R."""
+    cuts = []
+    for c in img.cuts:
+        terms, rhs = {}, c.rhs
+        for v, a in zip(c.var, c.coef):
+            if v.name in fixed:
+                rhs -= a * fixed[v.name]
+            else:
+                name = v.name if v.name.startswith("x") else "R"
+                terms[name] = terms.get(name, 0.) + a
+        cuts.append((str(c.type), terms, rhs))
+    return cuts
+
+
+box = [mc.Interval(0.5), mc.Interval(-1., 1.), mc.Interval(1., 2.), mc.Interval(2., 3.)]
+for relax in ("MC", "AUX"):
+    G = mc.FFGraph()                  # a DAG of its own: the options are those of the home of the DAG
+    X = G.add_vars(4, "x")
+    Op = mc.FFDet()
+    Op.options.RELAX = {getattr(Op.options, relax)}
+    cuts = []
+    for A in ([[0.5, X[1]], [X[2], X[3]]], [[X[0], X[1]], [X[2], X[3]]]):
+        img = mc.PolImg()
+        img.generate_cuts(G.eval([Op(A)], X, [mc.PolVar(img, x, b) for x, b in zip(X, box)]))
+        cuts.append((len(img.cuts), all(not v.name.startswith("C") for c in img.cuts for v in c.var), img))
+    check("%s: a constant first entry: as many cuts as with the entry fixed by its bounds, none in a constant" % relax,
+          (cuts[0][0], cuts[0][1]), (cuts[1][0], True))
+    if relax == "MC":
+        c0, c1 = linear_cuts(cuts[0][2]), linear_cuts(cuts[1][2], {"x0": 0.5})
+        err = max(abs(a[2] - b[2]) + max(abs(a[1].get(k, 0.) - b[1].get(k, 0.)) for k in set(a[1]) | set(b[1]))
+                  for a, b in zip(c0, c1))
+        check("MC: the same cuts as with the entry fixed by its bounds", err, 0., 1e-12)
+
 section("Backward propagation of bounds")
 G = mc.FFGraph()
 X = G.add_vars(2)

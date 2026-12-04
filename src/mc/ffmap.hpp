@@ -1596,8 +1596,13 @@ FFMAP<T, MAP>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
-  PolImg<T>* img = vVar[0].image();
-  FFBase* dag    = vVar[0].var().dag();
+  // The image and the DAG from an operand that is not a constant
+  size_t i = 0;
+  while (i < nVar && !vVar[i].image()) ++i;
+  if (i == nVar)
+    throw std::runtime_error("FFMAP::eval ** No operand in a polyhedral image\n");
+  PolImg<T>* img = vVar[i].image();
+  FFBase* dag    = vVar[i].var().dag();
 #ifdef MC__FFMAP_CHECK
   assert(img && dag);
 #endif
@@ -1622,8 +1627,9 @@ FFMAP<T, MAP>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
 #endif
 
-  PolImg<T>* img = vVar[0].image();
-  FFOp* pop      = vVar[0].var().opdef().first;
+  // The image and the operation from the result: an operand may be a constant
+  PolImg<T>* img = vRes[0].image();
+  FFOp* pop      = vRes[0].var().opdef().first;
 #ifdef MC__FFMAP_CHECK
   assert(img && pop);
 #endif
