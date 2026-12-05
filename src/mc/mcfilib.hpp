@@ -582,7 +582,7 @@ struct Op<filib::interval<double> >
   static T
   cheb(const T& x, const unsigned n)
   {
-    return T(-1., 1.);
+    return mc::cheb_interval(x, n);
   }
   template <typename X>
   static T
@@ -831,7 +831,7 @@ struct Op<
   static T
   cheb(const T& x, const unsigned n)
   {
-    return T(-1., 1.);
+    return mc::cheb_interval(x, n);
   }
   template <typename X>
   static T

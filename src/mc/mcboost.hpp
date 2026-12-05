@@ -454,7 +454,7 @@ struct Op<boost::numeric::interval<
   static T
   cheb(const T& x, const unsigned n)
   {
-    return T(-1., 1.);
+    return mc::cheb_interval(x, n);
   }
   static T
   pow(const T& x, const int n)

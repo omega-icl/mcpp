@@ -81,6 +81,23 @@ mc_ffunc_declare(py::module_& m)
   // signature using FFVar, FFOp, FFBase or their TYPE enums -- in this file and in the modules
   // registered before mc_ffunc (e.g. polimage.cpp) -- names the Python types (pybind11-stubgen).
   // mc_ffunc() adds the methods.
+
+  // Translate the exceptions of the DAG into RuntimeError, instead of
+  // pybind11's generic "unknown exception" fallback: an operation between
+  // variables of different DAGs, a missing variable in an evaluation, ...
+  py::register_exception_translator(
+      [](std::exception_ptr p)
+      {
+        try
+        {
+          if (p) std::rethrow_exception(p);
+        }
+        catch (mc::FFBase::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError,
+                          ("mc::FFGraph\t " + e.what()).c_str());
+        }
+      });
   py::class_<mc::FFNum> pyFFNum(m, "FFNum", R"doc(
 Numeric field of a DAG constant, holding an integer or real value.
 

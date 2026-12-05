@@ -10,7 +10,8 @@
 // program exactly as the wheels are built (CMake target `abi_fingerprint`, MC++'s own definitions).  The macros that
 // change shared layouts: MC__USE_THREADLOCAL (FFBase/FFGraph: _curOp a thread_local static instead of a member),
 // MC__USE_THREAD (Vect), MC__USE_ARMADILLO (CModel, TModel, specbnd) and the interval library (the template
-// operations' argument).
+// operations' argument).  The sparse polynomials and their lifting (SMon, SPoly, FFMon, FFPoly, FFSPoly, SLiftEnv,
+// SLiftVar) are in the list from 5.2: a module that takes or returns them is in the same position.
 // What it cannot see: a virtual function reordered without a size change, or a member's type changed to one of the
 // same size -- the rule still forbids those; the fingerprint catches the common breaks.
 #include <cstdio>
@@ -33,6 +34,13 @@ typedef boost::numeric::interval<double, T_boost_policy> I;
 #include "fflin.hpp"
 #include "ann.hpp"
 #include "ffvect.hpp"
+#include "smon.hpp"
+#include "spoly.hpp"
+#include "slift.hpp"
+#include "ffspoly.hpp"
+// The sparse polynomials: with integer keys (pymcpp.SMon, SPoly) and with DAG variables as keys (FFMon, FFPoly)
+typedef mc::SMon<mc::FFVar const*, mc::lt_FFVar> FFMon;
+typedef mc::SPoly<mc::FFVar const*, mc::lt_FFVar> FFPoly;
 
 #define FP( T ) std::printf( "%-22s %4zu %2zu %d\n", #T, sizeof( T ), alignof( T ), (int)std::is_polymorphic<T>::value )
 
@@ -58,6 +66,8 @@ int main(){
   FP( mc::FFOp );     FP( mc::FFSubgraph );
   FP( mc::FFPartial ); FP( mc::FFEval );  FP( mc::FFIntegral );
   FP( mc::FFCustom<I> ); FP( mc::FFDAGEXT<I> );  FP( mc::FFLin<I> );  FP( mc::FFANN<I> );  FP( mc::FFVect<I> );
+  FP( mc::SMon<> );   FP( mc::SPoly<> );  FP( FFMon );  FP( FFPoly );  FP( mc::FFSPoly<I> );
+  FP( mc::SLiftEnv ); FP( mc::SLiftVar );
   std::printf( "pybind11 %d.%d.%d internals %d\n", PYBIND11_VERSION_MAJOR, PYBIND11_VERSION_MINOR,
                PYBIND11_VERSION_PATCH, PYBIND11_INTERNALS_VERSION );
   return 0;

@@ -270,6 +270,10 @@ for name, var, mon in (("SPoly", lambda i: mc.SPoly(i), lambda i, k: mc.SMon(i, 
     q = copy.deepcopy(p)
     q += 1.
     check(name + ": copies are polynomials of their own", (copy.copy(p) == p, q == p), (True, False))
+for name, x in (("FFDep", [mc.FFDep().indep(i) for i in range(2)]), ("FFInv", [mc.FFInv().indep(i) for i in range(2)])):
+    check(name + ": prod and monom of more factors than entries given: ValueError",
+          (has(error(lambda: mc.prod(5, x), ValueError), "fewer"),
+           has(error(lambda: mc.monom(5, x, [1, 2]), ValueError), "fewer")), (True, True))
 p = (mc.SPoly(0) + mc.SPoly(1)) ** 3
 p.convert(CHEB)
 q = pickle.loads(pickle.dumps(p))

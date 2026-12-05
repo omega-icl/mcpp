@@ -35,6 +35,9 @@
 
 #include "interval.hpp"
 #include "mccormick.hpp"
+#ifdef MC__USE_BOOST
+#include "mcboost.hpp"
+#endif
 #include "scmodel.hpp"
 #include "sicmodel.hpp"
 #include "spolybnd.hpp"
@@ -155,7 +158,7 @@ check_spoly()
   std::map<unsigned, I> const boxes[2] = {
       {{0, I(-1., 2.)}, {1, I(0., 1.)}, {2, I(-0.5, 3.)}},
       {{0, I(-1., 0.5)}, {1, I(-0.3, 1.)}, {2, I(0.2, 0.9)}}};
-  for (int basis : {(int)OPT::MONOM, (int)OPT::CHEB})
+  for (int basis : {(int)SP::Options::MONOM, (int)SP::Options::CHEB})
     for (unsigned ipol = 0; ipol < NPOL; ipol++)
       for (bool ranges : {false, true})
       {
@@ -236,8 +239,8 @@ check_exact()
           equals(BE, -4., 10.));
   }
   {
-    SP XC(std::make_pair(SM(0u), 1.), OPT::CHEB),
-        YC(std::make_pair(SM(1u), 1.), OPT::CHEB);
+    SP XC(std::make_pair(SM(0u), 1.), SP::Options::CHEB),
+        YC(std::make_pair(SM(1u), 1.), SP::Options::CHEB);
     SP const P = sqr(XC - YC);
     I const BE = SPB::eigen(P.mapmon(), P.basis(), unit);
     check("(x-y)^2 in the Chebyshev basis on [-1,1]^2: EIGEN " + str(BE) +
@@ -289,8 +292,8 @@ check_exact()
           equals(B, 1., 16.));
   }
   {
-    std::vector<I> const bm = SPB::basis(4, I(-0.5, 2.), OPT::MONOM),
-                         bc = SPB::basis(4, I(-0.5, 1.), OPT::CHEB);
+    std::vector<I> const bm = SPB::basis(4, I(-0.5, 2.), SP::Options::MONOM),
+                         bc = SPB::basis(4, I(-0.5, 1.), SP::Options::CHEB);
     check(
         "bounds of the basis functions: x^4 on [-0.5,2] is [0,16], T2 on "
         "[-0.5,1] is [-1,1]",
@@ -306,7 +309,7 @@ check_interval()
 {
   std::cout << "\n--- Interval coefficients" << std::endl;
   typedef std::map<SM, I, mc::lt_SMon<>> t_ipoly;
-  for (int basis : {(int)OPT::MONOM, (int)OPT::CHEB})
+  for (int basis : {(int)SP::Options::MONOM, (int)SP::Options::CHEB})
   {
     SP X(std::make_pair(SM(0u), 1.), basis),
         Y(std::make_pair(SM(1u), 1.), basis);
@@ -356,8 +359,8 @@ check_interval()
     // A square coefficient with a zero midpoint: no completion of the square
     t_ipoly IP{{SM(0u, 2), I(-1., 1.)}, {SM(0u), I(1.)}};
     std::map<unsigned, std::vector<I>> const unit;
-    I const BL = SPB::LSB(IP, OPT::MONOM, unit),
-            BE = SPB::eigen(IP, OPT::MONOM, unit);
+    I const BL = SPB::LSB(IP, SP::Options::MONOM, unit),
+            BE = SPB::eigen(IP, SP::Options::MONOM, unit);
     check("[-1,1] x^2 + x on [-1,1]: LSB " + str(BL) + " and EIGEN " + str(BE) +
               " enclose [-2,2]",
           encloses(BL, I(-2., 2.)) && encloses(BE, I(-2., 2.)) && BL.u() < 3. &&
@@ -370,7 +373,7 @@ static void
 check_mccormick()
 {
   std::cout << "\n--- McCormick arithmetic" << std::endl;
-  SP const P = poly(1, OPT::MONOM);
+  SP const P = poly(1, SP::Options::MONOM);
   std::map<unsigned, I> box{{0, I(-1., 2.)}, {1, I(0., 1.)}, {2, I(-0.5, 3.)}};
   std::map<unsigned, double> ref{{0, 0.7}, {1, 0.4}, {2, 1.9}};
   std::map<unsigned, MC> mcvar;
@@ -403,8 +406,8 @@ static void
 check_errors()
 {
   std::cout << "\n--- Errors" << std::endl;
-  SP XC(std::make_pair(SM(0u), 1.), OPT::CHEB),
-      YC(std::make_pair(SM(1u), 1.), OPT::CHEB);
+  SP XC(std::make_pair(SM(0u), 1.), SP::Options::CHEB),
+      YC(std::make_pair(SM(1u), 1.), SP::Options::CHEB);
   SP const P  = sqr(XC) + YC;
   auto thrown = [](auto const& call) -> int
   {
@@ -587,8 +590,8 @@ check_models()
     SCV X(&mod, 0, I(-1., 1.)), Y(&mod, 1, I(-1., 1.));
     SCV const P = X * Y;
     std::map<unsigned, std::vector<I>> bndbasis{
-        {0, SPB::basis(2, I(-0.5, 0.8), OPT::CHEB)},
-        {1, SPB::basis(2, I(-0.4, 0.75), OPT::CHEB)}};
+        {0, SPB::basis(2, I(-0.5, 0.8), SP::Options::CHEB)},
+        {1, SPB::basis(2, I(-0.4, 0.75), SP::Options::CHEB)}};
     I const BL = P.bound(bndbasis, I(0.), SCM::Options::LSB),
             BB = P.bound(bndbasis, I(0.), SCM::Options::BERNSTEIN);
     check("SCModel: x*y for x in [-0.5,0.8], y in [-0.4,0.75]: LSB " + str(BL) +
@@ -655,7 +658,7 @@ check_threads()
   typedef mc::SPolyBnd<I, int> SPBI;
   unsigned const NTHREAD = 8, NDEG = 12;
   std::vector<SPI> pol;
-  for (int basis : {(int)OPT::MONOM, (int)OPT::CHEB})
+  for (int basis : {(int)SP::Options::MONOM, (int)SP::Options::CHEB})
   {
     SPI X(std::make_pair(mc::SMon<int>(0), 1.), basis),
         Y(std::make_pair(mc::SMon<int>(1), 1.), basis);
@@ -714,6 +717,109 @@ check_threads()
         same && valid);
 }
 
+// The Chebyshev polynomials of an interval of another library: they were
+// [-1,1] whatever the interval and the order, so that the bounds of a
+// polynomial in the Chebyshev basis were looser than with mc::Interval
+#ifdef MC__USE_BOOST
+static void
+check_backend()
+{
+  std::cout << "\nChebyshev polynomials of a Boost interval\n";
+  typedef boost::numeric::interval_lib::save_state<
+      boost::numeric::interval_lib::rounded_transc_opp<double>>
+      T_round;
+  typedef boost::numeric::interval_lib::checking_base<double> T_check;
+  typedef boost::numeric::interval_lib::policies<T_round, T_check> T_policy;
+  typedef boost::numeric::interval<double, T_policy> IB;
+  typedef mc::Op<IB> OB;
+
+  std::mt19937 gen(5);
+  std::uniform_real_distribution<double> unif(-1., 1.);
+  bool encl = true, tight = true;
+  double gap = 0.;
+  for (unsigned n = 0; n <= 12; ++n)
+    for (unsigned s = 0; s < 60; ++s)
+    {
+      double a = unif(gen), b = unif(gen);
+      if (a > b) std::swap(a, b);
+      if (s == 0) a = -1., b = 1.;
+      if (s == 1) a = b = 0.3;
+      if (s == 2) a = std::cos(mc::PI / 3.), b = 1.;  // an end at an extremum
+      IB const TB = OB::cheb(IB(a, b), n);
+      I const TI  = mc::cheb(I(a, b), n);
+      // encloses the values on a grid, the ends included
+      for (unsigned k = 0; k <= 200; ++k)
+      {
+        double const x = a + (b - a) * k / 200.;
+        double const v = std::cos(n * std::acos(x));
+        encl = encl && OB::l(TB) <= v + 1e-13 && OB::u(TB) >= v - 1e-13;
+      }
+      // and is the range that mc::Interval gives, to rounding
+      gap = std::max(
+          {gap, std::fabs(OB::l(TB) - TI.l()), std::fabs(OB::u(TB) - TI.u())});
+      tight = tight && OB::l(TB) >= -1. && OB::u(TB) <= 1.;
+    }
+  check(
+      "orders 0 to 12 over 60 intervals each: the values on a grid are "
+      "enclosed, within [-1,1]",
+      encl && tight);
+  std::ostringstream o;
+  o << std::setprecision(2) << gap;
+  check("... and the bounds are those of mc::Interval (largest difference " +
+            o.str() + ")",
+        gap < 1e-12);
+  check("order 0 is 1, order 1 the interval itself",
+        OB::l(OB::cheb(IB(0.2, 0.5), 0)) == 1. &&
+            OB::u(OB::cheb(IB(0.2, 0.5), 0)) == 1. &&
+            OB::l(OB::cheb(IB(0.2, 0.5), 1)) == 0.2 &&
+            OB::u(OB::cheb(IB(0.2, 0.5), 1)) == 0.5);
+  IB const T3 = OB::cheb(IB(0., 2.), 3);
+  check(
+      "an interval beyond [-1,1] is taken within it, as mc::Interval "
+      "takes it: T3 over [0,2] is T3 over [0,1]",
+      OB::l(T3) <= -1. + 1e-15 && OB::u(T3) >= 1. - 1e-15 && OB::u(T3) <= 1.);
+  bool thrown = false;
+  try
+  {
+    OB::cheb(IB(1.5, 2.), 3);
+  }
+  catch (std::domain_error const&)
+  {
+    thrown = true;
+  }
+  check("an interval that does not meet [-1,1] is an error", thrown);
+
+  // The bounders in the Chebyshev basis: the same bounds with either type
+  typedef mc::SPolyBnd<IB> SPBB;
+  SP const X(std::make_pair(SM(0u), 1.), SP::Options::CHEB),
+      Y(std::make_pair(SM(1u), 1.), SP::Options::CHEB);
+  SP const P = cheb(X, 3) * Y - 2. * cheb(Y, 2) + cheb(X, 2) + 0.5 * X;
+  std::map<unsigned, I> const box{{0, I(0., 0.5)}, {1, I(-0.4, 0.9)}};
+  std::map<unsigned, IB> const boxB{{0, IB(0., 0.5)}, {1, IB(-0.4, 0.9)}};
+  double diff = 0.;
+  for (t_set const& types : {t_set{}, t_set{OPT::LSB}, t_set{OPT::EIGEN}})
+  {
+    std::set<SPBB::Options::BOUNDER_TYPE> typesB;
+    for (auto const& t : types)
+      typesB.insert((SPBB::Options::BOUNDER_TYPE)(int)t);
+    I const B   = SPB::bound(P.mapmon(), P.basis(),
+                             SPB::basis(P.mapmon(), P.basis(), box), types);
+    IB const BB = SPBB::bound(P.mapmon(), P.basis(),
+                              SPBB::basis(P.mapmon(), P.basis(), boxB), typesB);
+    diff        = std::max(
+        {diff, std::fabs(OB::l(BB) - B.l()), std::fabs(OB::u(BB) - B.u())});
+  }
+  std::ostringstream od;
+  od << std::setprecision(2) << diff;
+  check(
+      "a polynomial in the Chebyshev basis over a box within [-1,1]: the "
+      "naive, LSB and EIGEN bounds are those with mc::Interval (largest "
+      "difference " +
+          od.str() + ")",
+      diff < 1e-12);
+}
+#endif
+
 int
 main()
 {
@@ -724,6 +830,9 @@ main()
   check_errors();
   check_models();
   check_threads();
+#ifdef MC__USE_BOOST
+  check_backend();
+#endif
 
   std::cout << "\n"
             << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)"

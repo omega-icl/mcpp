@@ -32,7 +32,9 @@ typedef mc::Interval I;
 #endif
 #endif
 
+#include "cmodel.hpp"
 #include "ffspoly.hpp"
+#include "tmodel.hpp"
 
 namespace py = pybind11;
 
@@ -118,7 +120,9 @@ those of the DAG; an SPoly with a list of DAG variables, its integer keys
 being positions in the list; or an SPoly with a dictionary from its keys to
 DAG variables. A list of polynomials in place of one inserts them as one
 operation on the variables of all of them. Each polynomial is in the basis
-it was built in, monomial or Chebyshev.
+it was built in, monomial or Chebyshev. The polynomial part of a variable of
+a polynomial model (CVar, TVar, SCVar, SICVar) is such a polynomial:
+polynomial() gives it, and scaled() the operands to insert it on.
 
 The interval bounds of the node are the termwise ones intersected with
 those of the range bounders in ``options.BOUNDER`` (see SPolyBnd). Its
@@ -339,6 +343,150 @@ evaluation, differentiation or relaxation.
       .def_property_readonly(
           "attached", [](OP const& self) { return self.attached(); }, R"doc(
 bool: Whether the object has inserted an operation in a DAG.
+)doc")
+      // Polynomial parts of the polynomial models, and their scaled variables
+      .def_static(
+          "polynomial", [](mc::SCVar<I> const& var)
+          { return OP::polynomial(var); }, py::arg("var"), R"doc(
+Polynomial part of a variable of a polynomial model, as a sparse polynomial
+in the scaled variables of the model: those of scaled(). The remainder of
+the model is not part of it (``var.R``).
+
+For a sparse Chebyshev model (SCVar), the polynomial is in the basis of the
+model and has the keys of its variables.
+
+Parameters
+----------
+var : SCVar
+    Variable of a sparse Chebyshev model.
+
+Returns
+-------
+SPoly
+    The polynomial part.
+
+Examples
+--------
+>>> import pymcpp
+>>> mod = pymcpp.CModel(1, 3)
+>>> x = pymcpp.CVar(mod, 0, pymcpp.Interval(0., 2.))
+>>> f = pymcpp.exp(x)
+>>> p = pymcpp.FFSPoly.polynomial(f)           # in the scaled variable
+>>> DAG = pymcpp.FFGraph()
+>>> X = DAG.add_vars(1)
+>>> F = pymcpp.FFSPoly()(p, pymcpp.FFSPoly.scaled(mod, X))
+>>> abs(DAG.eval([F], X, [0.5])[0] - f.P([0.5])) < 1e-12
+True
+)doc")
+      .def_static(
+          "polynomial",
+          [](mc::SICVar<I> const& var)
+          {
+            I rem;
+            SP pol = OP::polynomial(var, rem);
+            return std::make_pair(pol, rem);
+          },
+          py::arg("var"), R"doc(
+For a sparse Chebyshev model with interval coefficients (SICVar): the
+polynomial of the midpoints of the coefficients, with the bound of the rest
+of the coefficients over the scaled variables.
+
+Parameters
+----------
+var : SICVar
+    Variable of a sparse Chebyshev model with interval coefficients.
+
+Returns
+-------
+tuple of (SPoly, Interval)
+    The midpoint polynomial and the bound of the rest.
+)doc")
+      .def_static(
+          "polynomial", [](mc::CVar<I> const& var)
+          { return OP::polynomial(var); }, py::arg("var"), R"doc(
+For a dense Chebyshev model (CVar): the terms that are not zero, in the
+Chebyshev basis, keyed by the positions of the variables in the model.
+
+Parameters
+----------
+var : CVar
+    Variable of a dense Chebyshev model.
+
+Returns
+-------
+SPoly
+    The polynomial part.
+)doc")
+      .def_static(
+          "polynomial", [](mc::TVar<I> const& var)
+          { return OP::polynomial(var); }, py::arg("var"), R"doc(
+For a dense Taylor model (TVar): the terms that are not zero, in the
+monomial basis, keyed by the positions of the variables in the model.
+
+Parameters
+----------
+var : TVar
+    Variable of a dense Taylor model.
+
+Returns
+-------
+SPoly
+    The polynomial part.
+)doc")
+      .def_static(
+          "scaled",
+          [](mc::SCModel<I> const& mod,
+             std::map<unsigned, mc::FFVar> const& var)
+          { return OP::scaled(mod, var); },
+          py::arg("model"), py::arg("var"),
+          R"doc(
+Scaled variables of a polynomial model as DAG expressions: the operands of
+the polynomial parts of its variables (see polynomial()), ``(x - ref) /
+scal`` for each variable ``x`` of the model.
+
+Parameters
+----------
+model : SCModel or SICModel, CModel or TModel
+    The model.
+var : dict of int to FFVar, or list of FFVar
+    DAG variable of each variable of the model: a dictionary on the keys of
+    the variables for the sparse models, the list of all the variables in
+    their order for the dense ones.
+
+Returns
+-------
+dict of int to FFVar, or list of FFVar
+    The scaled variables, as `var` was given.
+
+Raises
+------
+RuntimeError
+    If a variable is not one of the model, or if the list does not have one
+    entry per variable of a dense model.
+)doc")
+      .def_static(
+          "scaled",
+          [](mc::SICModel<I> const& mod,
+             std::map<unsigned, mc::FFVar> const& var)
+          { return OP::scaled(mod, var); },
+          py::arg("model"), py::arg("var"),
+          R"doc(
+For a sparse Chebyshev model with interval coefficients: see the first
+overload.
+)doc")
+      .def_static(
+          "scaled",
+          [](mc::CModel<I> const& mod, std::vector<mc::FFVar> const& var)
+          { return OP::scaled(mod, var); }, py::arg("model"), py::arg("var"),
+          R"doc(
+For a dense Chebyshev model: see the first overload.
+)doc")
+      .def_static(
+          "scaled",
+          [](mc::TModel<I> const& mod, std::vector<mc::FFVar> const& var)
+          { return OP::scaled(mod, var); }, py::arg("model"), py::arg("var"),
+          R"doc(
+For a dense Taylor model: see the first overload.
 )doc");
 
   // the enumeration of the relaxation strategies, registered with

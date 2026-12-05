@@ -279,8 +279,8 @@ the page of `SPolyBnd`.
   map the monomials of a polynomial that it lacks, in any arithmetic -- in a DAG, expressions that the polynomials in
   the same variables share; `monomial(mon, ...)` gives one.  The Chebyshev polynomials are operations or come from
   their recurrence (`expand`); the product of the basis functions of a monomial is a chain of binary products
-  (`Options::BILINEAR`, the default: bilinear envelopes one after the other in a polyhedral image, over any ranges)
-  or one product operation (`Options::MULTILINEAR`: the envelopes of the multilinear term, which the image has for
+  (`SPolyBnd::BILINEAR`, the default: bilinear envelopes one after the other in a polyhedral image, over any ranges)
+  or one product operation (`SPolyBnd::MULTILINEAR`: the envelopes of the multilinear term, which the image has for
   ranges centred at zero -- those of the Chebyshev polynomials of variables in [-1,1]).  `add_monomial_cuts(img, op,
   Res, rem, coefmon, mapmon)` appends the equality, or the two inequalities with a remainder, that ties the value of
   the polynomial to the polyhedral variables of its monomials.
@@ -422,6 +422,65 @@ The binders of `SMon`, `FFMon`, `SPoly` and `FFPoly` were checked operation by o
   cancelled out included) and that a coefficient dictionary is taken as given, zero coefficients included.
 
 `src/pymcpp/check_ffpoly.py` covers the above (121 checks, 54 before).
+
+### SPolyBnd: no need of Armadillo; where the bases and the products are named
+
+- **Armadillo.**  `spolybnd.hpp` included Armadillo whether or not MC++ was compiled with it (`MC__USE_ARMADILLO`).
+  The class now needs no library: the Bernstein coefficients and the corner cuts are plain vectors, and the
+  eigenvalue decompositions -- of the bounder `EIGEN` and of `factorize` -- are Armadillo's under
+  `MC__USE_ARMADILLO`, as before, and by cyclic Jacobi rotations otherwise.  With Armadillo the results are those of
+  before, bit for bit (cut dumps of 21 relaxations); without, the eigenvalues of 60 forms of up to 89 monomials
+  agree with Armadillo's to 10 digits and the forms are recovered to 1e-13.
+- **Changed: the corner cuts as data.**  `bernstein_cuts` and `add_bernstein_cuts` take
+  `std::vector<std::vector<double>> slopes` -- `slopes[k]` holds the coefficients of cut `k` -- and
+  `std::vector<double> shifts`, in place of `arma::mat` and `arma::vec`.  `mc::FFEXTERN` stores them so
+  (`ffextern.hpp` no longer includes Armadillo itself; `scmodel.hpp`, `sicmodel.hpp`, `ellipsoid.hpp` and
+  `ocbase.hpp` still do, unconditionally).
+- **Changed: the enumerations.**  `SPolyBnd::Options` defined `BASIS_TYPE` and `PRODUCT_TYPE` without an option of
+  either type.  The basis of a polynomial is that of `mc::SPoly`: `SPoly::Options::MONOM` and `CHEB` are the values
+  of the basis arguments (`SPolyBnd::t_spoly::Options::CHEB`), and `SPolyBnd::Options::BASIS_TYPE` is gone.  The
+  product of the basis functions of a monomial is an argument of `monomial` and `monomials`: `PRODUCT_TYPE` is an
+  enumeration of the class, `SPolyBnd::BILINEAR` and `SPolyBnd::MULTILINEAR`.  CANON follows (`minlpbnd.hpp`).
+
+`test/POLYSYMB/SPOLYREL-CHECK.cpp` checks the decompositions of 40 forms, whichever way they are computed (67
+checks).
+
+### Intervals of Boost, FILIB++ and PROFIL: the Chebyshev polynomials
+
+`Op<T>::cheb` of the three interval libraries returned [-1,1] whatever the interval and the order -- order 0 and 1
+included.  It is the range of the polynomial over the interval, as `mc::Interval` gives it: `mc::cheb_interval`
+(`mcop.hpp`), from the values at the two ends, computed by the recurrence in the arithmetic of the library, and the
+extreme values reached in between.  The interval is intersected with [-1,1], as `mc::Interval` does; one that does
+not meet [-1,1] is an error (`std::domain_error`).  The wheels of `pymcpp` use Boost: `pymcpp.cheb(Interval(0,
+0.5), 2)` was [-1,1] and is [-1,-0.5], and the bounds of a polynomial in the Chebyshev basis (`SPolyBnd`,
+`FFSPoly`) over a box within [-1,1] are those of the C++ library with `mc::Interval`.  Checked with Boost only:
+FILIB++ and PROFIL are not installed where this was written.  `test/POLYSYMB/SPOLYBND-CHECK.cpp`: 105 checks.
+
+### External operations: operands of different DAGs are refused
+
+An external operation -- `FFDet`, `FFSPoly`, a network, any of them -- took the DAG of its first operand in one and
+made the operands of another DAG operands as they were: the operation was inserted without an error, with nodes of
+the other DAG among its operands.  The insertion (`FFBase::_insert_nary_external_operation`, every form, and the
+binary one) and `FFHOME::_dag_of`, before a home is made, now throw `FFBase::Exceptions::DAG`, as an operation
+between variables of different DAGs does.  In Python the errors of the DAG are `RuntimeError` with their
+description, where they were "Caught an unknown exception!".  `check_ffdet.py`: 52 checks.
+
+### FFSPoly: polynomial parts of the dense polynomial models
+
+`FFSPoly::polynomial(CVar)` and `polynomial(TVar)` give the polynomial part of a dense Chebyshev or Taylor model as
+a sparse polynomial in the scaled variables of the model -- the terms that are not zero, in the Chebyshev or the
+monomial basis, keyed by the positions of the variables -- and `FFSPoly::scaled(model, X)` these variables as
+expressions of the DAG variables `X`, as the sparse models had them.  `ffspoly.hpp` includes neither `cmodel.hpp`
+nor `tmodel.hpp`.  In Python: `FFSPoly.polynomial(var)` for `CVar`, `TVar`, `SCVar` and `SICVar` (the latter with
+the bound of the rest of the coefficients), `FFSPoly.scaled(model, var)` with a list or a dictionary.
+`test/POLYSYMB/FFSPOLY-CHECK.cpp`: 59 checks; `check_ffspoly.py`: 127 checks.
+
+### Python: `prod` and `monom` of FFDep and FFInv; the ABI fingerprint
+
+`prod(n, x)` and `monom(n, x, k)` of `FFDep` and `FFInv` read past the list with `n` beyond its length, as those
+of the polynomials did: `ValueError`.  The ABI fingerprint lists the sparse polynomials and their lifting too
+(`SMon`, `SPoly`, `FFMon`, `FFPoly`, `FFSPoly`, `SLiftEnv`, `SLiftVar`); the record for 5.2 on linux-x86_64 is
+updated.  `check_ffpoly.py`: 123 checks.
 
 ### FFHOME: an object may read the options of its home
 

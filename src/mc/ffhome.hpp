@@ -308,13 +308,20 @@ class FFHOME
     this->data = home->obj;
   }
 
-  //! @brief DAG of the operands, null if none of them is in a DAG
+  //! @brief DAG of the operands, null if none of them is in a DAG; operands
+  //! in different DAGs are refused, before a home is made in one of them
   static FFBase*
   _dag_of(size_t const nVar, FFVar const* pVar)
   {
+    FFBase* dag = nullptr;
     for (size_t i = 0; i < nVar; ++i)
-      if (pVar[i].dag()) return pVar[i].dag();
-    return nullptr;
+    {
+      if (!pVar[i].dag()) continue;
+      if (dag && dag != pVar[i].dag())
+        throw FFBase::Exceptions(FFBase::Exceptions::DAG);
+      dag = pVar[i].dag();
+    }
+    return dag;
   }
 
   //! @brief Attach a handle to the home of the object <a>pObj</a> in

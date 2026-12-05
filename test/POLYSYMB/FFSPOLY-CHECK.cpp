@@ -32,10 +32,13 @@
 #include <string>
 #include <vector>
 
+#include "cmodel.hpp"
+#include "ffdet.hpp"
 #include "ffspoly.hpp"
 #include "interval.hpp"
 #include "mccormick.hpp"
 #include "polimage.hpp"
+#include "tmodel.hpp"
 
 typedef mc::Interval I;
 typedef mc::McCormick<I> MC;
@@ -571,6 +574,77 @@ check_models()
             out < 1e-9);
     }
   }
+
+  // The dense models: Chebyshev (dense and sparse storage) and Taylor
+  std::cout << "\n--- Polynomial part of the dense polynomial models"
+            << std::endl;
+  for (bool sparse : {false, true})
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(2);
+    mc::CModel<I> mod(2, 4, sparse);
+    mc::CVar<I> CX(&mod, 0, box[0]), CY(&mod, 1, box[1]);
+    mc::CVar<I> const CF = fun(CX, CY);
+    SP const P           = FFSP::polynomial(CF);
+    mc::FFVar const F    = FFSP()(P, FFSP::scaled(mod, X));
+    double err = 0., out = 0.;
+    std::vector<double> f(1);
+    for (auto const& x : pts)
+    {
+      DAG.eval({F}, f, X, x);
+      err            = std::max(err, std::fabs(f[0] - CF.P(x.data())));
+      double const v = fun(x[0], x[1]);
+      out = std::max({out, f[0] + CF.R().l() - v, v - f[0] - CF.R().u()});
+    }
+    check(std::string("CModel, ") + (sparse ? "sparse" : "dense") +
+              " storage: the operation on the scaled variables is the "
+              "polynomial part, in the Chebyshev basis; with the remainder it "
+              "encloses the function",
+          err < 1e-11 && out < 1e-9 && P.basis() == SP::Options::CHEB &&
+              P.nmon() > 5 && P.maxord() <= 4);
+  }
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(2);
+    mc::TModel<I> mod(2, 4);
+    mc::TVar<I> TX(&mod, 0, box[0]), TY(&mod, 1, box[1]);
+    mc::TVar<I> const TF = fun(TX, TY);
+    SP const P           = FFSP::polynomial(TF);
+    mc::FFVar const F    = FFSP()(P, FFSP::scaled(mod, X));
+    double err = 0., out = 0.;
+    std::vector<double> f(1);
+    for (auto const& x : pts)
+    {
+      DAG.eval({F}, f, X, x);
+      err            = std::max(err, std::fabs(f[0] - TF.P(x.data())));
+      double const v = fun(x[0], x[1]);
+      out = std::max({out, f[0] + TF.R().l() - v, v - f[0] - TF.R().u()});
+    }
+    check(
+        "TModel: the operation on the scaled variables is the polynomial "
+        "part, in the monomial basis; with the remainder it encloses the "
+        "function",
+        err < 1e-11 && out < 1e-9 && P.basis() == SP::Options::MONOM &&
+            P.nmon() > 5 && P.maxord() <= 4);
+    // a linear model: the terms that are zero are not terms of the polynomial
+    mc::TVar<I> const TL = 2. * TX - 1.;
+    SP const L           = FFSP::polynomial(TL);
+    check("a linear model: two terms, the others are not carried",
+          L.nmon() == 2 && L.maxord() == 1 && L.nvar() == 1);
+    check("a variable without a model: a constant",
+          FFSP::polynomial(mc::CVar<I>(3.)) == SP(3.) &&
+              FFSP::polynomial(mc::TVar<I>(0.)).nmon() == 0);
+    bool thrown = false;
+    try
+    {
+      FFSP::scaled(mod, std::vector<mc::FFVar>(1, X[0]));
+    }
+    catch (std::runtime_error const&)
+    {
+      thrown = true;
+    }
+    check("as many DAG variables as the model has variables", thrown);
+  }
 }
 
 // 7. Errors
@@ -600,6 +674,59 @@ check_errors()
         thrown(
             [&]() {
               Op(SP(0u) + SP(1u), std::map<unsigned, mc::FFVar>{{0, X[0]}});
+            }));
+
+  // Operands of two DAGs: the variables of the other DAG were made operands
+  // of the operation as they were
+  mc::FFGraph DAG2;
+  std::vector<mc::FFVar> Y = DAG2.add_vars(2);
+  auto refused             = [](auto const& call)
+  {
+    try
+    {
+      call();
+    }
+    catch (mc::FFBase::Exceptions& e)
+    {
+      return e.ierr() == mc::FFBase::Exceptions::DAG;
+    }
+    return false;
+  };
+  size_t const nops = DAG.Ops().size(), nops2 = DAG2.Ops().size();
+  check(
+      "operands of two DAGs, in either order: the exception DAG of the "
+      "graph",
+      refused(
+          [&]()
+          {
+            FFSP()
+            (SP(0u) * SP(1u), {X[0], Y[1]});
+          }) &&
+          refused(
+              [&]()
+              {
+                FFSP()
+                (SP(0u) * SP(1u), {Y[0], X[1]});
+              }));
+  check("... in a dictionary, and with a constant among them",
+        refused(
+            [&]()
+            {
+              FFSP()
+              (SP(0u) * SP(1u) + SP(2u),
+               std::map<unsigned, mc::FFVar>{
+                   {0, X[0]}, {1, mc::FFVar(2.)}, {2, Y[1]}});
+            }));
+  check("... in another operation: the determinant",
+        refused([&]() { mc::FFDet<I>()({X[0], Y[1], mc::FFVar(1.), X[1]}); }));
+  check("nothing was inserted in either DAG",
+        DAG.Ops().size() == nops && DAG2.Ops().size() == nops2);
+  check("operands of one DAG with constants are accepted",
+        !refused(
+            [&]()
+            {
+              FFSP()
+              (SP(0u) * SP(1u), {X[0], mc::FFVar(2.)});
             }));
 }
 

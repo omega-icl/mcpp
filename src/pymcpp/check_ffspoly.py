@@ -11,9 +11,12 @@ over the box, for polynomials keyed on integers and on DAG variables; the three 
 DAG -- FFPoly, SPoly with a list of variables, SPoly with a dictionary -- one by one and as lists; values, interval
 bounds and McCormick relaxations of the operation; its derivatives, forward and backward, first and second, which
 are operations of the same kind; its options -- bounders and relaxations -- changed after the insertion; the
-polyhedral relaxations selected by `options.RELAX`; the backward propagation of bounds; and what is refused.
+polyhedral relaxations selected by `options.RELAX`; the backward propagation of bounds; the polynomial parts of the
+polynomial models -- dense and sparse Chebyshev models, Taylor models -- inserted on their scaled variables; and what
+is refused.
 """
 import itertools
+import math
 import random
 import sys
 
@@ -155,6 +158,12 @@ check("Chebyshev basis, a variable at a power above one outside [-1,1]: RuntimeE
       raises(lambda: B.bound(t3, {0: mc.Interval(0., 2.)})), True)
 b = B.bound(t3, {0: mc.Interval(-1., 1.)})
 check("the same within [-1,1]: T3 in [-1,1]", (b.l, b.u), (-1., 1.))
+B.options.BOUNDER = []
+t2 = mc.SPoly(mc.SMon(0, 2), 1., CHEB)
+b, c = B.bound(t2, {0: mc.Interval(0., 0.5)}), mc.cheb(mc.Interval(0., 0.5), 2)
+check("over a part of [-1,1], the range of the Chebyshev polynomial there: T2 over [0, 0.5] is [-1, -0.5]",
+      max(abs(b.l + 1.), abs(b.u + 0.5), abs(c.l + 1.), abs(c.u + 0.5)), 0., 1e-14)
+B.options.BOUNDER = [BND.LSB, BND.EIGEN]
 B.options.BOUNDER.add(BND.BERNSTEIN)
 B.options.BOUNDER.discard(BND.LSB)
 check("the set of bounders: add, discard, membership, length",
@@ -319,6 +328,52 @@ check("x0 x1 = 1 with x0 in [0.5, 4], x1 in [0.5, 1]: x0 in [1, 2]", (round(IX[0
 Op.options.REVAL = False
 IX, IF = G.reval([F], [mc.Interval(0.)], X, start, 1e10 * mc.Interval(-1., 1.), 10)
 check("with REVAL off, the operands are left as they are", (IX[0].l, IX[0].u), (0.5, 4.))
+
+section("FFSPoly: polynomial parts of the polynomial models, on their scaled variables")
+
+
+def fun(x, y):
+    return mc.exp(x) * y - y * y * x + mc.cos(x - y)
+
+
+box2 = [mc.Interval(-1., 1.5), mc.Interval(-0.7, 1.7)]
+pts2 = sample(rng, box2, 40)
+G = mc.FFGraph()
+X = G.add_vars(2, "x")
+for name, model, var, basis in (("CModel", mc.CModel(2, 4), mc.CVar, CHEB),
+                                ("TModel", mc.TModel(2, 4), mc.TVar, MONOM)):
+    f = fun(var(model, 0, box2[0]), var(model, 1, box2[1]))
+    p = mc.FFSPoly.polynomial(f)
+    F = mc.FFSPoly()(p, mc.FFSPoly.scaled(model, X))
+    err = max(abs(G.eval([F], X, x)[0] - f.P(x)) for x in pts2)
+    out = max(max(G.eval([F], X, x)[0] + f.R.l - math.exp(x[0]) * x[1] + x[1] * x[1] * x[0] - math.cos(x[0] - x[1]),
+                  math.exp(x[0]) * x[1] - x[1] * x[1] * x[0] + math.cos(x[0] - x[1]) - G.eval([F], X, x)[0] - f.R.u)
+              for x in pts2)
+    check(name + ": the operation on the scaled variables is the polynomial part of the model", err, 0., 1e-11)
+    check(name + ": its basis, its degree; with the remainder it encloses the function",
+          (p.basis, p.maxord() <= 4, out < 1e-9), (basis, True, True))
+    check(name + ": a list of other than the variables of the model: RuntimeError",
+          raises(lambda: mc.FFSPoly.scaled(model, X[:1])), True)
+for name, model, var in (("SCModel", mc.SCModel(4), mc.SCVar), ("SICModel", mc.SICModel(4), mc.SICVar)):
+    f = fun(var(model, 3, box2[0]), var(model, 7, box2[1]))
+    scal = mc.FFSPoly.scaled(model, {3: X[0], 7: X[1]})
+    if name == "SCModel":
+        p = mc.FFSPoly.polynomial(f)
+        F = mc.FFSPoly()(p, scal)
+        err = max(abs(G.eval([F], X, x)[0] - f.P({3: x[0], 7: x[1]})) for x in pts2)
+        check(name + ": the operation on the scaled variables is the polynomial part of the model", err, 0., 1e-11)
+    else:
+        p, rem = mc.FFSPoly.polynomial(f)
+        F = mc.FFSPoly()(p, scal)
+        out = 0.
+        for x in pts2:
+            IP, v = f.IP({3: x[0], 7: x[1]}), G.eval([F], X, x)[0]
+            out = max(out, v + rem.l - IP.l, IP.u - v - rem.u)
+        check(name + ": the midpoint polynomial with the bound of the rest encloses the interval polynomial",
+              out < 1e-9, True)
+    check(name + ": the keys of the model, its basis", (sorted(p.setvar), p.basis), ([3, 7], int(model.options.BASIS)))
+    check(name + ": a variable that is not one of the model: RuntimeError",
+          raises(lambda: mc.FFSPoly.scaled(model, {5: X[0]})), True)
 
 section("FFSPoly: what is refused")
 G = mc.FFGraph()

@@ -479,7 +479,7 @@ struct Op< ::INTERVAL>
   static T
   cheb(const T& x, const unsigned n)
   {
-    return T(-1., 1.);
+    return mc::cheb_interval(x, n);
   }
   static T
   prod(const unsigned int n, const T* x)

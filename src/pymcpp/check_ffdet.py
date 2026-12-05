@@ -292,5 +292,19 @@ for what, A in (("a 2x3 matrix", [[X[0], X[1], X[2]], [X[3], X[4], X[5]]]), ("a 
     except ValueError:
         check(what + " raises ValueError", True, True)
 
+G = mc.FFGraph()
+X = G.add_vars(3, "x")
+H = mc.FFGraph()
+Y = H.add_vars(3, "y")
+for what, op in (("entries of two DAGs", lambda: mc.FFDet()([[X[0], Y[1]], [1., X[2]]])),
+                 ("entries of two DAGs, the other one first", lambda: mc.FFDet()([[Y[0], X[1]], [1., X[2]]])),
+                 ("the product of variables of two DAGs", lambda: X[0] * Y[1])):
+    try:
+        op()
+        check(what + ": RuntimeError naming the DAGs", False, True)
+    except RuntimeError as e:
+        check(what + ": RuntimeError naming the DAGs", "different DAGs" in str(e), True)
+check("nothing was inserted in either DAG", (len(G.subgraph(X).l_op), len(H.subgraph(Y).l_op)), (3, 3))
+
 print("\n%d passed, %d failed" % (n_pass, n_fail))
 sys.exit(1 if n_fail else 0)

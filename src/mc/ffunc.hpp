@@ -9236,6 +9236,10 @@ FFBase::_insert_nary_external_operation(
     dag = pVar->_dag;
   }
   if (!dag) throw Exceptions(Exceptions::DAG);
+  // Operands of another DAG are not variables of this one: their nodes would
+  // be made operands of the operation as they are
+  for (auto const& pVar : sVar)
+    if (pVar->_dag && pVar->_dag != dag) throw Exceptions(Exceptions::DAG);
 
   // Retreive pointers to participating variables in DAG
   size_t nVar = sVar.size();
@@ -9333,6 +9337,14 @@ FFBase::_insert_nary_external_operation(ExtOp const& Op, unsigned const nDep,
   for (unsigned i = 0; !dag && i < nVar2; i++)
     if (pVar2[i]._dag) dag = pVar2[i]._dag;
   if (!dag) throw Exceptions(Exceptions::DAG);
+  // Operands of another DAG are not variables of this one: their nodes would
+  // be made operands of the operation as they are
+  for (unsigned i = 0; i < nVar1; i++)
+    if (pVar1[i]._dag && pVar1[i]._dag != dag)
+      throw Exceptions(Exceptions::DAG);
+  for (unsigned i = 0; i < nVar2; i++)
+    if (pVar2[i]._dag && pVar2[i]._dag != dag)
+      throw Exceptions(Exceptions::DAG);
 
   // Retreive pointers to participating variables in DAG
   std::vector<FFVar*> vVar;
@@ -9444,6 +9456,17 @@ FFBase::_insert_nary_external_operation(
   for (unsigned i = 0; !dag && i < nVar3; i++)
     if (pVar3[i]._dag) dag = pVar3[i]._dag;
   if (!dag) throw Exceptions(Exceptions::DAG);
+  // Operands of another DAG are not variables of this one: their nodes would
+  // be made operands of the operation as they are
+  for (unsigned i = 0; i < nVar1; i++)
+    if (pVar1[i]._dag && pVar1[i]._dag != dag)
+      throw Exceptions(Exceptions::DAG);
+  for (unsigned i = 0; i < nVar2; i++)
+    if (pVar2[i]._dag && pVar2[i]._dag != dag)
+      throw Exceptions(Exceptions::DAG);
+  for (unsigned i = 0; i < nVar3; i++)
+    if (pVar3[i]._dag && pVar3[i]._dag != dag)
+      throw Exceptions(Exceptions::DAG);
 
   // Retreive pointers to participating variables in DAG
   std::vector<FFVar*> vVar;
@@ -9635,6 +9658,10 @@ FFBase::_insert_nary_external_operation(ExtOp const& Op, unsigned const nDep,
     if (dag) break;
   }
   if (!dag) throw Exceptions(Exceptions::DAG);
+  // Operands of another DAG are not variables of this one: their nodes would
+  // be made operands of the operation as they are
+  for (auto const& i : ndxVar)
+    if (pVar[i]._dag && pVar[i]._dag != dag) throw Exceptions(Exceptions::DAG);
 
   // Retreive pointers to participating variables in DAG
   unsigned const nVar = ndxVar.size();
@@ -9728,6 +9755,10 @@ FFBase::_insert_nary_external_operation(ExtOp const& Op, unsigned const nDep,
   for (unsigned i = 1; !dag && i < nVar; i++)
     if (pVar[i]._dag) dag = pVar[i]._dag;
   if (!dag) throw Exceptions(Exceptions::DAG);
+  // Operands of another DAG are not variables of this one: their nodes would
+  // be made operands of the operation as they are
+  for (unsigned i = 0; i < nVar; i++)
+    if (pVar[i]._dag && pVar[i]._dag != dag) throw Exceptions(Exceptions::DAG);
 
   // Retreive pointers to participating variables in DAG
   std::vector<FFVar*> vVar;
@@ -9820,6 +9851,11 @@ FFBase::_insert_nary_external_operation(ExtOp const& Op, unsigned const nDep,
   for (unsigned i = 1; !dag && i < nVar; i++)
     if (pVar[i]->_dag) dag = pVar[i]->_dag;
   if (!dag) throw Exceptions(Exceptions::DAG);
+  // Operands of another DAG are not variables of this one: their nodes would
+  // be made operands of the operation as they are
+  for (unsigned i = 0; i < nVar; i++)
+    if (pVar[i]->_dag && pVar[i]->_dag != dag)
+      throw Exceptions(Exceptions::DAG);
 
   // Retreive pointers to participating variables in DAG
   std::vector<FFVar*> vVar;
@@ -9908,6 +9944,9 @@ FFBase::_insert_binary_external_operation(ExtOp const& Op, unsigned const nDep,
 {
   // Get DAG pointer from participating variables
   if (!Var1._dag && !Var2._dag) throw Exceptions(Exceptions::DAG);
+  // Operands of different DAGs are refused
+  if (Var1._dag && Var2._dag && Var1._dag != Var2._dag)
+    throw Exceptions(Exceptions::DAG);
   auto dag = (Var1._dag ? Var1._dag : Var2._dag);
 
   // Retreive pointers to participating variables in DAG

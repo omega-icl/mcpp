@@ -359,10 +359,15 @@ dependencies become polynomial 'P' for n > 2.
   m.def(
       "prod",
       [](unsigned n, std::vector<FD> const& x)
-      { return mc::prod(n, x.data()); },
+      {
+        if (n > x.size())
+          throw py::value_error("prod: fewer entries than factors asked");
+        return mc::prod(n, x.data());
+      },
       R"doc(
 FFDep overload: dependence structure of the product x[0]*...*x[n-1],
-applying the FFDep multiplication rules term by term.
+applying the FFDep multiplication rules term by term; ValueError if `x` has
+fewer than n entries.
 )doc");
   m.def(
       "monom",
@@ -371,11 +376,13 @@ applying the FFDep multiplication rules term by term.
         if (x.size() != k.size())
           throw std::invalid_argument(
               "Size mismatch between variables and exponents");
+        if (n > x.size())
+          throw py::value_error("monom: fewer entries than factors asked");
         return mc::monom(n, x.data(), k.data());
       },
       R"doc(
 FFDep overload: dependence structure of the monomial
 x[0]**k[0]*...*x[n-1]**k[n-1], applying the FFDep power and multiplication
-rules term by term.
+rules term by term; ValueError if `x` has fewer than n entries.
 )doc");
 }

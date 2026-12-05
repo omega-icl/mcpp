@@ -110,12 +110,44 @@ bounders and relaxations, and can be differentiated again.
   auto dFdX = DAG.SBAD( { F }, X );     // the derivative polynomials
 \endcode
 
+\section sec_FFSPOLY_models How do I insert the polynomial part of a
+polynomial model?
+
+The polynomial part of a variable of a polynomial model -- a dense Chebyshev
+or Taylor model (mc::CVar, mc::TVar), a sparse Chebyshev model (mc::SCVar,
+mc::SICVar) -- is a polynomial in the scaled variables of the model.
+mc::FFSPoly::polynomial gives it as a sparse polynomial, in the basis of the
+model, and mc::FFSPoly::scaled gives the scaled variables as expressions of
+the DAG variables: together, the polynomial part as an operation of the DAG.
+The remainder of the model is not part of it.
+
+\code
+  #include "cmodel.hpp"
+
+  mc::CModel<I> CM( 2, 4 );                  // two variables, order 4
+  mc::CVar<I> CX( &CM, 0, I(-1.,1.5) ), CY( &CM, 1, I(0.,2.) );
+  mc::CVar<I> CF = exp( CX ) * CY;           // model of a function
+
+  mc::FFVar FP = mc::FFSPoly<I>()( mc::FFSPoly<I>::polynomial( CF ),
+                                   mc::FFSPoly<I>::scaled( CM, X ) );
+  I const R = CF.R();                        // exp(x)*y is in FP + R
+\endcode
+
+For the dense models the keys of the polynomial are the positions of the
+variables in the model, and the scaled variables are a vector in that order;
+for the sparse models they are the keys of the model, and the scaled
+variables a map. For a model with interval coefficients (mc::SICVar),
+<tt>polynomial( CV, rem )</tt> gives the polynomial of the midpoints and the
+bound <a>rem</a> of the rest of the coefficients.
+
 \section sec_FFSPOLY_python What about Python?
 
 In pymcpp, <tt>FFSPoly</tt> takes the same three forms -- an <tt>FFPoly</tt>,
 an <tt>SPoly</tt> with a list of DAG variables, an <tt>SPoly</tt> with a
 dictionary -- and lists of polynomials, and has the same options;
-<tt>SPolyBnd</tt> bounds an <tt>SPoly</tt> or an <tt>FFPoly</tt> over a box.
+<tt>FFSPoly.polynomial</tt> and <tt>FFSPoly.scaled</tt> are there for the
+polynomial models; <tt>SPolyBnd</tt> bounds an <tt>SPoly</tt> or an
+<tt>FFPoly</tt> over a box.
 The notebook <tt>notebook/tutorial_spoly.ipynb</tt> goes through both.
 */
 
@@ -139,6 +171,13 @@ The notebook <tt>notebook/tutorial_spoly.ipynb</tt> goes through both.
 
 namespace mc
 {
+
+// Dense polynomial models (cmodel.hpp, tmodel.hpp), whose polynomial parts
+// mc::FFSPoly::polynomial converts: their headers are for the caller to include
+template <typename U>
+class CVar;
+template <typename U>
+class TVar;
 
 //! @brief C++ class for a vector of sparse polynomials as a map of their
 //! variables, for the external operation mc::FFSPoly
@@ -549,7 +588,7 @@ SPolyMap<T>::_value_expanded(t_spoly const& pol, U const* x) const
   for (auto const& [mon, coef] : pol.mapmon())
     for (auto const& [var, ord] : mon.expr)
       if (ord > degree[var]) degree[var] = ord;
-  bool const cheb = (pol.basis() == t_bnd::Options::CHEB);
+  bool const cheb = (pol.basis() == t_spoly::Options::CHEB);
   std::map<unsigned, std::vector<U>> basis;
   for (auto const& [var, deg] : degree)
   {
@@ -598,14 +637,14 @@ SPolyMap<T>::_set_dag() const
   // The same with the Chebyshev polynomials expanded, where there are some
   _chebvar.clear();
   for (auto const& pol : _pol)
-    if (pol.basis() == t_bnd::Options::CHEB)
+    if (pol.basis() == t_spoly::Options::CHEB)
       for (auto const& [mon, coef] : pol.mapmon())
         for (auto const& [var, ord] : mon.expr)
           if (ord > 1) _chebvar.insert(var);
   _varoutx = _varout;
   if (!_chebvar.empty())
     for (size_t k = 0; k < _pol.size(); ++k)
-      if (_pol[k].basis() == t_bnd::Options::CHEB)
+      if (_pol[k].basis() == t_spoly::Options::CHEB)
         _varoutx[k] = _value_expanded(_pol[k], _varin.data());
   _codelistx.clear();
 }
@@ -1138,6 +1177,52 @@ class FFSPoly
     return SPoly<KEY, COMP>(mid, basis);
   }
 
+  //! @brief Polynomial part of a dense Chebyshev model (mc::CVar, cmodel.hpp)
+  //! in its scaled variables, in the Chebyshev basis, keyed by the positions
+  //! of the variables in the model; the remainder of the model is left to
+  //! the caller (mc::CVar::R)
+  template <typename U>
+  static t_spoly
+  polynomial(CVar<U> const& CV)
+  {
+    return _dense(CV, t_spoly::Options::CHEB);
+  }
+
+  //! @brief Polynomial part of a dense Taylor model (mc::TVar, tmodel.hpp) in
+  //! its scaled variables, in the monomial basis, keyed by the positions of
+  //! the variables in the model; the remainder of the model is left to the
+  //! caller (mc::TVar::R)
+  template <typename U>
+  static t_spoly
+  polynomial(TVar<U> const& TV)
+  {
+    return _dense(TV, t_spoly::Options::MONOM);
+  }
+
+  //! @brief Scaled variables of the dense polynomial model <a>mod</a>
+  //! (mc::CModel, mc::TModel) as DAG expressions of the DAG variables
+  //! <a>vVar</a> of its variables, in their order: the operands of the
+  //! polynomial part of its variables (see polynomial)
+  template <typename MOD>
+  static std::vector<FFVar>
+  scaled(MOD const& mod, std::vector<FFVar> const& vVar)
+  {
+    if (vVar.size() != mod.nvar())
+      throw std::runtime_error(
+          "mc::FFSPoly::scaled ** " + std::to_string(vVar.size()) +
+          " DAG variables for a model in " + std::to_string(mod.nvar()) + "\n");
+    std::vector<FFVar> vScal;
+    vScal.reserve(vVar.size());
+    for (unsigned i = 0; i < vVar.size(); ++i)
+    {
+      // A variable without a range is its reference point: scaled to zero
+      double const scal = mod.scalvar(i);
+      vScal.push_back(scal == 0. ? FFVar(0.)
+                                 : (vVar[i] - mod.refvar(i)) / scal);
+    }
+    return vScal;
+  }
+
   //! @brief Scaled variables of the polynomial model <a>mod</a> as DAG
   //! expressions of the DAG variables <a>mVar</a> of its variables: the
   //! operands of the polynomial part of its variables (see polynomial)
@@ -1158,6 +1243,44 @@ class FFSPoly
                                            : (var - itr->second) / its->second);
     }
     return mScal;
+  }
+
+ private:
+  //! @brief Terms of the variable <a>var</a> of a dense polynomial model that
+  //! are not zero, as a sparse polynomial in the basis <a>basis</a>
+  template <typename VAR>
+  static t_spoly
+  _dense(VAR const& var, int const basis)
+  {
+    typename t_spoly::t_poly mapmon;
+    auto const [nmon, coef] = var.coefmon();
+    // A variable without a model is a constant
+    if (!var.env())
+    {
+      if (coef[0] != 0.) mapmon.emplace(typename t_spoly::t_mon(), coef[0]);
+      return t_spoly(mapmon, basis);
+    }
+    unsigned const nvar = var.nvar();
+    auto term           = [&](unsigned const imon)
+    {
+      if (coef[imon] == 0.) return;
+      unsigned const* iexp = var.expmon(imon);
+      std::map<unsigned, unsigned> expr;
+      unsigned tord = 0;
+      for (unsigned k = 0; k < nvar; ++k)
+        if (iexp[k])
+        {
+          expr[k] = iexp[k];
+          tord += iexp[k];
+        }
+      mapmon.emplace(typename t_spoly::t_mon(tord, expr), coef[imon]);
+    };
+    // All the terms, or those listed where the storage is sparse
+    if (var.ndxmon().empty())
+      for (unsigned imon = 0; imon < nmon; ++imon) term(imon);
+    else
+      for (unsigned const imon : var.ndxmon()) term(imon);
+    return t_spoly(mapmon, basis);
   }
 };
 

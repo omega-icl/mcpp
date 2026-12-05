@@ -9,7 +9,6 @@
 // #define MC__FFEXTERN_DEBUG
 #define MC__FFEXTERN_CHECK
 
-#include <armadillo>
 #include <atomic>
 #include <bitset>
 #include <cstdint>
@@ -310,8 +309,8 @@ class FFEXTERN
   // mutable std::vector<FFVar>                     _SCAux;
   // mutable std::vector<PolVar<T>>                 _SCPOLAux;
   mutable std::map<unsigned, PolVar<T>> _SCPOLVScaled;
-  mutable std::vector<arma::mat> _SCSlope;
-  mutable std::vector<arma::vec> _SCShift;
+  mutable std::vector<std::vector<std::vector<double>>> _SCSlope;
+  mutable std::vector<std::vector<double>> _SCShift;
 
   //! @brief Storage for superposition models on fixed partition
   mutable SupModel<PWCU>* _PWCSEnv;
@@ -952,8 +951,12 @@ FFEXTERN<T, O>::_backpropagate_relax(PolImg<T>* img, FFOp* pOp, PolVar<T>* vRes,
           SPolyBnd<T>::bernstein_cuts(coefbern, degmax, _SCSlope[j],
                                       _SCShift[j]);
 #ifdef MC__FFEXTERN_DEBUG
-          std::cerr << "_SCSlope[" << j << "] =\n" << _SCSlope[j];
-          std::cerr << "_SCShift[" << j << "] =\n" << _SCShift[j].t();
+          for (size_t k = 0; k < _SCShift[j].size(); ++k)
+          {
+            std::cerr << "cut " << k << " of result " << j << ":";
+            for (double const& coef : _SCSlope[j][k]) std::cerr << " " << coef;
+            std::cerr << " <= " << _SCShift[j][k] << std::endl;
+          }
 #endif
           // polyhedral cut generation from Bernstein corner cuts, in the
           // operands of the polynomial

@@ -132,27 +132,27 @@ range(std::vector<I> const& box)
 }
 
 // Interval that the corner cuts leave to the value of the polynomial at x:
-// cut k reads sum_i slopes(i,k) u_i + slopes(n,k) z <= shifts(k)
+// cut k reads sum_i slopes[k][i] u_i + slopes[k][n] z <= shifts[k]
 static I
-zrange(arma::mat const& A, arma::vec const& b,
+zrange(std::vector<std::vector<double>> const& A, std::vector<double> const& b,
        std::map<unsigned, unsigned> const& deg, std::vector<I> const& box,
        std::vector<double> const& x)
 {
   double lo = -1e300, up = 1e300;
   unsigned const n = deg.size();
-  for (unsigned k = 0; k < A.n_cols; k++)
+  for (unsigned k = 0; k < A.size(); k++)
   {
-    double s   = b(k);
+    double s   = b[k];
     unsigned i = 0;
     for (auto const& [var, d] : deg)
     {
-      s -= A(i, k) * (x[var] - box[var].l()) / mc::Op<I>::diam(box[var]);
+      s -= A[k][i] * (x[var] - box[var].l()) / mc::Op<I>::diam(box[var]);
       ++i;
     }
-    if (A(n, k) > 0.)
-      up = std::min(up, s / A(n, k));
+    if (A[k][n] > 0.)
+      up = std::min(up, s / A[k][n]);
     else
-      lo = std::max(lo, s / A(n, k));
+      lo = std::max(lo, s / A[k][n]);
   }
   return I(lo, up);
 }
@@ -263,12 +263,12 @@ check_cuts()
             ++ncase;
             auto const [cb, deg] =
                 SPB::to_bernstein(P.mapmon(), basis, ord, range(box));
-            arma::mat A;
-            arma::vec b;
+            std::vector<std::vector<double>> A;
+            std::vector<double> b;
             SPB::bernstein_cuts(cb, deg, A, b);
             unsigned const n = deg.size();
-            sized = sized && A.n_rows == n + 1 && A.n_cols == (2u << n) &&
-                    b.n_elem == A.n_cols;
+            sized = sized && A.size() == (2u << n) && b.size() == A.size();
+            for (auto const& cut : A) sized = sized && cut.size() == n + 1;
             for (auto const& x : points(box))
             {
               double const z = value(P, x);
@@ -295,8 +295,8 @@ check_cuts()
     for (unsigned ord : {0u, 3u})
     {
       auto const [cb, deg] = SPB::to_bernstein(P.mapmon(), 0, ord, range(box));
-      arma::mat A;
-      arma::vec b;
+      std::vector<std::vector<double>> A;
+      std::vector<double> b;
       SPB::bernstein_cuts(cb, deg, A, b);
       for (unsigned c = 0; c < 4; c++)
       {
@@ -321,8 +321,8 @@ check_cuts()
     SP const P   = V[0] * V[1] * V[2] - 2. * V[0] * V[2] + V[1];
     std::vector<I> const box{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7)};
     auto const [cb, deg] = SPB::to_bernstein(P.mapmon(), 0, 0, range(box));
-    arma::mat A;
-    arma::vec b;
+    std::vector<std::vector<double>> A;
+    std::vector<double> b;
     SPB::bernstein_cuts(cb, deg, A, b);
     // plane of vertex c at vertex c: the value there, shifted by a deviation
     // of one sign
@@ -334,12 +334,12 @@ check_cuts()
       for (unsigned i = 0; i < 3; i++)
       {
         x[i] = (c >> i) & 1 ? box[i].u() : box[i].l();
-        hc += -A(i, 2 * c) * ((c >> i) & 1 ? 1. : 0.);
+        hc += -A[2 * c][i] * ((c >> i) & 1 ? 1. : 0.);
       }
       double const z = value(P, x);
       // over: z <= H(u) + maxdev, with H(c) = z: b - hc - z = maxdev >= 0
-      double const maxdev = b(2 * c) - (z - hc);
-      double const mindev = -b(2 * c + 1) - (z - hc);
+      double const maxdev = b[2 * c] - (z - hc);
+      double const mindev = -b[2 * c + 1] - (z - hc);
       ok                  = ok && maxdev > -1e-12 && mindev < 1e-12;
       // the slopes: those of the polynomial along the edges from the vertex
       for (unsigned i = 0; i < 3; i++)
@@ -347,8 +347,8 @@ check_cuts()
         std::vector<double> y = x;
         y[i]                  = (c >> i) & 1 ? box[i].l() : box[i].u();
         double const slope    = (value(P, y) - z) * ((c >> i) & 1 ? -1. : 1.);
-        ok                    = ok && std::fabs(-A(i, 2 * c) - slope) < 1e-12 &&
-             std::fabs(A(i, 2 * c + 1) - slope) < 1e-12;
+        ok                    = ok && std::fabs(-A[2 * c][i] - slope) < 1e-12 &&
+             std::fabs(A[2 * c + 1][i] - slope) < 1e-12;
       }
     }
     check(
@@ -362,8 +362,8 @@ check_cuts()
     cb[SM(2, std::map<unsigned, unsigned>{{0, 1}, {1, 1}})] =
         1.;  // x*y on [0,1]^2
     std::map<unsigned, unsigned> const deg{{0, 1}, {1, 1}};
-    arma::mat A;
-    arma::vec b;
+    std::vector<std::vector<double>> A;
+    std::vector<double> b;
     SPB::bernstein_cuts(cb, deg, A, b);
     std::vector<I> const box{I(0., 1.), I(0., 1.)};
     bool ok = true;
@@ -384,8 +384,8 @@ check_cuts()
       icoef[mon] = coef + I(-0.1, 0.25) * (1. + 0.5 * mon.tord);
     std::vector<I> const box{I(-0.7, 1.), I(-1., 0.4)};
     auto const [cb, deg] = SPB::to_bernstein(icoef, 0, 4, range(box));
-    arma::mat A;
-    arma::vec b;
+    std::vector<std::vector<double>> A;
+    std::vector<double> b;
     SPB::bernstein_cuts(cb, deg, A, b);
     bool ok = true;
     std::mt19937 gen(11);
@@ -407,10 +407,10 @@ check_cuts()
   {
     t_coef cst;
     cst[SM()] = 2.;
-    arma::mat A(3, 3);
-    arma::vec b(3);
+    std::vector<std::vector<double>> A(3, std::vector<double>(3));
+    std::vector<double> b(3);
     SPB::bernstein_cuts(cst, std::map<unsigned, unsigned>(), A, b);
-    check("no cut for a polynomial without a variable", !A.n_elem && !b.n_elem);
+    check("no cut for a polynomial without a variable", A.empty() && b.empty());
     t_coef cb;
     cb[SM(3, std::map<unsigned, unsigned>{{0, 3}})] = 1.;
     int ierr                                        = 0;
@@ -692,8 +692,8 @@ check_image()
     I const rem(-0.1, 0.2);
 
     auto const [cbP, degP] = SPB::to_bernstein(P.mapmon(), 0, 0, range(box));
-    arma::mat A;
-    arma::vec b;
+    std::vector<std::vector<double>> A;
+    std::vector<double> b;
     SPB::bernstein_cuts(cbP, degP, A, b);
     POLV ZP;
     ZP.set(&img, SPB::hull<double, I>(cbP) + rem, true);
@@ -765,8 +765,8 @@ check_image()
     int ierr = 0;
     try
     {
-      arma::mat Abad(2, 4);
-      arma::vec bbad(4);
+      std::vector<std::vector<double>> Abad(4, std::vector<double>(2));
+      std::vector<double> bbad(4);
       SPB::add_bernstein_cuts(&img, nullptr, ZP, rem, degP, getvar, scaled,
                               Abad, bbad);
     }
@@ -1008,8 +1008,7 @@ check_multilinear()
     std::vector<double> const x{0.7, -1.3, 0.4, 1.1};
     bool ok = true, structure = true, relax = true;
     for (int basis : {0, 1})
-      for (int product :
-           {(int)SPB::Options::BILINEAR, (int)SPB::Options::MULTILINEAR})
+      for (int product : {(int)SPB::BILINEAR, (int)SPB::MULTILINEAR})
       {
         SM const mon(
             7, std::map<unsigned, unsigned>{{0, 2}, {1, 1}, {2, 3}, {3, 1}});
@@ -1028,9 +1027,9 @@ check_multilinear()
           if (op->type == mc::FFOp::PROD) ++nprod;
           if (op->type == mc::FFOp::TIMES) ++ntimes;
         }
-        structure = structure && (product == SPB::Options::MULTILINEAR
-                                      ? nprod == 1 && !ntimes
-                                      : !nprod && ntimes == 3);
+        structure =
+            structure && (product == SPB::MULTILINEAR ? nprod == 1 && !ntimes
+                                                      : !nprod && ntimes == 3);
 
         // relaxation over [-1,1]^4, and over a box that is not centred:
         // the chain only
@@ -1052,7 +1051,7 @@ check_multilinear()
           }
           // the single product needs factors centred at zero: Chebyshev
           // polynomials of variables in [-1,1], not the even powers
-          relax = relax && thrown == (product == SPB::Options::MULTILINEAR &&
+          relax = relax && thrown == (product == SPB::MULTILINEAR &&
                                       (!centred || basis == 0));
         }
       }
@@ -1281,6 +1280,72 @@ check_quadratic()
         "eigenvalues of x^2 + 2xy + y^2: 0 and 2, and the form is the "
         "combination of the squares of their terms",
         ok);
+  }
+  {
+    // The decomposition is Armadillo's where MC++ is compiled with it, and
+    // by Jacobi rotations otherwise: random forms of up to 16 monomials,
+    // full, diagonal, with repeated eigenvalues, sparse and badly scaled
+    std::mt19937 gen(11);
+    std::uniform_real_distribution<double> unif(-1., 1.);
+    double rec = 0., ort = 0.;
+    bool sorted = true, sized = true;
+    for (unsigned kase = 0; kase < 40; ++kase)
+    {
+      unsigned const n = 1 + kase % 16;
+      std::vector<SM> mon;
+      for (unsigned i = 0; i < n; ++i) mon.push_back(SM(i));
+      std::vector<double> A(n * n, 0.);
+      t_form F;
+      double norm = 0.;
+      for (unsigned i = 0; i < n; ++i)
+        for (unsigned j = i; j < n; ++j)
+        {
+          double a = unif(gen);
+          if (kase % 5 == 1 && i != j) a = 0.;
+          if (kase % 5 == 2) a = (i == j ? 1. : 0.5);
+          if (kase % 5 == 3 && (i + j) % 3) a = 0.;
+          if (kase % 5 == 4) a *= std::pow(10., (int)(i % 7) - 3);
+          if (a == 0.) continue;
+          A[i * n + j] = A[j * n + i] = a;
+          F[{&mon[i], &mon[j]}]       = (i == j ? a : 2. * a);
+          norm                        = std::max(norm, std::fabs(a));
+        }
+      std::set<unsigned> used;
+      for (auto const& [ij, c] : F)
+      {
+        used.insert(ij.first->expr.begin()->first);
+        used.insert(ij.second->expr.begin()->first);
+      }
+      auto const eig = SPB::factorize(F);
+      sized          = sized && eig.size() == used.size();
+      std::vector<double> R(n * n, 0.);
+      std::vector<std::vector<double>> V;
+      double prev = -1e300;
+      for (auto const& [lambda, lin] : eig)
+      {
+        sorted = sorted && lambda >= prev;
+        prev   = lambda;
+        std::vector<double> v(n, 0.);
+        for (auto const& [m, c] : lin) v[m.expr.begin()->first] = c;
+        for (unsigned i = 0; i < n; ++i)
+          for (unsigned j = 0; j < n; ++j) R[i * n + j] += lambda * v[i] * v[j];
+        V.push_back(v);
+      }
+      for (unsigned i = 0; norm > 0. && i < n * n; ++i)
+        rec = std::max(rec, std::fabs(R[i] - A[i]) / norm);
+      for (unsigned k = 0; k < V.size(); ++k)
+        for (unsigned l = 0; l < V.size(); ++l)
+        {
+          double d = 0.;
+          for (unsigned i = 0; i < n; ++i) d += V[k][i] * V[l][i];
+          ort = std::max(ort, std::fabs(d - (k == l ? 1. : 0.)));
+        }
+    }
+    check(
+        "eigenvalue decompositions of 40 forms: one pair per monomial, "
+        "eigenvalues in ascending order, orthonormal vectors, and the form "
+        "recovered to 1e-12",
+        sized && sorted && rec < 1e-12 && ort < 1e-12);
   }
   {
     // decomposition by the eigenvalues

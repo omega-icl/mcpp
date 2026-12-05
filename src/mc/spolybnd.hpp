@@ -47,6 +47,10 @@ three and higher as in <tt>NAIVE</tt>
 
 Every bounder returns an enclosure of the range of the polynomial; none
 dominates the others, and the bounds of several bounders may be intersected.
+The class needs no library: the eigenvalue decompositions -- of the bounder
+<tt>EIGEN</tt>, and of the quadratic forms of \ref sec_SPOLYBND_relax -- are
+Armadillo's where MC++ is compiled with it (<tt>MC__USE_ARMADILLO</tt>), and
+are computed by cyclic Jacobi rotations otherwise.
 The computations are in double precision without directed rounding, as in the
 polynomial models.
 
@@ -140,8 +144,8 @@ of variables of the polynomial. For the polynomial <a>P</a> above:
       SPB::t_range range{ {0, {-1.,2.}}, {1, {0.,1.}} };
       auto [coefbern, degmax] =
         SPB::to_bernstein( P.mapmon(), P.basis(), 0, range );
-      arma::mat slopes;
-      arma::vec shifts;
+      std::vector<std::vector<double>> slopes;
+      std::vector<double> shifts;
       SPB::bernstein_cuts( coefbern, degmax, slopes, shifts );
 
       // Polyhedral variable of the polynomial, and its cuts in the image
@@ -186,7 +190,7 @@ that of their expressions in the image:
 
 The product of the basis functions of a monomial is a chain of binary
 products, relaxed by bilinear envelopes one after the other over any ranges,
-or -- with the last argument <tt>SPB::Options::MULTILINEAR</tt> of
+or -- with the last argument <tt>SPB::MULTILINEAR</tt> of
 mc::SPolyBnd::monomials -- one product operation, relaxed by the envelopes of
 the multilinear term: one cut per sign vector, which the image has for ranges
 centred at zero, as those of the Chebyshev polynomials of variables in
@@ -248,7 +252,7 @@ Further exceptions may be thrown by the template parameter classes.
 #ifndef MC__SPOLYBND_H
 #define MC__SPOLYBND_H
 
-#include <armadillo>
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <list>
@@ -259,6 +263,12 @@ Further exceptions may be thrown by the template parameter classes.
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+// The eigenvalue decompositions are Armadillo's where MC++ is compiled with
+// it, and by Jacobi rotations otherwise: nothing else here needs a library
+#ifdef MC__USE_ARMADILLO
+#include <armadillo>
+#endif
 
 #include "mcop.hpp"
 #include "smon.hpp"
@@ -298,6 +308,20 @@ class SPolyBnd
   typedef std::map<KEY, unsigned, COMP> t_deg;
   //! @brief Range of each variable: lower and upper bounds
   typedef std::map<KEY, std::pair<double, double>, COMP> t_range;
+  //! @brief Sparse polynomials that the class bounds and relaxes: a basis
+  //! argument is one of their bases, t_spoly::Options::MONOM or
+  //! t_spoly::Options::CHEB
+  typedef SPoly<KEY, COMP> t_spoly;
+
+  //! @brief Products of the basis functions in a monomial (see monomial)
+  enum PRODUCT_TYPE
+  {
+    BILINEAR = 0,  //!< Chain of binary products: bilinear envelopes, one
+                   //!< after the other, in a polyhedral image
+    MULTILINEAR    //!< One product of all the basis functions: in a
+                   //!< polyhedral image, the envelopes of the multilinear
+                   //!< term, for ranges centred at zero
+  };
 
   //! @brief Exceptions of mc::SPolyBnd
   class Exceptions
@@ -366,21 +390,6 @@ class SPolyBnd
       LSB,        //!< Lin & Stadtherr bounder
       BERNSTEIN,  //!< Bernstein bounder
       EIGEN       //!< Eigenvalue decomposition-based bounder
-    };
-    //! @brief Bases of the monomials
-    enum BASIS_TYPE
-    {
-      MONOM = 0,  //!< Monomial basis
-      CHEB        //!< Chebyshev basis
-    };
-    //! @brief Products of the basis functions in a monomial
-    enum PRODUCT_TYPE
-    {
-      BILINEAR = 0,  //!< Chain of binary products: bilinear envelopes, one
-                     //!< after the other, in a polyhedral image
-      MULTILINEAR    //!< One product of all the basis functions: in a
-                     //!< polyhedral image, the envelopes of the multilinear
-                     //!< term, for ranges centred at zero
     };
     //! @brief Default constructor
     Options() { reset(); }
@@ -532,14 +541,15 @@ class SPolyBnd
   //! variables, the tangent plane of the polynomial at the vertex shifted up
   //! and down to enclose the control points. With u the variables scaled to
   //! [0,1] over the box, in the order of <a>degmax</a>, and z the value of the
-  //! polynomial, cut k reads slopes(0,k) u_0 + ... + slopes(n-1,k) u_{n-1} +
-  //! slopes(n,k) z <= shifts(k). For interval coefficients the planes are
-  //! those of the midpoints and the cuts enclose all the polynomials. No cut
-  //! for a polynomial without a variable
+  //! polynomial, cut k reads slopes[k][0] u_0 + ... + slopes[k][n-1]
+  //! u_{n-1} + slopes[k][n] z <= shifts[k]. For interval coefficients the
+  //! planes are those of the midpoints and the cuts enclose all the
+  //! polynomials. No cut for a polynomial without a variable
   template <typename C>
   static void bernstein_cuts(std::map<t_mon, C, lt_mon> const& coefbern,
-                             t_deg const& degmax, arma::mat& slopes,
-                             arma::vec& shifts);
+                             t_deg const& degmax,
+                             std::vector<std::vector<double>>& slopes,
+                             std::vector<double>& shifts);
 
   //! @brief Append to the polyhedral image <a>img</a> the cuts <a>slopes</a>,
   //! <a>shifts</a> from bernstein_cuts for the polyhedral variable <a>Res</a>
@@ -554,15 +564,15 @@ class SPolyBnd
                                  PolVar<T> const& Res, T const& rem,
                                  t_deg const& degmax, GETVAR const& getvar,
                                  std::map<KEY, PolVar<T>, COMP>& scaled,
-                                 arma::mat const& slopes,
-                                 arma::vec const& shifts);
+                                 std::vector<std::vector<double>> const& slopes,
+                                 std::vector<double> const& shifts);
 
   //! @brief Monomial <a>mon</a> in U arithmetic: the product of the basis
   //! functions of the variables <a>var</a>. In the Chebyshev basis the basis
   //! functions are Chebyshev operations, or come from their recurrence if
   //! <a>expand</a>. The product of several basis functions is a chain of
-  //! binary products (Options::BILINEAR) or a single product of all of them
-  //! (Options::MULTILINEAR): in a DAG (U = mc::FFVar) the first is relaxed by
+  //! binary products (BILINEAR) or a single product of all of them
+  //! (MULTILINEAR): in a DAG (U = mc::FFVar) the first is relaxed by
   //! bilinear envelopes one after the other, over any ranges, and the second
   //! by the envelopes of the multilinear term, which a polyhedral image has
   //! for ranges centred at zero only -- those of the Chebyshev polynomials of
@@ -570,8 +580,7 @@ class SPolyBnd
   template <typename U>
   static U monomial(t_mon const& mon, int const BASIS,
                     std::map<KEY, U, COMP> const& var,
-                    bool const expand = false,
-                    int const product = Options::BILINEAR);
+                    bool const expand = false, int const product = BILINEAR);
 
   //! @brief Add to <a>mapmon</a> the monomials of the polynomial with
   //! coefficient map <a>coefmon</a> that it does not hold yet, the constant
@@ -583,7 +592,7 @@ class SPolyBnd
                         int const BASIS, std::map<KEY, U, COMP> const& var,
                         std::map<t_mon, U, lt_mon>& mapmon,
                         bool const expand = false,
-                        int const product = Options::BILINEAR);
+                        int const product = BILINEAR);
 
   //! @brief Append to the polyhedral image <a>img</a> the cuts that enclose
   //! the polyhedral variable <a>Res</a> of a function within <a>rem</a> of the
@@ -709,7 +718,7 @@ class SPolyBnd
   static void
   _check(int const BASIS)
   {
-    if (BASIS != Options::MONOM && BASIS != Options::CHEB)
+    if (BASIS != t_spoly::Options::MONOM && BASIS != t_spoly::Options::CHEB)
       throw Exceptions(Exceptions::BASIS);
   }
 
@@ -788,7 +797,8 @@ class SPolyBnd
   _unit(int const BASIS, unsigned const ord)
   {
     if constexpr (std::is_constructible_v<U, T const&>)
-      return U(BASIS == Options::CHEB || ord % 2 ? _TOne() : _TZeroOne());
+      return U(BASIS == t_spoly::Options::CHEB || ord % 2 ? _TOne()
+                                                          : _TZeroOne());
     else
       throw Exceptions(Exceptions::NOBASIS);
   }
@@ -813,7 +823,7 @@ class SPolyBnd
   struct BernsteinCache
   {
     std::mutex mtx;
-    std::vector<arma::vec> vec[2];
+    std::vector<std::vector<double>> vec[2];
   };
 
   //! @brief Cache of the Bernstein coefficients of the basis functions over
@@ -830,7 +840,7 @@ class SPolyBnd
   _basis_value(int const BASIS, unsigned const ord, double const& x)
   {
     if (!ord) return 1.;
-    if (BASIS != Options::CHEB) return std::pow(x, (int)ord);
+    if (BASIS != t_spoly::Options::CHEB) return std::pow(x, (int)ord);
     // Chebyshev recurrence: T_k = 2 x T_{k-1} - T_{k-2}
     double Tkm1 = 1., Tk = x;
     for (unsigned k = 2; k <= ord; ++k)
@@ -844,24 +854,34 @@ class SPolyBnd
 
   //! @brief Bernstein coefficients at degree n+1 of a polynomial with the
   //! Bernstein coefficients <a>src</a> at degree n
-  static arma::vec _elevate(arma::vec const& src);
+  static std::vector<double> _elevate(std::vector<double> const& src);
 
   //! @brief Bernstein coefficients at degree <a>target</a> of a polynomial
   //! with the Bernstein coefficients <a>src</a> at a lower degree
-  static arma::vec _elevate(arma::vec const& src, unsigned const target);
+  static std::vector<double> _elevate(std::vector<double> const& src,
+                                      unsigned const target);
 
   //! @brief Bernstein coefficients at degree n+1 of the product of a
   //! polynomial with the Bernstein coefficients <a>src</a> at degree n by the
   //! variable, which ranges from <a>a</a> to <a>b</a>
-  static arma::vec _times_var(arma::vec const& src, double const& a,
-                              double const& b);
+  static std::vector<double> _times_var(std::vector<double> const& src,
+                                        double const& a, double const& b);
 
   //! @brief Append to <a>vec</a> the Bernstein coefficients, at their natural
   //! degrees, of the basis functions up to order <a>maxdeg</a> in a variable
   //! that ranges from <a>a</a> to <a>b</a>
-  static void _bernstein_basis(std::vector<arma::vec>& vec, int const BASIS,
-                               unsigned const maxdeg, double const& a,
-                               double const& b);
+  static void _bernstein_basis(std::vector<std::vector<double>>& vec,
+                               int const BASIS, unsigned const maxdeg,
+                               double const& a, double const& b);
+
+  //! @brief Eigenvalues <a>D</a>, in ascending order, and orthonormal
+  //! eigenvectors -- eigenvector k in <a>U</a>[i*n+k], i = 0,...,n-1 -- of
+  //! the symmetric matrix <a>A</a> of size <a>n</a>, entry (i,j) in
+  //! A[i*n+j]: Armadillo's eig_sym where MC++ is compiled with Armadillo
+  //! (MC__USE_ARMADILLO), cyclic Jacobi rotations otherwise. Returns false if
+  //! the decomposition failed
+  static bool _eigsym(unsigned const n, std::vector<double> const& A,
+                      std::vector<double>& D, std::vector<double>& U);
 };
 
 template <typename T, typename KEY, typename COMP>
@@ -884,13 +904,14 @@ SPolyBnd<T, KEY, COMP>::basis(unsigned const maxord, U const& bndvar,
 
   // The Chebyshev polynomials are bounded on [-1,1] only
   static double const TOLRNG = 1e2 * DBL_EPSILON;
-  if (BASIS == Options::CHEB &&
+  if (BASIS == t_spoly::Options::CHEB &&
       (Op<U>::l(bndvar) < -1. - TOLRNG || Op<U>::u(bndvar) > 1. + TOLRNG))
     throw Exceptions(Exceptions::RANGE);
 
   for (unsigned i = 2; i <= maxord; i++)
-    bndpow.push_back(BASIS == Options::CHEB ? Op<U>::cheb(bndvar, i)
-                                            : Op<U>::pow(bndvar, (int)i));
+    bndpow.push_back(BASIS == t_spoly::Options::CHEB
+                         ? Op<U>::cheb(bndvar, i)
+                         : Op<U>::pow(bndvar, (int)i));
   return bndpow;
 }
 
@@ -935,7 +956,7 @@ SPolyBnd<T, KEY, COMP>::naive(
   {
     if constexpr (!std::is_constructible_v<U, T const&>)
       throw Exceptions(Exceptions::NOBASIS);
-    else if (BASIS == Options::CHEB)
+    else if (BASIS == t_spoly::Options::CHEB)
     {
       if constexpr (std::is_arithmetic_v<C>)
       {
@@ -1046,7 +1067,7 @@ SPolyBnd<T, KEY, COMP>::LSB(std::map<t_mon, C, lt_mon> const& coefmon,
       double const ai = _mid(it1->second);
       if constexpr (std::is_arithmetic_v<C>)
       {
-        if (BASIS == Options::CHEB)
+        if (BASIS == t_spoly::Options::CHEB)
           bndpol += (2. * aii) * Op<U>::sqr(_bnd(bndbasis, var, BASIS, 1) +
                                             ai / (aii * 4.)) -
                     aii - ai * ai / 8. / aii;
@@ -1057,7 +1078,7 @@ SPolyBnd<T, KEY, COMP>::LSB(std::map<t_mon, C, lt_mon> const& coefmon,
       }
       else
       {
-        if (BASIS == Options::CHEB)
+        if (BASIS == t_spoly::Options::CHEB)
           bndpol += (it2->second - aii) * _bnd(bndbasis, var, BASIS, 2) +
                     (it1->second - ai) * _bnd(bndbasis, var, BASIS, 1) +
                     (2. * aii) * Op<U>::sqr(_bnd(bndbasis, var, BASIS, 1) +
@@ -1126,8 +1147,7 @@ SPolyBnd<T, KEY, COMP>::eigen(
   // Quadratic form x'Ax + a'x in the first-order basis functions, at the
   // midpoints of the coefficients; the rest of an interval coefficient
   // multiplies the bound of its term
-  arma::mat Amat(nvar, nvar, arma::fill::zeros);
-  arma::vec avec(nvar, arma::fill::zeros);
+  std::vector<double> Amat(nvar * nvar, 0.), avec(nvar, 0.);
   std::vector<std::vector<unsigned>> adjvar(nvar);
   for (auto it = it2; it != it3; ++it)
   {
@@ -1136,13 +1156,13 @@ SPolyBnd<T, KEY, COMP>::eigen(
     if (ie->second == 2)
     {  // square term: in the Chebyshev basis, T2(x) = 2x^2 - 1
       unsigned const i = ndxvar.at(ie->first);
-      if (BASIS == Options::CHEB)
+      if (BASIS == t_spoly::Options::CHEB)
       {
-        Amat(i, i) = 2. * coef;
+        Amat[i * nvar + i] = 2. * coef;
         bndpol -= coef;
       }
       else
-        Amat(i, i) = coef;
+        Amat[i * nvar + i] = coef;
       if constexpr (!std::is_arithmetic_v<C>)
         bndpol += (it->second - coef) * _bnd(bndbasis, ie->first, BASIS, 2);
       continue;
@@ -1150,7 +1170,7 @@ SPolyBnd<T, KEY, COMP>::eigen(
     KEY const& var1  = ie->first;
     KEY const& var2  = (++ie)->first;
     unsigned const i = ndxvar.at(var1), j = ndxvar.at(var2);
-    Amat(i, j) = Amat(j, i) = coef / 2.;
+    Amat[i * nvar + j] = Amat[j * nvar + i] = coef / 2.;
     adjvar[i].push_back(j);
     adjvar[j].push_back(i);
     if constexpr (!std::is_arithmetic_v<C>)
@@ -1173,7 +1193,7 @@ SPolyBnd<T, KEY, COMP>::eigen(
       continue;
     }
     double const coef = _mid(it->second);
-    avec(itv->second) = coef;
+    avec[itv->second] = coef;
     if constexpr (!std::is_arithmetic_v<C>)
       bndpol += (it->second - coef) * _bnd(bndbasis, var, BASIS, 1);
   }
@@ -1202,12 +1222,11 @@ SPolyBnd<T, KEY, COMP>::eigen(
     }
     unsigned const nblk = block.size();
 
-    arma::mat Ablk(nblk, nblk, arma::fill::none);
+    std::vector<double> Ablk(nblk * nblk), Dvec, Umat;
     for (unsigned k = 0; k < nblk; k++)
-      for (unsigned l = 0; l < nblk; l++) Ablk(k, l) = Amat(block[k], block[l]);
-    arma::vec Dvec;
-    arma::mat Umat;
-    if (!arma::eig_sym(Dvec, Umat, Ablk)) return LSB(coefmon, BASIS, bndbasis);
+      for (unsigned l = 0; l < nblk; l++)
+        Ablk[k * nblk + l] = Amat[block[k] * nvar + block[l]];
+    if (!_eigsym(nblk, Ablk, Dvec, Umat)) return LSB(coefmon, BASIS, bndbasis);
 
     // Along each eigenvector: D y^2 + l y, with y = u'x and l = u'a
     for (unsigned k = 0; k < nblk; k++)
@@ -1216,14 +1235,15 @@ SPolyBnd<T, KEY, COMP>::eigen(
       U bndaux(0.);
       for (unsigned l = 0; l < nblk; l++)
       {
-        linaux += Umat(l, k) * avec(block[l]);
-        bndaux += Umat(l, k) * _bnd(bndbasis, *ptrvar[block[l]], BASIS, 1);
+        linaux += Umat[l * nblk + k] * avec[block[l]];
+        bndaux +=
+            Umat[l * nblk + k] * _bnd(bndbasis, *ptrvar[block[l]], BASIS, 1);
       }
-      if (std::fabs(Dvec(k)) > _TOL)
-        bndpol += Dvec(k) * Op<U>::sqr(linaux / Dvec(k) / 2. + bndaux) -
-                  linaux * linaux / Dvec(k) / 4.;
+      if (std::fabs(Dvec[k]) > _TOL)
+        bndpol += Dvec[k] * Op<U>::sqr(linaux / Dvec[k] / 2. + bndaux) -
+                  linaux * linaux / Dvec[k] / 4.;
       else
-        bndpol += linaux * bndaux + Dvec(k) * Op<U>::sqr(bndaux);
+        bndpol += linaux * bndaux + Dvec[k] * Op<U>::sqr(bndaux);
     }
   }
 
@@ -1235,59 +1255,146 @@ SPolyBnd<T, KEY, COMP>::eigen(
 }
 
 template <typename T, typename KEY, typename COMP>
-inline arma::vec
-SPolyBnd<T, KEY, COMP>::_elevate(arma::vec const& src)
+inline bool
+SPolyBnd<T, KEY, COMP>::_eigsym(unsigned const n, std::vector<double> const& A,
+                                std::vector<double>& D, std::vector<double>& U)
 {
-  unsigned n = src.n_elem - 1;
-  arma::vec dest(n + 2, arma::fill::zeros);
+  D.assign(n, 0.);
+  U.assign(n * n, 0.);
+  if (!n) return true;
+
+#ifdef MC__USE_ARMADILLO
+  arma::mat Amat(n, n, arma::fill::none);
+  for (unsigned i = 0; i < n; i++)
+    for (unsigned j = 0; j < n; j++) Amat(i, j) = A[i * n + j];
+  arma::vec Dvec;
+  arma::mat Umat;
+  if (!arma::eig_sym(Dvec, Umat, Amat)) return false;
+  for (unsigned k = 0; k < n; k++)
+  {
+    D[k] = Dvec(k);
+    for (unsigned i = 0; i < n; i++) U[i * n + k] = Umat(i, k);
+  }
+  return true;
+
+#else
+  // Cyclic Jacobi rotations: each one zeroes an entry off the diagonal, and
+  // the sum of squares of these entries decreases to zero quadratically
+  std::vector<double> a(A), v(n * n, 0.);
+  for (unsigned i = 0; i < n; i++) v[i * n + i] = 1.;
+  double norm = 0.;
+  for (double const& aij : a) norm += aij * aij;
+  unsigned const MAXSWEEP = 64;
+  bool done               = false;
+  for (unsigned sweep = 0; !done && sweep < MAXSWEEP; sweep++)
+  {
+    double off = 0.;
+    for (unsigned p = 0; p < n; p++)
+      for (unsigned q = p + 1; q < n; q++) off += a[p * n + q] * a[p * n + q];
+    if (!(off > DBL_EPSILON * DBL_EPSILON * norm))
+    {
+      // also where an entry is not a number: no progress to be made
+      done = true;
+      break;
+    }
+    for (unsigned p = 0; p < n; p++)
+      for (unsigned q = p + 1; q < n; q++)
+      {
+        double const apq = a[p * n + q];
+        if (apq == 0.) continue;
+        // rotation in the plane (p,q) that zeroes entry (p,q)
+        double const theta = (a[q * n + q] - a[p * n + p]) / (2. * apq);
+        double const t     = (theta >= 0. ? 1. : -1.) /
+                         (std::fabs(theta) + std::sqrt(theta * theta + 1.));
+        double const c = 1. / std::sqrt(t * t + 1.), sn = t * c;
+        for (unsigned k = 0; k < n; k++)
+        {
+          double const akp = a[k * n + p], akq = a[k * n + q];
+          a[k * n + p] = c * akp - sn * akq;
+          a[k * n + q] = sn * akp + c * akq;
+        }
+        for (unsigned k = 0; k < n; k++)
+        {
+          double const apk = a[p * n + k], aqk = a[q * n + k];
+          a[p * n + k] = c * apk - sn * aqk;
+          a[q * n + k] = sn * apk + c * aqk;
+        }
+        for (unsigned k = 0; k < n; k++)
+        {
+          double const vkp = v[k * n + p], vkq = v[k * n + q];
+          v[k * n + p] = c * vkp - sn * vkq;
+          v[k * n + q] = sn * vkp + c * vkq;
+        }
+      }
+  }
+  if (!done) return false;
+  for (unsigned i = 0; i < n; i++)
+    if (!std::isfinite(a[i * n + i])) return false;
+
+  // Eigenvalues in ascending order, as Armadillo gives them
+  std::vector<unsigned> order(n);
+  for (unsigned k = 0; k < n; k++) order[k] = k;
+  std::sort(order.begin(), order.end(), [&a, n](unsigned k1, unsigned k2)
+            { return a[k1 * n + k1] < a[k2 * n + k2]; });
+  for (unsigned k = 0; k < n; k++)
+  {
+    D[k] = a[order[k] * n + order[k]];
+    for (unsigned i = 0; i < n; i++) U[i * n + k] = v[i * n + order[k]];
+  }
+  return true;
+#endif
+}
+
+template <typename T, typename KEY, typename COMP>
+inline std::vector<double>
+SPolyBnd<T, KEY, COMP>::_elevate(std::vector<double> const& src)
+{
+  unsigned const n = src.size() - 1;
+  std::vector<double> dest(n + 2, 0.);
 
   // dest[i] = i/(n+1) * src[i-1] + (n+1-i)/(n+1) * src[i]
-  arma::vec idx   = arma::regspace(0, n + 1);  // 0, 1, ..., n+1
-  arma::vec alpha = idx / (double)(n + 1);     // weights
-
-  // Contribution from src[i] (right term): indices 0 to n get (1-alpha) * src
-  dest.head(n + 1) += (1.0 - alpha.head(n + 1)) % src;
-
-  // Contribution from src[i-1] (left term): indices 1 to n+1 get alpha * src
-  dest.tail(n + 1) += alpha.tail(n + 1) % src;
+  // Contribution from src[i] (right term): indices 0 to n
+  for (unsigned i = 0; i <= n; i++)
+    dest[i] += (1.0 - (double)i / (double)(n + 1)) * src[i];
+  // Contribution from src[i-1] (left term): indices 1 to n+1
+  for (unsigned i = 1; i <= n + 1; i++)
+    dest[i] += ((double)i / (double)(n + 1)) * src[i - 1];
 
   return dest;
 }
 
 template <typename T, typename KEY, typename COMP>
-inline arma::vec
-SPolyBnd<T, KEY, COMP>::_elevate(arma::vec const& src, unsigned const target)
+inline std::vector<double>
+SPolyBnd<T, KEY, COMP>::_elevate(std::vector<double> const& src,
+                                 unsigned const target)
 {
-  arma::vec dest = src;
-  while (dest.n_elem < target + 1) dest = _elevate(dest);
+  std::vector<double> dest = src;
+  while (dest.size() < target + 1) dest = _elevate(dest);
   return dest;
 }
 
 template <typename T, typename KEY, typename COMP>
-inline arma::vec
-SPolyBnd<T, KEY, COMP>::_times_var(arma::vec const& src, double const& a,
-                                   double const& b)
+inline std::vector<double>
+SPolyBnd<T, KEY, COMP>::_times_var(std::vector<double> const& src,
+                                   double const& a, double const& b)
 {
   // With u in [0,1] and x = a + (b-a) u, the Bernstein coefficients of x at
   // degree 1 are (a, b): the coefficient of B_{n+1,k} in the product is
   // b * src[k-1] * k/(n+1) + a * src[k] * (n+1-k)/(n+1)
-  unsigned n = src.n_elem - 1;
-  arma::vec dest(n + 2, arma::fill::zeros);
+  unsigned const n = src.size() - 1;
+  std::vector<double> dest(n + 2, 0.);
 
-  arma::vec reg1  = arma::regspace(1, n + 1);
-  arma::vec term1 = src % (reg1 / (double)(n + 1));
-  dest.tail(n + 1) += b * term1;
-
-  arma::vec reg2  = arma::regspace(0, n);
-  arma::vec term2 = src % ((n + 1 - reg2) / (double)(n + 1));
-  dest.head(n + 1) += a * term2;
+  for (unsigned i = 0; i <= n; i++)
+    dest[i + 1] += b * (src[i] * ((double)(i + 1) / (double)(n + 1)));
+  for (unsigned i = 0; i <= n; i++)
+    dest[i] += a * (src[i] * ((double)(n + 1 - i) / (double)(n + 1)));
 
   return dest;
 }
 
 template <typename T, typename KEY, typename COMP>
 inline void
-SPolyBnd<T, KEY, COMP>::_bernstein_basis(std::vector<arma::vec>& vec,
+SPolyBnd<T, KEY, COMP>::_bernstein_basis(std::vector<std::vector<double>>& vec,
                                          int const BASIS, unsigned const maxdeg,
                                          double const& a, double const& b)
 {
@@ -1296,18 +1403,19 @@ SPolyBnd<T, KEY, COMP>::_bernstein_basis(std::vector<arma::vec>& vec,
   vec.resize(maxdeg + 1);
 
   // Initial conditions
-  if (start == 0) vec[0] = arma::vec({1.0});
-  if (start <= 1 && maxdeg >= 1) vec[1] = arma::vec({a, b});
+  if (start == 0) vec[0] = std::vector<double>({1.0});
+  if (start <= 1 && maxdeg >= 1) vec[1] = std::vector<double>({a, b});
 
   for (unsigned k = std::max(start, 2u); k <= maxdeg; ++k)
   {
     // Chebyshev recurrence: T_k = 2 x T_{k-1} - T_{k-2}, with T_{k-2}
     // elevated from degree k-2 to degree k
-    if (BASIS == Options::CHEB)
+    if (BASIS == t_spoly::Options::CHEB)
     {
-      arma::vec term1 = _times_var(vec[k - 1], a, b) * 2.0;
-      arma::vec term2 = _elevate(vec[k - 2], k);
-      vec[k]          = term1 - term2;
+      std::vector<double> const term1 = _times_var(vec[k - 1], a, b);
+      std::vector<double> const term2 = _elevate(vec[k - 2], k);
+      vec[k].resize(k + 1);
+      for (unsigned i = 0; i <= k; i++) vec[k][i] = term1[i] * 2.0 - term2[i];
     }
     // Monomial recurrence: M_k = x M_{k-1}
     else
@@ -1378,8 +1486,8 @@ SPolyBnd<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
 
   // 2. Prepare basis vectors: the basis functions over [-1,1] come from the
   // cache, those over another range are computed for the range
-  std::vector<arma::vec> unitbasis;
-  auto unit = [&]() -> std::vector<arma::vec> const&
+  std::vector<std::vector<double>> unitbasis;
+  auto unit = [&]() -> std::vector<std::vector<double>> const&
   {
     if (unitbasis.empty())
     {
@@ -1392,15 +1500,15 @@ SPolyBnd<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
     return unitbasis;
   };
 
-  std::map<KEY, std::vector<arma::vec>, COMP> basis_map;
-  std::vector<arma::vec> varbasis;
+  std::map<KEY, std::vector<std::vector<double>>, COMP> basis_map;
+  std::vector<std::vector<double>> varbasis;
   for (auto& [var, max_deg] : degreemax)
   {
     unsigned target_deg = (ORDER > max_deg ? ORDER : max_deg);
     auto& basis_var     = basis_map[var];
     basis_var.resize(max_deg + 1);
 
-    std::vector<arma::vec> const* natural = nullptr;
+    std::vector<std::vector<double>> const* natural = nullptr;
     if (range.empty())
       natural = &unit();
     else
@@ -1441,11 +1549,11 @@ SPolyBnd<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
       auto it_deg = mon.expr.find(var_id);
       if (it_deg != mon.expr.end()) k = it_deg->second;
 
-      // Armadillo vector of coefficients for this basis function
-      arma::vec const& b_poly = basis_var[k];
+      // Coefficients for this basis function
+      std::vector<double> const& b_poly = basis_var[k];
 
       // Distribute value
-      for (unsigned j = 0; j < b_poly.n_elem; ++j)
+      for (unsigned j = 0; j < b_poly.size(); ++j)
       {
         if (b_poly[j] == 0.0) continue;
 
@@ -1590,31 +1698,29 @@ SPolyBnd<T, KEY, COMP>::bound(
 //    differences of the Bernstein coefficients next to the vertex
 // 2. Least and greatest deviations of the control points from the plane
 // 3. Cuts:
-//    Column 2c:   z <= H(u) + max_dev  =>  -S'u + z <=  K + max_dev
-//    Column 2c+1: z >= H(u) + min_dev  =>   S'u - z <= -K - min_dev
+//    Cut 2c:   z <= H(u) + max_dev  =>  -S'u + z <=  K + max_dev
+//    Cut 2c+1: z >= H(u) + min_dev  =>   S'u - z <= -K - min_dev
 //    with K = b_c - S'c
 template <typename T, typename KEY, typename COMP>
 template <typename C>
 inline void
 SPolyBnd<T, KEY, COMP>::bernstein_cuts(
     std::map<t_mon, C, lt_mon> const& coefbern, t_deg const& degmax,
-    arma::mat& slopes, arma::vec& shifts)
+    std::vector<std::vector<double>>& slopes, std::vector<double>& shifts)
 {
-  if (coefbern.empty() || degmax.empty())
-  {
-    slopes.reset();
-    shifts.reset();
-    return;
-  }
+  slopes.clear();
+  shifts.clear();
+  if (coefbern.empty() || degmax.empty()) return;
 
   // Resize variables
   const size_t nVar = degmax.size();
   if (nVar >= 8 * sizeof(size_t)) throw Exceptions(Exceptions::SIZE);
   const size_t nVer = (size_t(1) << nVar);
   const size_t nCut = nVer * 2;
-  slopes.zeros(nVar + 1, nCut);  // last row corresponds to function value 'z'
-  shifts.zeros(nCut);
-  arma::vec hslope(nVar);
+  // the last coefficient of a cut is that of the function value 'z'
+  slopes.assign(nCut, std::vector<double>(nVar + 1, 0.));
+  shifts.assign(nCut, 0.);
+  std::vector<double> hslope(nVar);
 
   // Variables, with their degrees and their strides in the grid of the
   // Bernstein indices
@@ -1654,14 +1760,14 @@ SPolyBnd<T, KEY, COMP>::bernstein_cuts(
   }
 
   // Positions of the control points in the scaled variables
-  arma::mat pos(nVar, nGrid);
+  std::vector<double> pos(nVar * nGrid);
   for (size_t p = 0; p < nGrid; ++p)
     for (size_t i = 0; i < nVar; ++i)
-      pos(i, p) =
+      pos[p * nVar + i] =
           Deg[i] ? (double)((p / Str[i]) % (Deg[i] + 1)) / (double)Deg[i] : 0.;
 
   // Process All Corners
-  arma::vec uval(nVar);
+  std::vector<double> uval(nVar);
   for (size_t c = 0; c < nVer; ++c)
   {
     // 1. Identify Corner Value
@@ -1669,21 +1775,21 @@ SPolyBnd<T, KEY, COMP>::bernstein_cuts(
     for (size_t i = 0; i < nVar; ++i)
     {
       bool const upper = (c >> i) & 1;
-      uval(i)          = upper ? 1.0 : 0.0;
+      uval[i]          = upper ? 1.0 : 0.0;
       if (upper) pc += Deg[i] * Str[i];
     }
     double const cval = gmid[pc];
 
     // 2. Slopes of the tangent plane at the corner (Normalized Domain [0,1]):
     // from the control point next to it in each variable
-    hslope.zeros();
+    hslope.assign(nVar, 0.);
     for (size_t i = 0; i < nVar; ++i)
     {
       if (!Deg[i]) continue;
       if ((c >> i) & 1)
-        hslope(i) = (cval - gmid[pc - Str[i]]) * Deg[i];
+        hslope[i] = (cval - gmid[pc - Str[i]]) * Deg[i];
       else
-        hslope(i) = (gmid[pc + Str[i]] - cval) * Deg[i];
+        hslope[i] = (gmid[pc + Str[i]] - cval) * Deg[i];
     }
 
     // 3. Compute Deviations (Point - Plane)
@@ -1694,7 +1800,7 @@ SPolyBnd<T, KEY, COMP>::bernstein_cuts(
     {
       double hval = cval;
       for (size_t i = 0; i < nVar; ++i)
-        hval += hslope(i) * (pos(i, p) - uval(i));
+        hval += hslope[i] * (pos[p * nVar + i] - uval[i]);
 
       double const dev_low = glow[p] - hval, dev_upp = gupp[p] - hval;
       if (dev_low < min_dev) min_dev = dev_low;
@@ -1702,27 +1808,27 @@ SPolyBnd<T, KEY, COMP>::bernstein_cuts(
     }
 
     // 4. Fill Matrix A and Vector b
-    size_t o = c * 2;      // overestimator column
-    size_t u = c * 2 + 1;  // underestimator column
+    size_t o = c * 2;      // overestimator cut
+    size_t u = c * 2 + 1;  // underestimator cut
 
     // We compute the constant part of the plane equation:
     // hshift = cval - Sum(slope_i * uval_i)
     double hshift = cval;
-    for (size_t i = 0; i < nVar; ++i) hshift -= hslope(i) * uval(i);
+    for (size_t i = 0; i < nVar; ++i) hshift -= hslope[i] * uval[i];
 
     // Overestimator
     // z <= Sum(s_i * u_i) + hshift + max_dev
     // => -Sum(s_i * u_i) + z <= hshift + max_dev
-    for (size_t i = 0; i < nVar; ++i) slopes(i, o) = -hslope(i);
-    slopes(nVar, o) = 1.0;  // Coeff for z
-    shifts(o)       = hshift + max_dev;
+    for (size_t i = 0; i < nVar; ++i) slopes[o][i] = -hslope[i];
+    slopes[o][nVar] = 1.0;  // Coeff for z
+    shifts[o]       = hshift + max_dev;
 
     // Underestimator
     // z >= Sum(s_i * u_i) + K + min_dev
     // => Sum(s_i * u_i) - z <= -K - min_dev
-    for (size_t i = 0; i < nVar; ++i) slopes(i, u) = hslope[i];
-    slopes(nVar, u) = -1.0;  // Coeff for z
-    shifts(u)       = -(hshift + min_dev);
+    for (size_t i = 0; i < nVar; ++i) slopes[u][i] = hslope[i];
+    slopes[u][nVar] = -1.0;  // Coeff for z
+    shifts[u]       = -(hshift + min_dev);
   }
 }
 
@@ -1732,14 +1838,16 @@ inline void
 SPolyBnd<T, KEY, COMP>::add_bernstein_cuts(
     PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
     t_deg const& degmax, GETVAR const& getvar,
-    std::map<KEY, PolVar<T>, COMP>& scaled, arma::mat const& slopes,
-    arma::vec const& shifts)
+    std::map<KEY, PolVar<T>, COMP>& scaled,
+    std::vector<std::vector<double>> const& slopes,
+    std::vector<double> const& shifts)
 {
   size_t const nVar = degmax.size();
-  size_t const nCut = slopes.n_cols;
+  size_t const nCut = slopes.size();
   if (!nCut) return;
-  if (slopes.n_rows != nVar + 1 || shifts.n_elem != nCut)
-    throw Exceptions(Exceptions::SIZE);
+  if (shifts.size() != nCut) throw Exceptions(Exceptions::SIZE);
+  for (auto const& cut : slopes)
+    if (cut.size() != nVar + 1) throw Exceptions(Exceptions::SIZE);
 
   // Auxiliaries for the scaled variables of the polynomial: x = l + d*u
   std::vector<PolVar<T>> vVSca;
@@ -1761,12 +1869,12 @@ SPolyBnd<T, KEY, COMP>::add_bernstein_cuts(
   // Add Bernstein corner cuts, shifted by the remainder
   for (unsigned k = 0; k < nCut; ++k)
   {
-    double const* coefVar = slopes.colptr(k);
+    double const* coefVar = slopes[k].data();
     if (coefVar[nVar] < 0.)
-      img->add_cut(pOp, PolCut<T>::LE, shifts(k) - Op<T>::l(rem), nVar,
+      img->add_cut(pOp, PolCut<T>::LE, shifts[k] - Op<T>::l(rem), nVar,
                    vVSca.data(), coefVar, Res, coefVar[nVar]);
     else
-      img->add_cut(pOp, PolCut<T>::LE, shifts(k) + Op<T>::u(rem), nVar,
+      img->add_cut(pOp, PolCut<T>::LE, shifts[k] + Op<T>::u(rem), nVar,
                    vVSca.data(), coefVar, Res, coefVar[nVar]);
   }
 }
@@ -1806,7 +1914,7 @@ SPolyBnd<T, KEY, COMP>::_monomial(t_mon const& mon, int const BASIS,
     if (it == var.end()) throw Exceptions(Exceptions::NOVAR);
     if (ord == 1)
       factors.push_back(it->second);
-    else if (BASIS != Options::CHEB)
+    else if (BASIS != t_spoly::Options::CHEB)
       factors.push_back(Op<U>::pow(it->second, (int)ord));
     else if (expand)
       factors.push_back(cheb(key, it->second, ord));
@@ -1817,7 +1925,7 @@ SPolyBnd<T, KEY, COMP>::_monomial(t_mon const& mon, int const BASIS,
   if (factors.size() == 1) return factors[0];
 
   // One product of all the basis functions
-  if (product == Options::MULTILINEAR)
+  if (product == MULTILINEAR)
     return Op<U>::prod(factors.size(), factors.data());
 
   // Chain of binary products
@@ -1976,29 +2084,30 @@ SPolyBnd<T, KEY, COMP>::factorize(FORM const& mat)
     }
   }
 
-  arma::mat coefmat(indexmap.size(), indexmap.size(), arma::fill::zeros);
+  unsigned const nmon = indexmap.size();
+  std::vector<double> coefmat(nmon * nmon, 0.);
   for (auto const& [ijmon, coef] : mat)
   {
     auto itimon = indexmap.find(*ijmon.first);
     auto itjmon = indexmap.find(*ijmon.second);
     if (itimon->second == itjmon->second)
-      coefmat(itimon->second, itjmon->second) = coef;
+      coefmat[itimon->second * nmon + itjmon->second] = coef;
     else
-      coefmat(itimon->second, itjmon->second) =
-          coefmat(itjmon->second, itimon->second) = 0.5 * coef;
+      coefmat[itimon->second * nmon + itjmon->second] =
+          coefmat[itjmon->second * nmon + itimon->second] = 0.5 * coef;
   }
 
   // Perform eigenvalue decomposition
-  arma::vec eigval;
-  arma::mat eigvec;
-  if (!eig_sym(eigval, eigvec, coefmat)) return eigdec;
+  std::vector<double> eigval, eigvec;
+  if (!_eigsym(nmon, coefmat, eigval, eigvec)) return eigdec;
 
   // Populate decomposition map
-  for (unsigned i = 0; i < eigval.n_elem; ++i)
+  for (unsigned i = 0; i < nmon; ++i)
   {
     std::map<t_mon, double, lt_mon> eigterm;
-    for (auto const& [mon, index] : indexmap) eigterm[mon] = eigvec(index, i);
-    eigdec.insert(std::make_pair(eigval(i), eigterm));
+    for (auto const& [mon, index] : indexmap)
+      eigterm[mon] = eigvec[index * nmon + i];
+    eigdec.insert(std::make_pair(eigval[i], eigterm));
   }
   return eigdec;
 }
