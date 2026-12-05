@@ -262,6 +262,56 @@ Changed: the header name; the name of the operation in a DAG (`SPOLY[...]`); `Op
 expansion into ordinary operations -- remains.  New check: `test/POLYSYMB/FFSPOLY-CHECK.cpp` (48 checks);
 `test/DAG/DAG_external.cpp` includes the new header, its sections on polynomials otherwise unchanged.
 
+### SPolyBnd: polyhedral relaxations of the sparse polynomials; the relaxation SCM of the external operations
+
+The relaxation of a polynomial in a polyhedral image was written three times: the Bernstein corner cuts of the
+relaxation SCM in `mc::FFEXTERN`, the termwise expansion of `FFSPoly`, and the cuts of the polynomial models in
+CANON (`MINLPBND`).  `SPolyBnd` (`spolybnd.hpp`) now holds the two constructions, for a polynomial with or without a
+remainder; see the page of `SPolyBnd`.
+
+- **Bernstein corner cuts.**  `SPolyBnd::bernstein_cuts(coefbern, degmax, slopes, shifts)` gives the cuts as data:
+  two per vertex of the box, the tangent plane of the polynomial at the vertex shifted to enclose the control
+  points, for real or interval coefficients.  `add_bernstein_cuts(img, op, Res, rem, degmax, getvar, scaled, slopes,
+  shifts)` appends them to a polyhedral image with the scaled variables as auxiliaries, shifted by the remainder
+  `rem`; the map `scaled` is shared by the polynomials of an image.
+- **Cuts linear in the monomials.**  `SPolyBnd::monomials(coefmon, BASIS, var, mapmon, expand)` adds to a map the
+  monomials of a polynomial that it lacks, in any arithmetic -- in a DAG, expressions that the polynomials in the same
+  variables share; the Chebyshev polynomials as operations or from their recurrence.  `add_monomial_cuts(img, op,
+  Res, rem, coefmon, mapmon)` appends the equality, or the two inequalities with a remainder, that ties the value of
+  the polynomial to the polyhedral variables of its monomials.
+- `spolybnd.hpp` names `mc::PolImg`, `mc::PolVar` and `mc::PolCut` without including `polimage.hpp`, which includes
+  it through the polynomial models: the caller of the two `add_` functions includes `polimage.hpp`.
+- **`mc::FFEXTERN`, relaxation SCM**: made of the above.  Its two steps are virtual (`_propagate_SCM`,
+  `_bernstein_SCM`); `_generate_corner_cuts` and `_append_SCMcuts` are gone.
+- **Fixed: the corner cuts were not the tangent planes.**  The Bernstein coefficient at a vertex of the box, and the
+  one next to it in each variable, were looked up by a key that did not match those of the coefficients wherever a
+  Bernstein index was zero: at all the vertices but one of them in each variable, the value read was zero and the
+  plane was not the tangent one.  The cuts were valid, since any plane is shifted to enclose the control points, but
+  loose: for `x0*x1` they are now the bilinear envelopes, exact at the vertices of the box, and for the determinant
+  of a 2x2 matrix over a box the mean width of the relaxation at sample points goes from 1.80 to 0.34.  The lookup
+  also compared monomials of different lengths past the end of the shorter one.  The cuts of every operation with
+  the relaxation SCM change.
+- **Fixed: cuts in the wrong operands.**  The scaled variables were tied to the first operands of the operation,
+  in number equal to the operands of the first result: a result that does not depend on all the operands -- or an
+  operand whose range is a point, which the model takes as a constant -- had its cuts written in the wrong
+  variables, a relaxation that cut off points of the graph (21 of 80 sample points for `x1*x2 + x2^2` as an
+  operation on `(x0,x1,x2)`); results in different operands, or a result that is constant over the box, ended in an
+  exception (`std::bad_array_new_length`, `std::length_error`).  The cuts of a result are in the operands that it
+  depends on, and a constant result has none.
+- **`FFSPoly`, relaxation SCM**: from the Bernstein coefficients of the polynomials themselves over the ranges of
+  the operands, without a polynomial model or a remainder.  The Bernstein degree in each operand is the higher of
+  `SCMODORD` and `SCBERNORD`, as for the other operations, or the degree of the polynomial if higher: a polynomial
+  of a degree above `SCMODORD` is not truncated (for a polynomial of degree 5 in two variables with the default
+  order 3, the bounds of the result are its range [-2.25,2.14], against [-2.53,2.51] through a model), and one of a
+  degree within `SCMODORD` has the cuts of its model.  An operand at a point is a constant.
+- **`SPolyBnd::to_bernstein`** returns all the coefficients, one per point of the grid of the Bernstein indices,
+  those to which every term contributes zero too (three of the four of `x*y` on [0,1]^2): the hull and the cuts
+  need them over ranges other than [-1,1].  A variable whose range is a point is taken at that point.
+- New errors of `SPolyBnd::Exceptions`: `NOMON` (5), `SIZE` (6).
+
+New check: `test/POLYSYMB/SPOLYREL-CHECK.cpp` (44 checks: coefficients, corner cuts, monomials, cuts in an image,
+relaxation SCM of expression trees and of `FFSPoly`); two checks added to `SPOLYBND-CHECK.cpp`.
+
 ### SCModel, SICModel: univariate functions
 
 Three defects of the univariate functions of the sparse polynomial models, each a wrong enclosure:

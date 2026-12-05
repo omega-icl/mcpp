@@ -256,6 +256,30 @@ check_exact()
               B16.u() >= 0.25 && B16.u() < 0.27);
   }
   {
+    // Boxes with an end at zero: some Bernstein coefficients are zero
+    SP const P = X * Y, Q = X * Y * Z - 2. * X * Y;
+    std::map<unsigned, I> box{{0, I(0., 1.)}, {1, I(0., 1.)}, {2, I(-1., 0.)}};
+    I const BP = SPB::bernstein(P.mapmon(), P.basis(),
+                                SPB::basis(P.mapmon(), P.basis(), box)),
+            BQ = SPB::bound(Q.mapmon(), Q.basis(),
+                            SPB::basis(Q.mapmon(), Q.basis(), box),
+                            t_set{OPT::BERNSTEIN});
+    check("x*y on [0,1]^2: BERNSTEIN " + str(BP) +
+              " is the range [0,1]; x*y*z - 2xy on [0,1]^2x[-1,0]: " + str(BQ) +
+              " is the range [-3,0]",
+          equals(BP, 0., 1.) && equals(BQ, -3., 0.));
+  }
+  {
+    // A variable at a point is a constant of the polynomial
+    SP const P = sqr(X) * Y - X * sqr(Y);
+    std::map<unsigned, I> box{{0, I(0.5, 0.5)}, {1, I(0., 2.)}};
+    I const B = SPB::bernstein(P.mapmon(), P.basis(),
+                               SPB::basis(P.mapmon(), P.basis(), box));
+    check("x^2 y - x y^2 on {0.5}x[0,2]: BERNSTEIN " + str(B) +
+              " is the hull [-1.5,0.25] of the coefficients in y",
+          equals(B, -1.5, 0.25));
+  }
+  {
     SP const P = sqr(X) + 2. * X * Y;
     std::map<unsigned, I> box{{0, I(1., 2.)}, {1, I(0., 3.)}};
     I const B = SPB::bernstein(P.mapmon(), P.basis(),

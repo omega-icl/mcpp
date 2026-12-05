@@ -579,8 +579,18 @@ struct ffhome_traits<SPolyMap<T>>
 //! product; in the Chebyshev basis the basis functions are Chebyshev
 //! operations where the operands at a power above one range over [-1,1],
 //! which their cuts are made for, and are expanded by their recurrence
-//! otherwise. The backward propagation of interval bounds goes through the
-//! termwise expansion (options.REVAL).
+//! otherwise. The relaxation SCM takes the polynomials as they are, not a
+//! polynomial model of them: their coefficients in the Bernstein basis over
+//! the ranges of the operands give the bounds of the results and the corner
+//! cuts (mc::SPolyBnd::bernstein_cuts), without a remainder. The Bernstein
+//! degree in each operand is the higher of options.SCMODORD and
+//! options.SCBERNORD, as for the other operations of mc::FFEXTERN, or the
+//! degree of the polynomial in the operand if higher: a polynomial of a
+//! degree above options.SCMODORD is not truncated. An operand whose range is
+//! a point is a constant there. The number of coefficients and of cuts is
+//! exponential in the number of operands of a polynomial. The backward
+//! propagation of interval bounds goes through the termwise expansion
+//! (options.REVAL).
 //!
 //! <b>Differentiation.</b> The differentiation of the DAG inserts the
 //! derivative polynomials that are not zero as another mc::FFSPoly
@@ -694,6 +704,75 @@ class FFSPoly
     return jac;
   }
 
+ protected:
+  //! @brief Relaxation SCM, forward: the polynomials themselves in the
+  //! Bernstein basis over the ranges of the operands <a>vVar</a> -- at the
+  //! higher of options.SCMODORD and options.SCBERNORD in each operand, as
+  //! the models of mc::FFEXTERN, or at the degree of the polynomial in the
+  //! operand if higher -- and in <a>vBnd</a> the hulls of their coefficients
+  //! intersected with the interval bounds of the polynomials. No polynomial
+  //! model is evaluated
+  virtual bool
+  _propagate_SCM(PolVar<T> const* vVar, T* vBnd) const
+  {
+    size_t const nin  = this->varin.size();
+    size_t const nout = this->varout.size();
+
+    // Check against stored bounds for reevaluation
+    bool needEval = (this->_SCRng.size() != nin);
+    for (unsigned i = 0; !needEval && i < nin; ++i)
+      needEval = !Op<T>::eq(this->_SCRng[i], vVar[i].range());
+    if (!needEval) return false;
+
+    typename SPolyBnd<T>::t_range range;
+    for (unsigned i = 0; i < nin; ++i)
+      range[i] =
+          std::make_pair(Op<T>::l(vVar[i].range()), Op<T>::u(vVar[i].range()));
+    unsigned const ORD = (this->options.SCBERNORD > this->options.SCMODORD
+                              ? this->options.SCBERNORD
+                              : this->options.SCMODORD);
+    auto const& vPol   = this->_ptrObj->polynomials();
+    for (unsigned j = 0; j < nout; ++j)
+    {
+      this->_SCBern[j] = SPolyBnd<T>::to_bernstein(vPol[j].mapmon(),
+                                                   vPol[j].basis(), ORD, range);
+      vBnd[j] = SPolyBnd<T>::template hull<double, T>(this->_SCBern[j].first);
+    }
+
+    // The interval bounds of the polynomials, where they have some: not in
+    // the Chebyshev basis for an operand at a power above one whose range
+    // is not within [-1,1]
+    try
+    {
+      std::vector<T> IVar(nin), IRes(nout);
+      for (unsigned i = 0; i < nin; ++i) IVar[i] = vVar[i].range();
+      this->_ptrObj->eval(IVar.data(), IRes.data());
+      for (unsigned j = 0; j < nout; ++j)
+      {
+        T bnd;
+        if (Op<T>::inter(bnd, vBnd[j], IRes[j])) vBnd[j] = bnd;
+      }
+    }
+    catch (...)
+    {
+    }
+
+    // Update stored bounds
+    this->_SCRng.resize(nin);
+    for (unsigned i = 0; i < nin; ++i) this->_SCRng[i] = vVar[i].range();
+    return true;
+  }
+
+  //! @brief Relaxation SCM, backward: polynomial <a>j</a> in the Bernstein
+  //! basis as the forward step left it, without a remainder
+  virtual typename t_Base::t_SCBern const&
+  _bernstein_SCM(unsigned const j, T& rem) const
+  {
+    rem = 0.;
+    return this->_SCBern[j];
+  }
+
+ private:
   //! @brief Operation on the derivative polynomials of this operation, on the
   //! operands <a>vVar</a>: its results are the derivatives listed in jac
   FFVar const* const*

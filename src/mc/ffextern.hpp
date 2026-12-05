@@ -50,7 +50,8 @@ struct FFEXTERN_OPTIONS
     AUX,      //!< Auxiliary variable polyhedral relaxation
     MC,       //!< McCormick relaxation with interval bounds
     SB,       //!< Convexification using spectral bounds
-    SCM,      //!< Sparse Chebyshev model relaxation
+    SCM,      //!< Sparse Chebyshev model relaxation: Bernstein corner cuts
+              //!< of the polynomial part (mc::SPolyBnd)
     PWCS,     //!< Piecewise-constant superposition bounds
     PWLS      //!< Piecewise-linear superposition bounds
   };
@@ -143,9 +144,10 @@ struct FFEXTERN_OPTIONS
   //! points of spectral bound relaxation
   int SBSEED;
 
-  //! @brief Maximal order of sparse Chebyshef model
+  //! @brief Maximal order of sparse Chebyshev model
   size_t SCMODORD;
-  //! @brief Degree of Bernstein basis conversion
+  //! @brief Degree of the Bernstein basis in each operand for the corner
+  //! cuts of the sparse Chebyshev model; SCMODORD if lower
   size_t SCBERNORD;
   //! @brief Options for sparse Chebyshev model environment
   typename SCModel<T>::Options SCMODEL;
@@ -221,6 +223,15 @@ struct FFEXTERN_OPTIONS
 //!   says so;
 //! - grad(double const* x, double* J, double* y), the Jacobian (row-major)
 //!   and the values, for the cuts of the relaxation SB.
+//!
+//! <b>The relaxation SCM.</b> The polynomial part of the sparse Chebyshev
+//! model of each result, converted to the Bernstein basis in its scaled
+//! operands, gives bounds and corner cuts (mc::SPolyBnd::bernstein_cuts,
+//! add_bernstein_cuts): two cuts per vertex of the box of the operands that
+//! the result depends on, shifted by the remainder of the model, with the
+//! operands scaled to [0,1] as the only auxiliaries. The two steps are
+//! virtual (_propagate_SCM, _bernstein_SCM): an operation that is a
+//! polynomial gives its own coefficients instead of a model (mc::FFSPoly).
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename O>
 class FFEXTERN
@@ -282,19 +293,25 @@ class FFEXTERN
   mutable std::vector<std::vector<double>> _SBCcORef;
   mutable std::vector<std::vector<double>> _SBCcOCoef;
 
+  //! @brief Polynomial in the Bernstein basis for the relaxation SCM:
+  //! coefficients, and Bernstein degree in each operand
+  typedef std::pair<typename SCVar<T>::t_poly, std::map<unsigned, unsigned>>
+      t_SCBern;
+
   //! @brief Storage for sparse Chebyshev models
   mutable SCModel<T>* _SCEnv;
   mutable std::vector<T> _SCRng;
   mutable std::vector<SCVar<T>> _SCVar;
   mutable std::vector<SCVar<T>> _SCRes;
+  mutable std::vector<T> _SCBnd;
+  mutable std::vector<t_SCBern> _SCBern;
   // mutable std::map<t_mon,FFVar,lt_mon>           _SCMon;
   // mutable std::map<t_mon,PolVar<T>,lt_mon>       _SCPOLMon;
   // mutable std::vector<FFVar>                     _SCAux;
   // mutable std::vector<PolVar<T>>                 _SCPOLAux;
-  mutable std::vector<PolVar<T>> _SCPOLVScaled;
+  mutable std::map<unsigned, PolVar<T>> _SCPOLVScaled;
   mutable std::vector<arma::mat> _SCSlope;
   mutable std::vector<arma::vec> _SCShift;
-  mutable std::vector<arma::vec> _SCVert;
 
   //! @brief Storage for superposition models on fixed partition
   mutable SupModel<PWCU>* _PWCSEnv;
@@ -323,6 +340,19 @@ class FFEXTERN
   //! @brief Append polyhedral image cuts for the object
   void _backpropagate_relax(PolImg<T>* img, FFOp* pOp, PolVar<T>* vRes,
                             PolVar<T>* vVar) const;
+
+  //! @brief Relaxation SCM, forward: polynomial enclosures of the results
+  //! over the ranges of the operands <a>vVar</a> and their bounds in
+  //! <a>vBnd</a>; false, and nothing done, where the ranges are those of the
+  //! last call. Here the enclosures are the sparse Chebyshev models of the
+  //! object at the order options.SCMODORD; an operation that is a polynomial
+  //! overrides this with its own (mc::FFSPoly)
+  virtual bool _propagate_SCM(PolVar<T> const* vVar, T* vBnd) const;
+
+  //! @brief Relaxation SCM, backward: the polynomial enclosure of result
+  //! <a>j</a> in the Bernstein basis over the ranges of the operands, held in
+  //! _SCBern, and its remainder in <a>rem</a>
+  virtual t_SCBern const& _bernstein_SCM(unsigned const j, T& rem) const;
 
  private:
   //! @brief Initialize LHS sampling
@@ -390,21 +420,6 @@ class FFEXTERN
                         std::vector<PWLU> const& est,
                         std::set<unsigned int> const& dep,
                         bool const under) const;
-
-  //! @brief Generate under- nad overestimator hypeprlanes in [0,1] using a
-  //! hybrid corner cutting method
-  template <typename KEY, typename COMP>
-  void _generate_corner_cuts(
-      typename SCVar<T, KEY, COMP>::t_poly const& coefbern,
-      std::map<KEY, unsigned, COMP> const& degmax,
-      std::vector<arma::vec>& verts, arma::mat& slopes,
-      arma::vec& shifts) const;
-
-  //! @brief Append polyhedral image cuts for sparse Chebyshev model relaxation
-  void _append_SCMcuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& Res,
-                       PolVar<T> const* vVar, std::vector<PolVar<T>>& vAux,
-                       arma::mat const& A, arma::vec const& b, T const& R,
-                       bool const first) const;
 
  public:
   //! @brief Default Constructor
@@ -514,6 +529,8 @@ FFEXTERN<T, O>::_resize_relax(PolImg<T>* img) const
         _SCEnv->options = options.SCMODEL;
         _SCVar.resize(nin);
         _SCRes.resize(nout);
+        _SCBnd.resize(nout);
+        _SCBern.resize(nout);
         _SCRng.clear();
         break;
 
@@ -719,36 +736,20 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
           }
           break;
 
-        // Sparse Chebyshev model
+        // Polynomial enclosure: sparse Chebyshev model of the object, or the
+        // polynomial of the operation itself
         case Options::SCM:
-          _SCEnv->reset_aux();
-          needEval = false;
-          for (unsigned i = 0; i < nin; ++i)
-          {
-            // Check against stored bounds for reevaluation
-            if (!_SCRng.empty() && Op<T>::eq(_SCRng[i], vVar[i].range()))
-              continue;
-            _SCVar[i].set(_SCEnv, i, vVar[i].range());
-            needEval = true;
-          }
+          needEval = _propagate_SCM(vVar, _SCBnd.data());
           if (needEval)
           {
-            _ptrObj->eval(_SCVar.data(), _SCRes.data());
-            // Update stored bounds
-            _SCRng.resize(nin);
-            for (unsigned i = 0; i < nin; ++i) _SCRng[i] = vVar[i].range();
-            // Get dependent bounds from sparse Chebyshev model
+            // Get dependent bounds from the polynomial enclosure
             for (unsigned j = 0; j < nout; ++j)
             {
-              _SCRes[j].simplify();
               if (firstEval)
-                _IRes[j] = _SCRes[j].B();
-              else if (!Op<T>::inter(_IRes[j], _IRes[j], _SCRes[j].B()))
+                _IRes[j] = _SCBnd[j];
+              else if (!Op<T>::inter(_IRes[j], _IRes[j], _SCBnd[j]))
                 std::cerr << "Empty intersection of relaxation bounds: "
-                          << _IRes[j] << "  " << _SCRes[j].B() << std::endl;
-#ifdef MC__FFEXTERN_DEBUG
-              std::cerr << "_SCRes[" << j << "]: " << _SCRes[j] << std::endl;
-#endif
+                          << _IRes[j] << "  " << _SCBnd[j] << std::endl;
             }
           }
           break;
@@ -925,46 +926,41 @@ FFEXTERN<T, O>::_backpropagate_relax(PolImg<T>* img, FFOp* pOp, PolVar<T>* vRes,
         }
         break;
 
-      // Sparse Chebyshev model
+      // Polynomial enclosure: Bernstein corner cuts (mc::SPolyBnd)
       case Options::SCM:
         _SCSlope.resize(nout);
         _SCShift.resize(nout);
+        // the scaled operands are auxiliaries of this image
+        _SCPOLVScaled.clear();
         for (unsigned j = 0; j < nout; ++j)
         {
-#ifdef MC__FFEXTERN_DEBUG
-          std::cerr << "_SCRes[" << j << "]: " << _SCRes[j] << std::endl;
-#endif
-          unsigned ORD =
-              (options.SCBERNORD > options.SCMODORD ? options.SCBERNORD
-                                                    : options.SCMODORD);
-          auto&& [coefbern, degmax] = _SCRes[j].to_bernstein(ORD);
+          T rem(0.);
+          auto const& [coefbern, degmax] = _bernstein_SCM(j, rem);
           // Update polyhedral variable bounds
-          if (!Op<T>::inter(_IRes[j], _IRes[j],
-                            _SCRes[j].bound_bernstein(coefbern)))
+          T const bndbern =
+              SPolyBnd<T>::template hull<double, T>(coefbern) + rem;
+          if (!Op<T>::inter(_IRes[j], _IRes[j], bndbern))
             std::cerr << "Empty intersection of relaxation bounds: " << _IRes[j]
-                      << "  " << _SCRes[j].bound_bernstein(coefbern)
-                      << std::endl;
+                      << "  " << bndbern << std::endl;
           vRes[j].update(_IRes[j]);
 #ifdef MC__FFEXTERN_DEBUG
-          std::cerr << "bndbern[" << j
-                    << "]:" << _SCRes[j].bound_bernstein(coefbern);
-          // std::cerr << "coefbern[" << j << "]:" << SCVar<T>::display(
-          // coefbern );
+          std::cerr << "bndbern[" << j << "]:" << bndbern;
           std::cerr << "degmax[" << j << "]:\n";
           for (auto const& [var, deg] : degmax)
             std::cerr << var << ": " << deg << std::endl;
 #endif
-          _generate_corner_cuts(coefbern, degmax, _SCVert, _SCSlope[j],
-                                _SCShift[j]);
+          SPolyBnd<T>::bernstein_cuts(coefbern, degmax, _SCSlope[j],
+                                      _SCShift[j]);
 #ifdef MC__FFEXTERN_DEBUG
-          std::cerr << "_SCVert[" << j << "] =\n";
-          for (auto& vert : _SCVert) std::cerr << vert.t();
           std::cerr << "_SCSlope[" << j << "] =\n" << _SCSlope[j];
           std::cerr << "_SCShift[" << j << "] =\n" << _SCShift[j].t();
 #endif
-          // polyhedral cut generation from Bernstein corner cuts
-          _append_SCMcuts(img, pOp, vRes[j], vVar, _SCPOLVScaled, _SCSlope[j],
-                          _SCShift[j], _SCRes[j].R(), !j);
+          // polyhedral cut generation from Bernstein corner cuts, in the
+          // operands of the polynomial
+          SPolyBnd<T>::add_bernstein_cuts(
+              img, pOp, vRes[j], rem, degmax,
+              [vVar](unsigned const i) -> PolVar<T> const& { return vVar[i]; },
+              _SCPOLVScaled, _SCSlope[j], _SCShift[j]);
         }
         break;
 
@@ -1497,188 +1493,51 @@ break; case t_poly::Options::CHEB:  Xmon = Op<FFVar>::prod( nvar, _Xaux.data()
 }
 
 */
-// ---------------------------------------------------------
-// Corner Cutting (Graph Bounding / Envelope)
-// ---------------------------------------------------------
-// Generates a polyhedral relaxation of a polynomial in Bernstein basis with
-// coefficients 'coefbern' Polyhedral cuts are in the form Ax <= b, with x =
-// [u_0, ..., u_N-1, z]
-//
-// For each corner c:
-// 1. Hyperplane H(u) = S'u
-// 2. Max/Min deviations (errors) computed via 'verts'
-// 3. Cuts:
-//    Row 2c:   z <= S'u + max_dev  =>  -S.u + z <=  K + max_dev
-//    Row 2c+1: z >= S'u + min_dev  =>   S.u - z <= -K - min_dev
-// ---------------------------------------------------------
 template <typename T, typename O>
-template <typename KEY, typename COMP>
-inline void
-FFEXTERN<T, O>::_generate_corner_cuts(
-    typename SCVar<T, KEY, COMP>::t_poly const& coefbern,
-    std::map<KEY, unsigned, COMP> const& degmax, std::vector<arma::vec>& verts,
-    arma::mat& slopes, arma::vec& shifts) const
+inline bool
+FFEXTERN<T, O>::_propagate_SCM(PolVar<T> const* vVar, T* vBnd) const
 {
-  if (coefbern.empty() || degmax.empty())
+  size_t const nin  = varin.size();
+  size_t const nout = varout.size();
+
+  _SCEnv->reset_aux();
+  bool needEval = false;
+  for (unsigned i = 0; i < nin; ++i)
   {
-    slopes.clear();
-    shifts.clear();
-    return;
+    // Check against stored bounds for reevaluation
+    if (!_SCRng.empty() && Op<T>::eq(_SCRng[i], vVar[i].range())) continue;
+    _SCVar[i].set(_SCEnv, i, vVar[i].range());
+    needEval = true;
   }
+  if (!needEval) return false;
 
-  // Resize variables
-  const size_t nVar = degmax.size();
-  const size_t nVer = (1 << nVar);
-  const size_t nCut = nVer * 2;
-  slopes.zeros(nVar + 1, nCut);  // last column correspond to function value 'z'
-  shifts.zeros(nCut);
-  arma::vec hslope(nVar);
-
-  // Prepare variable keys
-  std::vector<KEY> Vars;
-  Vars.reserve(nVar);
-  for (const auto& [var, deg] : degmax) Vars.push_back(var);
-
-  // Generate (N_points x (d+1)) matrix of control points (u_i, val) from sparse
-  // Berstein coefficients
-  verts.clear();
-  verts.reserve(coefbern.size());
-  for (auto const& [mon, coef] : coefbern)
+  _ptrObj->eval(_SCVar.data(), _SCRes.data());
+  // Update stored bounds
+  _SCRng.resize(nin);
+  for (unsigned i = 0; i < nin; ++i) _SCRng[i] = vVar[i].range();
+  // Get dependent bounds from sparse Chebyshev model
+  for (unsigned j = 0; j < nout; ++j)
   {
-    arma::vec vert(nVar + 1);
-    for (unsigned i = 0; i < nVar; ++i)
-    {
-      unsigned k_i = 0;
-      auto it_deg  = mon.expr.find(Vars[i]);
-      if (it_deg != mon.expr.end()) k_i = it_deg->second;
-      vert(i) = (double)k_i / (double)degmax.at(Vars[i]);
-    }
-    vert.back() = coef;
-    verts.push_back(vert);
+    _SCRes[j].simplify();
+    vBnd[j] = _SCRes[j].B();
+#ifdef MC__FFEXTERN_DEBUG
+    std::cerr << "_SCRes[" << j << "]: " << _SCRes[j] << std::endl;
+#endif
   }
-
-  // Helper: Bitmask to Index Map
-  auto get_corner_index = [&](size_t mask) -> std::map<KEY, unsigned, COMP>
-  {
-    std::map<KEY, unsigned, COMP> ndx;
-    for (size_t j = 0; j < nVar; ++j)
-      ndx[Vars[j]] = ((mask >> j) & 1) ? degmax.at(Vars[j]) : 0;
-    return ndx;
-  };
-
-  // Process All Corners
-  for (size_t c = 0; c < nVer; ++c)
-  {
-    // 1. Identify Corner Value
-    std::map<KEY, unsigned, COMP> cndx = get_corner_index(c);
-    double cval                        = 0.0;
-    auto it_c                          = coefbern.find(cndx);
-    if (it_c != coefbern.end()) cval = it_c->second;
-
-    // 2. Estimate Slopes (Normalized Domain [0,1])
-    hslope.zeros();
-    for (size_t i = 0; i < nVar; ++i)
-    {
-      std::map<KEY, unsigned, COMP> nndx = cndx;
-      unsigned dmax                      = degmax.at(Vars[i]);
-      unsigned dcur                      = cndx[Vars[i]];
-      double nval                        = 0.0;
-
-      if (dcur == 0)
-      {
-        nndx[Vars[i]] = 1;
-        auto it_n     = coefbern.find(nndx);
-        if (it_n != coefbern.end()) nval = it_n->second;
-        hslope(i) = (nval - cval) * dmax;
-      }
-      else
-      {
-        nndx[Vars[i]] = dmax - 1;
-        auto it_n     = coefbern.find(nndx);
-        if (it_n != coefbern.end()) nval = it_n->second;
-        hslope(i) = (cval - nval) * dmax;
-      }
-    }
-
-    // 3. Compute Deviations (Point - Plane)
-    // Hyperplane H(u) = cval + Sum( slope_i * (u_i - c_i) )
-    double min_dev = 0.0;
-    double max_dev = 0.0;
-
-    arma::vec uval(nVar);
-    for (size_t i = 0; i < nVar; ++i) uval(i) = ((c >> i) & 1) ? 1.0 : 0.0;
-
-    for (const auto& vert : verts)
-    {
-      double vval = vert.back();  // The actual z value
-      double hval = cval;
-      for (size_t i = 0; i < nVar; ++i) hval += hslope(i) * (vert(i) - uval(i));
-
-      double dev = vval - hval;
-      if (dev < min_dev) min_dev = dev;
-      if (dev > max_dev) max_dev = dev;
-    }
-
-    // 4. Fill Matrix A and Vector b
-    size_t o = c * 2;      // overestimator column
-    size_t u = c * 2 + 1;  // underestimator column
-
-    // We compute the constant part of the plane equation:
-    // hshift = cval - Sum(slope_i * uval_i)
-    double hshift = cval;
-    for (size_t i = 0; i < nVar; ++i) hshift -= hslope(i) * uval(i);
-
-    // Overestimator
-    // z <= Sum(s_i * u_i) + hshift + max_dev
-    // => -Sum(s_i * u_i) + z <= hshift + max_dev
-    for (size_t i = 0; i < nVar; ++i) slopes(i, o) = -hslope(i);
-    slopes(nVar, o) = 1.0;  // Coeff for z
-    shifts(o)       = hshift + max_dev;
-
-    // Underestimator
-    // z >= Sum(s_i * u_i) + K + min_dev
-    // => Sum(s_i * u_i) - z <= -K - min_dev
-    for (size_t i = 0; i < nVar; ++i) slopes(i, u) = hslope[i];
-    slopes(nVar, u) = -1.0;  // Coeff for z
-    shifts(u)       = -(hshift + min_dev);
-  }
+  return true;
 }
 
 template <typename T, typename O>
-inline void
-FFEXTERN<T, O>::_append_SCMcuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& Res,
-                                PolVar<T> const* vVar,
-                                std::vector<PolVar<T>>& vVSca,
-                                arma::mat const& A, arma::vec const& b,
-                                T const& R, bool const first) const
+inline typename FFEXTERN<T, O>::t_SCBern const&
+FFEXTERN<T, O>::_bernstein_SCM(unsigned const j, T& rem) const
 {
-  size_t const nVar = A.n_rows - 1;
-  size_t const nCut = A.n_cols;
-
-  // Define auxiliaries for scaled independent variables
-  if (first)
-  {
-    vVSca.resize(nVar);
-    for (unsigned i = 0; i < nVar; ++i)
-    {
-      vVSca[i].set(img, Op<T>::zeroone(), true);
-      double const d = Op<T>::diam(vVar[i].range()),
-                   l = Op<T>::l(vVar[i].range());
-      img->add_cut(pOp, PolCut<T>::EQ, l, vVSca[i], -d, vVar[i], 1.);
-    }
-  }
-
-  // Add Berstein corner cuts
-  for (unsigned k = 0; k < nCut; ++k)
-  {
-    double const* coefVar = A.colptr(k);
-    if (coefVar[nVar] < 0.)
-      img->add_cut(pOp, PolCut<T>::LE, b(k) - Op<T>::l(R), nVar, vVSca.data(),
-                   coefVar, Res, coefVar[nVar]);
-    else
-      img->add_cut(pOp, PolCut<T>::LE, b(k) + Op<T>::u(R), nVar, vVSca.data(),
-                   coefVar, Res, coefVar[nVar]);
-  }
+  // The model is in its scaled variables, which range over [-1,1]
+  unsigned const ORD =
+      (options.SCBERNORD > options.SCMODORD ? options.SCBERNORD
+                                            : options.SCMODORD);
+  rem        = _SCRes[j].R();
+  _SCBern[j] = _SCRes[j].to_bernstein(ORD);
+  return _SCBern[j];
 }
 
 }  // end namespace mc

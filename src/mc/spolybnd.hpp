@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
 /*!
-\page page_SPOLYBND Range Bounders for Sparse Multivariate Polynomials
+\page page_SPOLYBND Range Bounders and Relaxations for Sparse Polynomials
 \author Benoit Chachuat
 \date 2026
 \bug No known bugs.
@@ -14,6 +14,9 @@ sparse format, that is, for maps from monomials (mc::SMon) to coefficients. The
 monomials are read either in the monomial (power) basis or in the Chebyshev
 basis. The same bounders serve the sparse polynomials (mc::SPoly) and the
 polynomial part of the sparse polynomial models (mc::SCModel, mc::SICModel).
+
+The class also holds the polyhedral relaxations of these polynomials, with or
+without a remainder: \ref sec_SPOLYBND_relax.
 
 The class is templated in the interval type <a>T</a> of the bounds, in the type
 <a>KEY</a> of the variables and in their order <a>COMP</a>. The bounders
@@ -97,6 +100,89 @@ variable, with the bound of the basis function of order <a>k</a> in position
 An empty map of bounds of the basis functions stands for variables in
 \f$[-1,1]\f$, as in the sparse polynomial models, whose variables are scaled.
 
+The Bernstein bounder is the hull of the coefficients that
+mc::SPolyBnd::to_bernstein returns: all of them, one per point of the grid of
+the Bernstein indices, and those equal to zero too. A variable whose range is
+a point is taken at that point.
+
+
+\section sec_SPOLYBND_relax How do I relax a sparse polynomial by linear cuts?
+
+Two relaxations are available, for a polynomial and for a function within a
+remainder of a polynomial, as a polynomial model is. Both append cuts to a
+polyhedral image (mc::PolImg, \ref page_POLYHEDRAL), whose header
+<tt>polimage.hpp</tt> the caller includes; the external operations of
+mc::FFEXTERN and mc::FFSPoly are made of the first, and the second is that of
+the polynomial models in CANON.
+
+<b>Bernstein corner cuts.</b> From the coefficients of the polynomial in the
+Bernstein basis over the box of its variables, mc::SPolyBnd::bernstein_cuts
+gives two cuts per vertex of the box: the tangent plane of the polynomial at
+the vertex, shifted down and up so as to enclose the control points. The cuts
+are in the variables scaled to \f$[0,1]\f$ over the box and in the value of
+the polynomial; mc::SPolyBnd::add_bernstein_cuts appends them to an image with
+the scaled variables as its only auxiliaries, shifted by the bounds of a
+remainder. The number of coefficients and of cuts is exponential in the number
+of variables of the polynomial. For the polynomial <a>P</a> above:
+
+\code
+      #include "polimage.hpp"
+      typedef mc::PolVar<I> PV;
+
+      mc::FFGraph DAG;
+      std::vector<mc::FFVar> V = DAG.add_vars( 2 );
+      mc::PolImg<I> IMG;
+      std::vector<PV> PX{ PV( &IMG, V[0], I(-1.,2.) ),
+                          PV( &IMG, V[1], I(0.,1.) ) };
+
+      // Bernstein coefficients over the box, and the corner cuts
+      SPB::t_range range{ {0, {-1.,2.}}, {1, {0.,1.}} };
+      auto [coefbern, degmax] =
+        SPB::to_bernstein( P.mapmon(), P.basis(), 0, range );
+      arma::mat slopes;
+      arma::vec shifts;
+      SPB::bernstein_cuts( coefbern, degmax, slopes, shifts );
+
+      // Polyhedral variable of the polynomial, and its cuts in the image
+      PV PZ;
+      PZ.set( &IMG, SPB::hull<double,I>( coefbern ), true );
+      std::map<unsigned,PV> scaled;
+      SPB::add_bernstein_cuts( &IMG, nullptr, PZ, I(0.), degmax,
+                               [&]( unsigned i ) -> PV const& { return PX[i]; },
+                               scaled, slopes, shifts );
+\endcode
+
+The map <a>scaled</a> holds the scaled variables of the image: a second
+polynomial in the same variables takes them from it.
+
+<b>Cuts linear in the monomials.</b> mc::SPolyBnd::monomials gives the
+monomials of a polynomial in an arithmetic -- in a DAG, with <a>U</a> =
+mc::FFVar, as expressions that the polynomials in the same variables share --
+and mc::SPolyBnd::add_monomial_cuts appends the cuts that tie the value of the
+polynomial to the polyhedral variables of its monomials: an equality, or two
+inequalities with a remainder. The relaxation of the monomials themselves is
+that of their expressions in the image:
+
+\code
+      // Monomials as DAG expressions, and their polyhedral variables
+      std::map<unsigned,mc::FFVar> Vmap{ {0,V[0]}, {1,V[1]} };
+      std::map<mc::SMon<>,mc::FFVar,mc::lt_SMon<>> mon;
+      SPB::monomials( P.mapmon(), P.basis(), Vmap, mon );
+      std::vector<mc::FFVar> vMon;
+      for( auto const& [m,F] : mon ) vMon.push_back( F );
+      std::vector<PV> pMon;
+      DAG.eval( vMon, pMon, V, PX );
+      std::map<mc::SMon<>,PV,mc::lt_SMon<>> polmon;
+      unsigned k = 0;
+      for( auto const& [m,F] : mon ) polmon[m] = pMon[k++];
+
+      // Polyhedral variable of the polynomial, its cut, those of the monomials
+      PV PY;
+      PY.set( &IMG, bnd.bound( P, box ), true );
+      SPB::add_monomial_cuts( &IMG, nullptr, PY, I(0.), P.mapmon(), polmon );
+      IMG.generate_cuts( pMon );
+\endcode
+
 
 \section sec_SPOLYBND_opt What are the options and how are they set?
 
@@ -127,6 +213,8 @@ An object of type mc::SPolyBnd::Exceptions is thrown:
 variable of the polynomial
 <TR><TH><tt>4</tt> <TD>Bounds of the basis functions needed in an arithmetic
 other than the interval type
+<TR><TH><tt>5</tt> <TD>No variable for a monomial of the polynomial
+<TR><TH><tt>6</tt> <TD>Cuts whose size does not match the variables
 <TR><TH><tt>-33</tt> <TD>Internal error
 </TABLE>
 
@@ -154,11 +242,23 @@ Further exceptions may be thrown by the template parameter classes.
 namespace mc
 {
 
-//! @brief C++ class for range bounders of sparse multivariate polynomials
+// The polyhedral images are defined in polimage.hpp, which includes this
+// header through the polynomial models: the relaxations below need that
+// header where they are called, not here
+class FFOp;
+template <typename T>
+class PolImg;
+template <typename T>
+class PolVar;
+template <typename T>
+class PolCut;
+
+//! @brief C++ class for range bounders and polyhedral relaxations of sparse
+//! multivariate polynomials
 ////////////////////////////////////////////////////////////////////////
 //! mc::SPolyBnd is a C++ class for bounding the range of multivariate
-//! polynomials in sparse format, in the monomial or the Chebyshev basis. See
-//! \ref page_SPOLYBND.
+//! polynomials in sparse format, in the monomial or the Chebyshev basis, and
+//! for their relaxations in a polyhedral image. See \ref page_SPOLYBND.
 ////////////////////////////////////////////////////////////////////////
 template <typename T, typename KEY = unsigned,
           typename COMP = std::less<unsigned>>
@@ -187,6 +287,8 @@ class SPolyBnd
                       //!< variable of the polynomial
       NOBASIS,        //!< Bounds of the basis functions needed in an arithmetic
                       //!< other than the interval type
+      NOMON,          //!< No variable for a monomial of the polynomial
+      SIZE,           //!< Cuts whose size does not match the variables
       INTERNAL = -33  //!< Internal error
     };
     //! @brief Constructor for error <a>ierr</a>
@@ -214,6 +316,10 @@ class SPolyBnd
         case NOBASIS:
           return "mc::SPolyBnd\t Bounds of the basis functions needed in this "
                  "arithmetic";
+        case NOMON:
+          return "mc::SPolyBnd\t No variable for a monomial of the polynomial";
+        case SIZE:
+          return "mc::SPolyBnd\t Cuts whose size does not match the variables";
         case INTERNAL:
         default:
           return "mc::SPolyBnd\t Internal error";
@@ -326,7 +432,10 @@ class SPolyBnd
   //! (the degree of the polynomial in the variable if lower), over the box
   //! <a>range</a> of the variables -- [-1,1] for all of them if empty. The
   //! exponents of the returned monomials are the Bernstein indices; the second
-  //! entry holds the Bernstein degree in each variable
+  //! entry holds the Bernstein degree in each variable. All the coefficients
+  //! are returned, those equal to zero too: one per point of the grid of the
+  //! indices. A variable whose range is a point is taken at that point: it
+  //! is not a variable of the result
   template <typename C>
   static std::pair<std::map<t_mon, C, lt_mon>, t_deg> to_bernstein(
       std::map<t_mon, C, lt_mon> const& coefmon, int const BASIS,
@@ -378,6 +487,66 @@ class SPolyBnd
   }
   /** @} */
 
+  /** @defgroup SPOLYREL Polyhedral relaxations of sparse multivariate
+   * polynomials
+   *  @{
+   */
+  //! @brief Corner cuts of the polynomial with the coefficients
+  //! <a>coefbern</a> in the Bernstein basis at the degrees <a>degmax</a>, as
+  //! to_bernstein returns them: two cuts per vertex of the box of its
+  //! variables, the tangent plane of the polynomial at the vertex shifted up
+  //! and down to enclose the control points. With u the variables scaled to
+  //! [0,1] over the box, in the order of <a>degmax</a>, and z the value of the
+  //! polynomial, cut k reads slopes(0,k) u_0 + ... + slopes(n-1,k) u_{n-1} +
+  //! slopes(n,k) z <= shifts(k). For interval coefficients the planes are
+  //! those of the midpoints and the cuts enclose all the polynomials. No cut
+  //! for a polynomial without a variable
+  template <typename C>
+  static void bernstein_cuts(std::map<t_mon, C, lt_mon> const& coefbern,
+                             t_deg const& degmax, arma::mat& slopes,
+                             arma::vec& shifts);
+
+  //! @brief Append to the polyhedral image <a>img</a> the cuts <a>slopes</a>,
+  //! <a>shifts</a> from bernstein_cuts for the polyhedral variable <a>Res</a>
+  //! of a function within <a>rem</a> of the polynomial with the degrees
+  //! <a>degmax</a>. <a>getvar</a> gives the polyhedral variable of a variable
+  //! of the polynomial. <a>scaled</a> holds the auxiliary variables in [0,1]
+  //! for the scaled variables: those missing are added to the image with the
+  //! equality that defines them, so that one map serves the polynomials of an
+  //! image in the same variables
+  template <typename GETVAR>
+  static void add_bernstein_cuts(PolImg<T>* img, FFOp const* pOp,
+                                 PolVar<T> const& Res, T const& rem,
+                                 t_deg const& degmax, GETVAR const& getvar,
+                                 std::map<KEY, PolVar<T>, COMP>& scaled,
+                                 arma::mat const& slopes,
+                                 arma::vec const& shifts);
+
+  //! @brief Add to <a>mapmon</a> the monomials of the polynomial with
+  //! coefficient map <a>coefmon</a> that it does not hold yet, the constant
+  //! one aside, in U arithmetic: the product of the basis functions of the
+  //! variables <a>var</a>. In the Chebyshev basis the basis functions are
+  //! Chebyshev operations, or come from their recurrence if <a>expand</a>.
+  //! One map serves several polynomials in the same variables: in a DAG (U =
+  //! mc::FFVar), their monomials are shared
+  template <typename C, typename U>
+  static void monomials(std::map<t_mon, C, lt_mon> const& coefmon,
+                        int const BASIS, std::map<KEY, U, COMP> const& var,
+                        std::map<t_mon, U, lt_mon>& mapmon,
+                        bool const expand = false);
+
+  //! @brief Append to the polyhedral image <a>img</a> the cuts that enclose
+  //! the polyhedral variable <a>Res</a> of a function within <a>rem</a> of the
+  //! polynomial with coefficient map <a>coefmon</a>, linear in the polyhedral
+  //! variables <a>mapmon</a> of its monomials: an equality where the bounds of
+  //! <a>rem</a> are equal, two inequalities otherwise. The relaxation of the
+  //! monomials themselves is left to the image
+  static void add_monomial_cuts(
+      PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
+      std::map<t_mon, double, lt_mon> const& coefmon,
+      std::map<t_mon, PolVar<T>, lt_mon> const& mapmon);
+  /** @} */
+
  private:
   //! @brief Threshold on a second-order coefficient or an eigenvalue for
   //! completing the square
@@ -416,6 +585,28 @@ class SPolyBnd
       return coef;
     else
       return Op<C>::mid(coef);
+  }
+
+  //! @brief Lower bound of a coefficient
+  template <typename C>
+  static double
+  _lo(C const& coef)
+  {
+    if constexpr (std::is_arithmetic_v<C>)
+      return coef;
+    else
+      return Op<C>::l(coef);
+  }
+
+  //! @brief Upper bound of a coefficient
+  template <typename C>
+  static double
+  _up(C const& coef)
+  {
+    if constexpr (std::is_arithmetic_v<C>)
+      return coef;
+    else
+      return Op<C>::u(coef);
   }
 
   //! @brief Bound in U arithmetic of the basis function of order <a>ord</a>,
@@ -460,6 +651,23 @@ class SPolyBnd
   {
     static BernsteinCache cache;
     return cache;
+  }
+
+  //! @brief Value at <a>x</a> of the basis function of order <a>ord</a>
+  static double
+  _basis_value(int const BASIS, unsigned const ord, double const& x)
+  {
+    if (!ord) return 1.;
+    if (BASIS != Options::CHEB) return std::pow(x, (int)ord);
+    // Chebyshev recurrence: T_k = 2 x T_{k-1} - T_{k-2}
+    double Tkm1 = 1., Tk = x;
+    for (unsigned k = 2; k <= ord; ++k)
+    {
+      double const Tkp1 = 2. * x * Tk - Tkm1;
+      Tkm1              = Tk;
+      Tk                = Tkp1;
+    }
+    return Tk;
   }
 
   //! @brief Bernstein coefficients at degree n+1 of a polynomial with the
@@ -946,6 +1154,41 @@ SPolyBnd<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
 {
   _check(BASIS);
 
+  // 0. A variable whose range is a point is a constant of the polynomial: its
+  // basis functions go into the coefficients, and it has no Bernstein degree
+  if (!range.empty())
+  {
+    std::set<KEY, COMP> point;
+    for (auto const& term : coefmon)
+      for (auto const& factor : term.first.expr)
+      {
+        auto it = range.find(factor.first);
+        if (it != range.end() && it->second.first == it->second.second)
+          point.insert(factor.first);
+      }
+    if (!point.empty())
+    {
+      std::map<t_mon, C, lt_mon> coefred;
+      for (auto const& [mon, coef] : coefmon)
+      {
+        t_mon monred = mon;
+        C coefred1   = coef;
+        for (auto const& var : point)
+        {
+          auto it = monred.expr.find(var);
+          if (it == monred.expr.end()) continue;
+          coefred1 = coefred1 * _basis_value(BASIS, it->second,
+                                             range.find(var)->second.first);
+          monred.tord -= it->second;
+          monred.expr.erase(it);
+        }
+        auto [itred, ins] = coefred.insert(std::make_pair(monred, coefred1));
+        if (!ins) itred->second += coefred1;
+      }
+      return to_bernstein(coefred, BASIS, ORDER, range);
+    }
+  }
+
   // Create copy of monomial-coefficient map
   std::map<t_mon, C, lt_mon> coefbern = coefmon;
   t_deg degreemax;
@@ -1047,6 +1290,30 @@ SPolyBnd<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
     coefbern = std::move(coefnext);
   }
 
+  // 4. A coefficient to which every term contributes zero was skipped above.
+  // It is a control point as the others: the hull and the cuts need it
+  size_t ngrid = 1;
+  for (auto const& [var_id, max_deg] : degreemax) ngrid *= max_deg + 1;
+  if (coefbern.size() < ngrid)
+  {
+    // the indices of all the variables are listed in the monomials above,
+    // those equal to zero too
+    t_deg ndx;
+    for (auto const& [var_id, max_deg] : degreemax) ndx[var_id] = 0;
+    for (size_t p = 0; p < ngrid; ++p)
+    {
+      unsigned tord = 0;
+      for (auto const& [var_id, k] : ndx) tord += k;
+      coefbern.emplace(t_mon(tord, ndx), C(0.));
+      // next point of the grid
+      for (auto& [var_id, k] : ndx)
+      {
+        if (++k <= degreemax[var_id]) break;
+        k = 0;
+      }
+    }
+  }
+
   return std::make_pair(coefbern, degreemax);
 }
 
@@ -1141,6 +1408,289 @@ SPolyBnd<T, KEY, COMP>::bound(
     if (Op<U>::inter(bndinter, bndpol, bound1(*it))) bndpol = bndinter;
   }
   return bndpol;
+}
+
+// Corner cuts from the Bernstein coefficients, in the variables scaled to
+// [0,1] over the box and the value z of the polynomial.
+//
+// For each vertex c of the box:
+// 1. Tangent plane at the vertex, H(u) = b_c + S'(u-c): its slopes are the
+//    differences of the Bernstein coefficients next to the vertex
+// 2. Least and greatest deviations of the control points from the plane
+// 3. Cuts:
+//    Column 2c:   z <= H(u) + max_dev  =>  -S'u + z <=  K + max_dev
+//    Column 2c+1: z >= H(u) + min_dev  =>   S'u - z <= -K - min_dev
+//    with K = b_c - S'c
+template <typename T, typename KEY, typename COMP>
+template <typename C>
+inline void
+SPolyBnd<T, KEY, COMP>::bernstein_cuts(
+    std::map<t_mon, C, lt_mon> const& coefbern, t_deg const& degmax,
+    arma::mat& slopes, arma::vec& shifts)
+{
+  if (coefbern.empty() || degmax.empty())
+  {
+    slopes.reset();
+    shifts.reset();
+    return;
+  }
+
+  // Resize variables
+  const size_t nVar = degmax.size();
+  if (nVar >= 8 * sizeof(size_t)) throw Exceptions(Exceptions::SIZE);
+  const size_t nVer = (size_t(1) << nVar);
+  const size_t nCut = nVer * 2;
+  slopes.zeros(nVar + 1, nCut);  // last row corresponds to function value 'z'
+  shifts.zeros(nCut);
+  arma::vec hslope(nVar);
+
+  // Variables, with their degrees and their strides in the grid of the
+  // Bernstein indices
+  std::vector<KEY> Vars;
+  std::vector<unsigned> Deg;
+  std::vector<size_t> Str;
+  Vars.reserve(nVar);
+  Deg.reserve(nVar);
+  Str.reserve(nVar);
+  size_t nGrid = 1;
+  for (const auto& [var, deg] : degmax)
+  {
+    Vars.push_back(var);
+    Deg.push_back(deg);
+    Str.push_back(nGrid);
+    nGrid *= deg + 1;
+  }
+
+  // Control points on the grid: midpoint, lower and upper values of the
+  // Bernstein coefficients; a coefficient that is not given is zero. The
+  // index of a variable is read from the monomial whether or not an index of
+  // zero is listed in it
+  std::vector<double> gmid(nGrid, 0.), glow(nGrid, 0.), gupp(nGrid, 0.);
+  for (auto const& [mon, coef] : coefbern)
+  {
+    size_t p = 0;
+    for (size_t i = 0; i < nVar; ++i)
+    {
+      auto it_deg = mon.expr.find(Vars[i]);
+      if (it_deg == mon.expr.end()) continue;
+      if (it_deg->second > Deg[i]) throw Exceptions(Exceptions::SIZE);
+      p += it_deg->second * Str[i];
+    }
+    gmid[p] = _mid(coef);
+    glow[p] = _lo(coef);
+    gupp[p] = _up(coef);
+  }
+
+  // Positions of the control points in the scaled variables
+  arma::mat pos(nVar, nGrid);
+  for (size_t p = 0; p < nGrid; ++p)
+    for (size_t i = 0; i < nVar; ++i)
+      pos(i, p) =
+          Deg[i] ? (double)((p / Str[i]) % (Deg[i] + 1)) / (double)Deg[i] : 0.;
+
+  // Process All Corners
+  arma::vec uval(nVar);
+  for (size_t c = 0; c < nVer; ++c)
+  {
+    // 1. Identify Corner Value
+    size_t pc = 0;
+    for (size_t i = 0; i < nVar; ++i)
+    {
+      bool const upper = (c >> i) & 1;
+      uval(i)          = upper ? 1.0 : 0.0;
+      if (upper) pc += Deg[i] * Str[i];
+    }
+    double const cval = gmid[pc];
+
+    // 2. Slopes of the tangent plane at the corner (Normalized Domain [0,1]):
+    // from the control point next to it in each variable
+    hslope.zeros();
+    for (size_t i = 0; i < nVar; ++i)
+    {
+      if (!Deg[i]) continue;
+      if ((c >> i) & 1)
+        hslope(i) = (cval - gmid[pc - Str[i]]) * Deg[i];
+      else
+        hslope(i) = (gmid[pc + Str[i]] - cval) * Deg[i];
+    }
+
+    // 3. Compute Deviations (Point - Plane)
+    // Hyperplane H(u) = cval + Sum( slope_i * (u_i - c_i) )
+    double min_dev = 0.0;
+    double max_dev = 0.0;
+    for (size_t p = 0; p < nGrid; ++p)
+    {
+      double hval = cval;
+      for (size_t i = 0; i < nVar; ++i)
+        hval += hslope(i) * (pos(i, p) - uval(i));
+
+      double const dev_low = glow[p] - hval, dev_upp = gupp[p] - hval;
+      if (dev_low < min_dev) min_dev = dev_low;
+      if (dev_upp > max_dev) max_dev = dev_upp;
+    }
+
+    // 4. Fill Matrix A and Vector b
+    size_t o = c * 2;      // overestimator column
+    size_t u = c * 2 + 1;  // underestimator column
+
+    // We compute the constant part of the plane equation:
+    // hshift = cval - Sum(slope_i * uval_i)
+    double hshift = cval;
+    for (size_t i = 0; i < nVar; ++i) hshift -= hslope(i) * uval(i);
+
+    // Overestimator
+    // z <= Sum(s_i * u_i) + hshift + max_dev
+    // => -Sum(s_i * u_i) + z <= hshift + max_dev
+    for (size_t i = 0; i < nVar; ++i) slopes(i, o) = -hslope(i);
+    slopes(nVar, o) = 1.0;  // Coeff for z
+    shifts(o)       = hshift + max_dev;
+
+    // Underestimator
+    // z >= Sum(s_i * u_i) + K + min_dev
+    // => Sum(s_i * u_i) - z <= -K - min_dev
+    for (size_t i = 0; i < nVar; ++i) slopes(i, u) = hslope[i];
+    slopes(nVar, u) = -1.0;  // Coeff for z
+    shifts(u)       = -(hshift + min_dev);
+  }
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename GETVAR>
+inline void
+SPolyBnd<T, KEY, COMP>::add_bernstein_cuts(
+    PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
+    t_deg const& degmax, GETVAR const& getvar,
+    std::map<KEY, PolVar<T>, COMP>& scaled, arma::mat const& slopes,
+    arma::vec const& shifts)
+{
+  size_t const nVar = degmax.size();
+  size_t const nCut = slopes.n_cols;
+  if (!nCut) return;
+  if (slopes.n_rows != nVar + 1 || shifts.n_elem != nCut)
+    throw Exceptions(Exceptions::SIZE);
+
+  // Auxiliaries for the scaled variables of the polynomial: x = l + d*u
+  std::vector<PolVar<T>> vVSca;
+  vVSca.reserve(nVar);
+  for (auto const& [var, deg] : degmax)
+  {
+    auto it = scaled.find(var);
+    if (it == scaled.end())
+    {
+      PolVar<T> const& Var = getvar(var);
+      it                   = scaled.emplace(var, PolVar<T>()).first;
+      it->second.set(img, Op<T>::zeroone(), true);
+      double const d = Op<T>::diam(Var.range()), l = Op<T>::l(Var.range());
+      img->add_cut(pOp, PolCut<T>::EQ, l, it->second, -d, Var, 1.);
+    }
+    vVSca.push_back(it->second);
+  }
+
+  // Add Bernstein corner cuts, shifted by the remainder
+  for (unsigned k = 0; k < nCut; ++k)
+  {
+    double const* coefVar = slopes.colptr(k);
+    if (coefVar[nVar] < 0.)
+      img->add_cut(pOp, PolCut<T>::LE, shifts(k) - Op<T>::l(rem), nVar,
+                   vVSca.data(), coefVar, Res, coefVar[nVar]);
+    else
+      img->add_cut(pOp, PolCut<T>::LE, shifts(k) + Op<T>::u(rem), nVar,
+                   vVSca.data(), coefVar, Res, coefVar[nVar]);
+  }
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename C, typename U>
+inline void
+SPolyBnd<T, KEY, COMP>::monomials(std::map<t_mon, C, lt_mon> const& coefmon,
+                                  int const BASIS,
+                                  std::map<KEY, U, COMP> const& var,
+                                  std::map<t_mon, U, lt_mon>& mapmon,
+                                  bool const expand)
+{
+  _check(BASIS);
+
+  // Chebyshev polynomials of a variable by their recurrence, as far as needed
+  std::map<KEY, std::vector<U>, COMP> recur;
+  auto cheb = [&](KEY const& key, U const& x, unsigned const ord) -> U const&
+  {
+    std::vector<U>& B = recur[key];
+    if (B.empty())
+    {
+      B.push_back(U(1.));
+      B.push_back(x);
+    }
+    for (unsigned k = B.size(); k <= ord; ++k)
+    {
+      if (k == 2)
+        B.push_back(2. * Op<U>::sqr(x) - 1.);
+      else
+        B.push_back(2. * x * B[k - 1] - B[k - 2]);
+    }
+    return B[ord];
+  };
+
+  std::vector<U> factors;
+  for (auto const& [mon, coef] : coefmon)
+  {
+    if (!mon.tord || mapmon.count(mon)) continue;
+    factors.clear();
+    for (auto const& [key, ord] : mon.expr)
+    {
+      auto it = var.find(key);
+      if (it == var.end()) throw Exceptions(Exceptions::NOVAR);
+      if (ord == 1)
+        factors.push_back(it->second);
+      else if (BASIS != Options::CHEB)
+        factors.push_back(Op<U>::pow(it->second, (int)ord));
+      else if (expand)
+        factors.push_back(cheb(key, it->second, ord));
+      else
+        factors.push_back(Op<U>::cheb(it->second, ord));
+    }
+    mapmon.emplace(mon, factors.size() == 1
+                            ? factors[0]
+                            : Op<U>::prod(factors.size(), factors.data()));
+  }
+}
+
+template <typename T, typename KEY, typename COMP>
+inline void
+SPolyBnd<T, KEY, COMP>::add_monomial_cuts(
+    PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
+    std::map<t_mon, double, lt_mon> const& coefmon,
+    std::map<t_mon, PolVar<T>, lt_mon> const& mapmon)
+{
+  // Res = cst + sum_m coef_m * mon_m + r, with r in rem
+  double cst = 0.;
+  std::vector<PolVar<T>> vMon;
+  std::vector<double> vCoef;
+  vMon.reserve(coefmon.size());
+  vCoef.reserve(coefmon.size());
+  for (auto const& [mon, coef] : coefmon)
+  {
+    if (!mon.tord)
+    {
+      cst = coef;
+      continue;
+    }
+    auto it = mapmon.find(mon);
+    if (it == mapmon.end()) throw Exceptions(Exceptions::NOMON);
+    vMon.push_back(it->second);
+    vCoef.push_back(coef);
+  }
+
+  double const l = Op<T>::l(rem), u = Op<T>::u(rem);
+  if (l == u)
+    img->add_cut(pOp, PolCut<T>::EQ, -u - cst, vMon.size(), vMon.data(),
+                 vCoef.data(), Res, -1.);
+  else
+  {
+    img->add_cut(pOp, PolCut<T>::GE, -u - cst, vMon.size(), vMon.data(),
+                 vCoef.data(), Res, -1.);
+    img->add_cut(pOp, PolCut<T>::LE, -l - cst, vMon.size(), vMon.data(),
+                 vCoef.data(), Res, -1.);
+  }
 }
 
 }  // namespace mc
