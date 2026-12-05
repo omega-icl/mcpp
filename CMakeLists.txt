@@ -443,6 +443,7 @@ set(PYMCPP_SOURCES
     src/pymcpp/ffmon.cpp
     src/pymcpp/ffpoly.cpp
     src/pymcpp/spolybnd.cpp
+    src/pymcpp/squad.cpp
     src/pymcpp/ffspoly.cpp
     src/pymcpp/slift.cpp
     src/pymcpp/fflin.cpp
@@ -627,6 +628,7 @@ set(MC_HEADERS
     slift.hpp
     spoly.hpp
     spolybnd.hpp
+    squad.hpp
     ocbase.hpp
     fflin.hpp
     ffpwlu.hpp
@@ -726,6 +728,7 @@ set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffeig.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffpoly.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffspoly.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_squad.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_scmodel.py)
 set(_mc_check_commands
     COMMAND ${CMAKE_COMMAND} -E echo "== check_version.py"

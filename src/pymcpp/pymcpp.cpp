@@ -74,6 +74,7 @@ void mc_ffpoly(py::module_&);
 void mc_smon(py::module_&);
 void mc_spoly(py::module_&);
 void mc_spolybnd(py::module_&);
+void mc_squad(py::module_&);
 void mc_ffspoly(py::module_&);
 void mc_slift(py::module_&);
 void mc_fflin(py::module_&);
@@ -144,6 +145,7 @@ worked examples of each arithmetic.
   mc_ocbase(m);  // after mc_ffmon: dict -> FFMon conversion
   mc_ffpoly(m);
   mc_spolybnd(m);  // after mc_spoly and mc_ffpoly, whose polynomials it bounds
+  mc_squad(m);     // after mc_spoly and mc_ffpoly, which it reformulates
   mc_slift(m);
   mc_fflin(m);
   mc_netio(m);

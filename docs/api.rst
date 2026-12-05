@@ -31,12 +31,14 @@ Expression DAGs
    FFInv
    FFMon
    FFPoly
+   FFQuad
    FFSPoly
    SLift
    SLiftVar
    SMon
    SPoly
    SPolyBnd
+   SQuad
 
 Interval and McCormick arithmetic
 ---------------------------------

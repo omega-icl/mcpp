@@ -533,6 +533,30 @@ bounds of the relaxations MC, AUX and SCM by linear programming, draws them alon
 and the monomials shared by several polynomials.  The ABI fingerprint of `FFSPoly` changes (1216 to 1408 bytes); the
 record for 5.2 on linux-x86_64 is updated.
 
+### SQuad: quadratic forms of sparse polynomials, back from CANON
+
+`squad.hpp` (in MC++ again: it had moved to CANON): `mc::SQuad<KEY,COMP>` reformulates a set of sparse polynomials
+(`mc::SPoly`) as quadratic forms in a vector of monomials, with auxiliary monomials, their defining equalities and
+optional reduction constraints (`process`, `MatFct`, `MatRed`), positive semi-definite conditions (`tighten`,
+`MatPSD`), parameters treated like coefficients (`set_parameter`, `ParFct`) and a check against the polynomials
+(`check`).  The class is the one of CANON without the minimisation of the number of auxiliary variables by
+mixed-integer programming, which stays there in `mc::SQuadOpt`, derived from it: `mc::SQuad` needs no solver.
+
+* **Options of a derived class.**  `SQuad::options` is a reference: to the options of the object, or to those of a
+  class derived from `mc::SQuad` whose options extend `SQuad::Options` (protected constructors `SQuad(Options&)` and
+  `SQuad(SQuad const&, Options&)`), so that the members of `mc::SQuad` and those of the derived class read one set
+  of options.  Options are still copied with the object.
+* **No LAPACK wrapper.**  `separate` and `factorize` are those of `mc::SPolyBnd`, whatever `MC__USE_ARMADILLO`.
+* **Exceptions**: `mc::SQuad::Exceptions` has `INTERNAL` only; the errors of the optimisation are CANON's.
+* **Python**: `pymcpp.SQuad` (polynomials `SPoly`) and `pymcpp.FFQuad` (polynomials `FFPoly`), with `process`,
+  `check`, `tighten`, `set_parameter`, `erase_fct`, `poly`, `SetMon`, `MatFct`, `ParFct`, `MatRed`, `MatPSD` and
+  `options`; a quadratic form is a dictionary `{(monomial, monomial): coefficient}`.  CANON's `SQuadOpt` and
+  `FFQuadOpt` are subclasses of them.
+* **Tests** (from `canon/test/POLYSYMB`): `test/POLYSYMB/SQUAD-CHECK.cpp`, 45 checks, 5 of them of a derived class
+  with options of its own; the demonstrations `SQUAD-TEST.cpp` (without the optimisation and the search for
+  reductions of CANON) and `SCM-QUAD-2D.cpp`; `src/pymcpp/check_squad.py`, 74 checks.  The quadratic forms are those
+  of CANON before the move: its checks of `SQuad`, run on `SQuadOpt`, print what they printed.
+
 ### Taylor and Chebyshev models: the move constructor of a variable
 
 The move constructor of `mc::PolyVar`, the base of the variables of the dense Taylor and Chebyshev models (`TVar`,

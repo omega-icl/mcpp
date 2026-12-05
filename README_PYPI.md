@@ -43,7 +43,8 @@ and for the C++ headers.
 * **Polyhedral relaxations** (`PolImg`): linear cuts, with auxiliary and binary variables where asked for, to
   hand to an LP or MILP solver.
 * **Structure and reformulation**: dependence and sparsity (`FFDep`), sparse polynomials (`SPoly`) and their range
-  bounders (`SPolyBnd`), lifting into polynomial and univariate subexpressions (`SLift`).
+  bounders (`SPolyBnd`), their reformulation as quadratic forms in a vector of monomials (`SQuad`), lifting into
+  polynomial and univariate subexpressions (`SLift`).
 * **External operations**, with their own evaluation, differentiation and relaxation rules: affine expressions
   (`FFLin`), sparse polynomials (`FFSPoly`), the determinant of a square matrix (`FFDet`), the log-determinant
   of a positive-definite matrix, the trace of its inverse and the extreme eigenvalues of a symmetric matrix

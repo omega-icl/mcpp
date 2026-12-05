@@ -201,8 +201,9 @@ envelopes do, with an auxiliary variable for each partial product in place of
 a number of cuts that doubles with each basis function.
 
 <b>Cuts for quadratic forms in the monomials.</b> A polynomial may be written
-as a quadratic form in a vector of its monomials -- CANON's mc::SQuad finds
-such forms, with a short vector -- that is, a map from pairs of pointers to
+as a quadratic form in a vector of its monomials -- mc::SQuad (\ref
+page_SQUAD) finds such forms, with a short vector -- that is, a map from pairs
+of pointers to
 monomials to coefficients, the constant monomial standing for the linear and
 constant terms. mc::SPolyBnd::add_quadratic_cuts appends the cuts that tie the
 value of a function, within a remainder, to such a form, or that compare a
@@ -644,7 +645,7 @@ class SPolyBnd
   //! monomials: the terms that share a monomial, the constant one aside, are
   //! in the same part. A form maps pairs of pointers to monomials to
   //! coefficients, a pointer to the constant monomial for a linear or
-  //! constant term (the forms of CANON's mc::SQuad)
+  //! constant term (the forms of mc::SQuad)
   template <typename FORM>
   static std::list<FORM> separate(FORM const& mat);
 

@@ -9,7 +9,7 @@ libobjs = mcfunc.o interval.o mccormick.o specbnd.o \
           tmodel.o cmodel.o scmodel.o sicmodel.o \
           supmodel.o polimage.o ellimage.o \
           smon.o spoly.o \
-          ffdep.o ffinv.o ffunc.o ffmon.o ffpoly.o spolybnd.o ffspoly.o slift.o \
+          ffdep.o ffinv.o ffunc.o ffmon.o ffpoly.o spolybnd.o squad.o ffspoly.o slift.o \
           fflin.o netio.o ann.o kan.o annfit.o kanfit.o ffdagext.o ffvect.o ffcustom.o ffdet.o ffsymmat.o \
           ocbase.o \
           pymcpp.o

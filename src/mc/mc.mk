@@ -11,7 +11,7 @@ incobjs = mcfunc.hpp mctime.hpp mclapack.hpp \
 	  supmodel.hpp pwcu.hpp pwlu.hpp \
 	  ellipsoid.hpp ellimage.hpp polimage.hpp \
 	  polymodel.hpp tmodel.hpp cmodel.hpp smon.hpp scmodel.hpp sicmodel.hpp \
-	  ffdep.hpp ffinv.hpp ffunc.hpp ffexpr.hpp slift.hpp spoly.hpp spolybnd.hpp \
+	  ffdep.hpp ffinv.hpp ffunc.hpp ffexpr.hpp slift.hpp spoly.hpp spolybnd.hpp squad.hpp \
 	  fflin.hpp ffpwlu.hpp ffspoly.hpp ffvect.hpp ffcustom.hpp \
 	  ffhome.hpp ffextern.hpp ffdagext.hpp ffmap.hpp ann.hpp ffmlp.hpp annfit.hpp kan.hpp kanfit.hpp netio.hpp ffdet.hpp ffsymmat.hpp 
 
