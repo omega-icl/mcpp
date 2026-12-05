@@ -25,7 +25,7 @@ The bounding arithmetics, each a header that can be used on its own or through t
 - <b>Ellipsoidal arithmetic</b> (\ref page_ELLIPSOID): ellipsoidal enclosures of multivariate systems;
 - <b>McCormick relaxations</b> (\ref page_MCCORMICK): convex/concave relaxations and their subgradients;
 - <b>Taylor and Chebyshev models</b> (\ref page_TAYLOR, \ref page_CHEBYSHEV, \ref page_CHEBYSHEV_SPARSE): polynomial models with rigorous remainder bounds;
-- <b>Range bounders and relaxations for sparse polynomials</b> (\ref page_SPOLYBND): naive, Lin & Stadtherr, Bernstein and eigenvalue bounders of a sparse multivariate polynomial (mc::SPoly) in the monomial or Chebyshev basis, their bounds intersected on request; the bounders of the sparse Chebyshev models; Bernstein corner cuts and cuts linear in the monomials for a polyhedral image;
+- <b>Range bounders and relaxations for sparse polynomials</b> (\ref page_SPOLYBND): naive, Lin & Stadtherr, Bernstein and eigenvalue bounders of a sparse multivariate polynomial (mc::SPoly) in the monomial or Chebyshev basis, their bounds intersected on request; the bounders of the sparse Chebyshev models; Bernstein corner cuts, and cuts linear or quadratic in the monomials, for a polyhedral image;
 - <b>Polyhedral relaxations</b> (\ref page_POLYHEDRAL): linear relaxations for use in LP/MILP solvers;
 - <b>Superposition relaxations</b> (\ref page_SUPREL): relaxation via separable estimators.
 .

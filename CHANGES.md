@@ -266,21 +266,35 @@ expansion into ordinary operations -- remains.  New check: `test/POLYSYMB/FFSPOL
 
 The relaxation of a polynomial in a polyhedral image was written three times: the Bernstein corner cuts of the
 relaxation SCM in `mc::FFEXTERN`, the termwise expansion of `FFSPoly`, and the cuts of the polynomial models in
-CANON (`MINLPBND`).  `SPolyBnd` (`spolybnd.hpp`) now holds the two constructions, for a polynomial with or without a
-remainder; see the page of `SPolyBnd`.
+CANON (`MINLPBND`).  `SPolyBnd` (`spolybnd.hpp`) now holds the constructions -- Bernstein corner cuts, cuts linear
+in the monomials, cuts for quadratic forms in the monomials -- for a polynomial with or without a remainder; see
+the page of `SPolyBnd`.
 
 - **Bernstein corner cuts.**  `SPolyBnd::bernstein_cuts(coefbern, degmax, slopes, shifts)` gives the cuts as data:
   two per vertex of the box, the tangent plane of the polynomial at the vertex shifted to enclose the control
   points, for real or interval coefficients.  `add_bernstein_cuts(img, op, Res, rem, degmax, getvar, scaled, slopes,
   shifts)` appends them to a polyhedral image with the scaled variables as auxiliaries, shifted by the remainder
   `rem`; the map `scaled` is shared by the polynomials of an image.
-- **Cuts linear in the monomials.**  `SPolyBnd::monomials(coefmon, BASIS, var, mapmon, expand)` adds to a map the
-  monomials of a polynomial that it lacks, in any arithmetic -- in a DAG, expressions that the polynomials in the same
-  variables share; the Chebyshev polynomials as operations or from their recurrence.  `add_monomial_cuts(img, op,
+- **Cuts linear in the monomials.**  `SPolyBnd::monomials(coefmon, BASIS, var, mapmon, expand, product)` adds to a
+  map the monomials of a polynomial that it lacks, in any arithmetic -- in a DAG, expressions that the polynomials in
+  the same variables share; `monomial(mon, ...)` gives one.  The Chebyshev polynomials are operations or come from
+  their recurrence (`expand`); the product of the basis functions of a monomial is a chain of binary products
+  (`Options::BILINEAR`, the default: bilinear envelopes one after the other in a polyhedral image, over any ranges)
+  or one product operation (`Options::MULTILINEAR`: the envelopes of the multilinear term, which the image has for
+  ranges centred at zero -- those of the Chebyshev polynomials of variables in [-1,1]).  `add_monomial_cuts(img, op,
   Res, rem, coefmon, mapmon)` appends the equality, or the two inequalities with a remainder, that ties the value of
   the polynomial to the polyhedral variables of its monomials.
-- `spolybnd.hpp` names `mc::PolImg`, `mc::PolVar` and `mc::PolCut` without including `polimage.hpp`, which includes
-  it through the polynomial models: the caller of the two `add_` functions includes `polimage.hpp`.
+- **Cuts for quadratic forms in the monomials** (the forms of CANON's `SQuad`: maps from pairs of pointers to
+  monomials to coefficients).  `add_quadratic_cuts(img, op, Res, rem, form, mapmon, mapprod, opt)` encloses a
+  function within a remainder of a form, and `add_quadratic_cuts(img, op, type, form, ...)` compares a form with
+  zero; `add_quadratic_terms` adds a form to existing cuts.  A product of two monomials is a quadratic term of the cut
+  where the image keeps such terms (`AGGREG_LQ` and `ALLOW_QUAD`), or else an auxiliary variable with the cuts of a
+  square or a bilinear term, shared through `mapprod`.  With `QuadOptions::DCCUTS`, each separable part of a form
+  (`separate`) is given a variable and decomposed by its eigenvalues (`factorize`) into squares of linear terms in
+  the monomials (`DCTOL`, `DCMAXRATIO`).  These are the cuts of CANON's `MINLPBND`, moved here.
+- `spolybnd.hpp` names `mc::PolImg`, `mc::PolVar` and `mc::PolCut` without including `polimage.hpp`: the polynomial
+  models include `spolybnd.hpp` and need neither the DAG nor the images.  The caller of the `add_` functions
+  includes `polimage.hpp`.
 - **`mc::FFEXTERN`, relaxation SCM**: made of the above.  Its two steps are virtual (`_propagate_SCM`,
   `_bernstein_SCM`); `_generate_corner_cuts` and `_append_SCMcuts` are gone.
 - **Fixed: the corner cuts were not the tangent planes.**  The Bernstein coefficient at a vertex of the box, and the
@@ -307,10 +321,19 @@ remainder; see the page of `SPolyBnd`.
 - **`SPolyBnd::to_bernstein`** returns all the coefficients, one per point of the grid of the Bernstein indices,
   those to which every term contributes zero too (three of the four of `x*y` on [0,1]^2): the hull and the cuts
   need them over ranges other than [-1,1].  A variable whose range is a point is taken at that point.
+- **Fixed: envelopes of a multilinear term with four or more factors** (`mc::PolImg`, cuts of the product
+  operation `prod(n, x)` over ranges centred at zero).  For an even number of factors from four on, half of the
+  cuts were those of the wrong sign pattern and cut off points of the graph (13 of 216 sample points for four
+  factors, and a lower bound of -0.896 for a minimum of -1 in CANON); from four factors on, the enumeration of the
+  sign patterns skipped some, and the envelopes were incomplete (14 cuts of 16 with four factors, 26 of 32 with
+  five).  There is one cut per sign vector, 2^n, exact at the vertices of the box; the cuts for three factors are
+  unchanged.  Operands that are all constants or at a point give an equality.  New `PolImg::append_cuts_PROD(VarR,
+  vVar, op)`, beside `append_cuts_TIMES` and `append_cuts_SQR`.
 - New errors of `SPolyBnd::Exceptions`: `NOMON` (5), `SIZE` (6).
 
-New check: `test/POLYSYMB/SPOLYREL-CHECK.cpp` (44 checks: coefficients, corner cuts, monomials, cuts in an image,
-relaxation SCM of expression trees and of `FFSPoly`); two checks added to `SPOLYBND-CHECK.cpp`.
+New check: `test/POLYSYMB/SPOLYREL-CHECK.cpp` (66 checks: coefficients, corner cuts, monomials and their products,
+envelopes of multilinear terms, cuts in an image -- Bernstein, linear and quadratic in the monomials --, relaxation
+SCM of expression trees and of `FFSPoly`); two checks added to `SPOLYBND-CHECK.cpp`.
 
 ### SCModel, SICModel: univariate functions
 

@@ -108,12 +108,13 @@ a point is taken at that point.
 
 \section sec_SPOLYBND_relax How do I relax a sparse polynomial by linear cuts?
 
-Two relaxations are available, for a polynomial and for a function within a
-remainder of a polynomial, as a polynomial model is. Both append cuts to a
+Three relaxations are available, for a polynomial and for a function within a
+remainder of a polynomial, as a polynomial model is. They append cuts to a
 polyhedral image (mc::PolImg, \ref page_POLYHEDRAL), whose header
-<tt>polimage.hpp</tt> the caller includes; the external operations of
-mc::FFEXTERN and mc::FFSPoly are made of the first, and the second is that of
-the polynomial models in CANON.
+<tt>polimage.hpp</tt> the caller includes -- <tt>spolybnd.hpp</tt> does not,
+so that the polynomial models need neither the DAG nor the images. The
+external operations of mc::FFEXTERN and mc::FFSPoly are made of the first; the
+second and the third are those of the polynomial models in CANON.
 
 <b>Bernstein corner cuts.</b> From the coefficients of the polynomial in the
 Bernstein basis over the box of its variables, mc::SPolyBnd::bernstein_cuts
@@ -183,6 +184,29 @@ that of their expressions in the image:
       IMG.generate_cuts( pMon );
 \endcode
 
+The product of the basis functions of a monomial is a chain of binary
+products, relaxed by bilinear envelopes one after the other over any ranges,
+or -- with the last argument <tt>SPB::Options::MULTILINEAR</tt> of
+mc::SPolyBnd::monomials -- one product operation, relaxed by the envelopes of
+the multilinear term: one cut per sign vector, which the image has for ranges
+centred at zero, as those of the Chebyshev polynomials of variables in
+\f$[-1,1]\f$ (mc::PolImg::append_cuts_PROD).
+
+<b>Cuts for quadratic forms in the monomials.</b> A polynomial may be written
+as a quadratic form in a vector of its monomials -- CANON's mc::SQuad finds
+such forms, with a short vector -- that is, a map from pairs of pointers to
+monomials to coefficients, the constant monomial standing for the linear and
+constant terms. mc::SPolyBnd::add_quadratic_cuts appends the cuts that tie the
+value of a function, within a remainder, to such a form, or that compare a
+form with zero. A product of two monomials is a quadratic term of the cut
+where the image keeps such terms (its options <tt>AGGREG_LQ</tt> and
+<tt>ALLOW_QUAD</tt>), or else an auxiliary variable with the cuts of a square
+or of a bilinear term, which the forms of an image share. With the option
+<tt>DCCUTS</tt> of mc::SPolyBnd::QuadOptions, each separable part of a form
+(mc::SPolyBnd::separate) is given a variable and is decomposed by the
+eigenvalues of its matrix (mc::SPolyBnd::factorize) into a combination of
+squares of linear terms in the monomials, each with the cuts of a square.
+
 
 \section sec_SPOLYBND_opt What are the options and how are they set?
 
@@ -227,6 +251,7 @@ Further exceptions may be thrown by the template parameter classes.
 #include <armadillo>
 #include <cfloat>
 #include <cmath>
+#include <list>
 #include <map>
 #include <mutex>
 #include <set>
@@ -242,9 +267,10 @@ Further exceptions may be thrown by the template parameter classes.
 namespace mc
 {
 
-// The polyhedral images are defined in polimage.hpp, which includes this
-// header through the polynomial models: the relaxations below need that
-// header where they are called, not here
+// The polyhedral images are defined in polimage.hpp, which is not included
+// here: the polynomial models include this header and need neither the DAG
+// nor the images. The relaxations below need polimage.hpp where they are
+// called
 class FFOp;
 template <typename T>
 class PolImg;
@@ -346,6 +372,15 @@ class SPolyBnd
     {
       MONOM = 0,  //!< Monomial basis
       CHEB        //!< Chebyshev basis
+    };
+    //! @brief Products of the basis functions in a monomial
+    enum PRODUCT_TYPE
+    {
+      BILINEAR = 0,  //!< Chain of binary products: bilinear envelopes, one
+                     //!< after the other, in a polyhedral image
+      MULTILINEAR    //!< One product of all the basis functions: in a
+                     //!< polyhedral image, the envelopes of the multilinear
+                     //!< term, for ranges centred at zero
     };
     //! @brief Default constructor
     Options() { reset(); }
@@ -522,18 +557,33 @@ class SPolyBnd
                                  arma::mat const& slopes,
                                  arma::vec const& shifts);
 
+  //! @brief Monomial <a>mon</a> in U arithmetic: the product of the basis
+  //! functions of the variables <a>var</a>. In the Chebyshev basis the basis
+  //! functions are Chebyshev operations, or come from their recurrence if
+  //! <a>expand</a>. The product of several basis functions is a chain of
+  //! binary products (Options::BILINEAR) or a single product of all of them
+  //! (Options::MULTILINEAR): in a DAG (U = mc::FFVar) the first is relaxed by
+  //! bilinear envelopes one after the other, over any ranges, and the second
+  //! by the envelopes of the multilinear term, which a polyhedral image has
+  //! for ranges centred at zero only -- those of the Chebyshev polynomials of
+  //! variables in [-1,1]
+  template <typename U>
+  static U monomial(t_mon const& mon, int const BASIS,
+                    std::map<KEY, U, COMP> const& var,
+                    bool const expand = false,
+                    int const product = Options::BILINEAR);
+
   //! @brief Add to <a>mapmon</a> the monomials of the polynomial with
   //! coefficient map <a>coefmon</a> that it does not hold yet, the constant
-  //! one aside, in U arithmetic: the product of the basis functions of the
-  //! variables <a>var</a>. In the Chebyshev basis the basis functions are
-  //! Chebyshev operations, or come from their recurrence if <a>expand</a>.
-  //! One map serves several polynomials in the same variables: in a DAG (U =
-  //! mc::FFVar), their monomials are shared
+  //! one aside, in U arithmetic (see monomial). One map serves several
+  //! polynomials in the same variables: in a DAG (U = mc::FFVar), their
+  //! monomials are shared
   template <typename C, typename U>
   static void monomials(std::map<t_mon, C, lt_mon> const& coefmon,
                         int const BASIS, std::map<KEY, U, COMP> const& var,
                         std::map<t_mon, U, lt_mon>& mapmon,
-                        bool const expand = false);
+                        bool const expand = false,
+                        int const product = Options::BILINEAR);
 
   //! @brief Append to the polyhedral image <a>img</a> the cuts that enclose
   //! the polyhedral variable <a>Res</a> of a function within <a>rem</a> of the
@@ -545,6 +595,93 @@ class SPolyBnd
       PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
       std::map<t_mon, double, lt_mon> const& coefmon,
       std::map<t_mon, PolVar<T>, lt_mon> const& mapmon);
+
+  //! @brief Options of the cuts for quadratic forms in the monomials
+  struct QuadOptions
+  {
+    //! @brief Constructor
+    QuadOptions() { reset(); }
+    //! @brief Reset the options to their default values
+    void
+    reset()
+    {
+      DCCUTS     = false;
+      DCTOL      = 1e-12;
+      DCMAXRATIO = 10.;
+      INF        = 1e30;
+    }
+    //! @brief Whether each separable part of a form with several terms is
+    //! given a variable and decomposed, by the eigenvalues of its matrix,
+    //! into a combination of squares of linear terms in the monomials
+    //! (difference of convex terms)
+    bool DCCUTS;
+    //! @brief Eigenvalue below which, relative to the largest one in
+    //! magnitude, a square gets no variable: its range goes into the
+    //! right-hand side
+    double DCTOL;
+    //! @brief Width of a square above which, relative to the width of the
+    //! part, the part is not decomposed
+    double DCMAXRATIO;
+    //! @brief Bound taken as infinite
+    double INF;
+  };
+
+  //! @brief Separable parts of the quadratic form <a>mat</a> in the
+  //! monomials: the terms that share a monomial, the constant one aside, are
+  //! in the same part. A form maps pairs of pointers to monomials to
+  //! coefficients, a pointer to the constant monomial for a linear or
+  //! constant term (the forms of CANON's mc::SQuad)
+  template <typename FORM>
+  static std::list<FORM> separate(FORM const& mat);
+
+  //! @brief Eigenvalue decomposition of the quadratic form <a>mat</a>: its
+  //! eigenvalues, each with the linear combination of the monomials whose
+  //! square it multiplies; empty if the decomposition fails
+  template <typename FORM>
+  static std::multimap<double, std::map<t_mon, double, lt_mon>> factorize(
+      FORM const& mat);
+
+  //! @brief Add the terms of the quadratic form <a>mat</a> in the monomials
+  //! to the cuts <a>cut1</a> and <a>cut2</a> of the polyhedral image
+  //! <a>img</a> -- those that are not null: the constant goes to their
+  //! right-hand sides, a monomial is its polyhedral variable in
+  //! <a>mapmon</a>, and a product of two monomials is a quadratic term of the
+  //! cuts where the image keeps such terms (its options AGGREG_LQ and
+  //! ALLOW_QUAD), or else an auxiliary variable with the cuts of a square or
+  //! of a bilinear term, kept in <a>mapprod</a> for the other forms of the
+  //! image. With opt.DCCUTS, see QuadOptions
+  template <typename FORM>
+  static void add_quadratic_terms(
+      PolImg<T>* img, FFOp const* pOp, FORM const& mat,
+      std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+      std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+          mapprod,
+      PolCut<T>* cut1, PolCut<T>* cut2 = nullptr,
+      QuadOptions const& opt = QuadOptions());
+
+  //! @brief Append to the polyhedral image <a>img</a> the cuts that enclose
+  //! the polyhedral variable <a>Res</a> of a function within <a>rem</a> of
+  //! the quadratic form <a>mat</a> in the monomials: an equality where the
+  //! bounds of <a>rem</a> are equal, two inequalities otherwise (see
+  //! add_quadratic_terms)
+  template <typename FORM>
+  static void add_quadratic_cuts(
+      PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
+      FORM const& mat, std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+      std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+          mapprod,
+      QuadOptions const& opt = QuadOptions());
+
+  //! @brief Append to the polyhedral image <a>img</a> the cut that compares
+  //! the quadratic form <a>mat</a> in the monomials with zero: <a>type</a>
+  //! is mc::PolCut<T>::EQ, LE or GE (see add_quadratic_terms)
+  template <typename FORM>
+  static void add_quadratic_cuts(
+      PolImg<T>* img, FFOp const* pOp, int const type, FORM const& mat,
+      std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+      std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+          mapprod,
+      QuadOptions const& opt = QuadOptions());
   /** @} */
 
  private:
@@ -608,6 +745,41 @@ class SPolyBnd
     else
       return Op<C>::u(coef);
   }
+
+  //! @brief Polyhedral variable of a monomial
+  static PolVar<T> const&
+  _monvar(std::map<t_mon, PolVar<T>, lt_mon> const& mapmon, t_mon const& mon)
+  {
+    auto it = mapmon.find(mon);
+    if (it == mapmon.end()) throw Exceptions(Exceptions::NOMON);
+    return it->second;
+  }
+
+  //! @brief Monomial in U arithmetic, with the Chebyshev polynomials already
+  //! computed by their recurrence in <a>recur</a>
+  template <typename U>
+  static U _monomial(t_mon const& mon, int const BASIS,
+                     std::map<KEY, U, COMP> const& var, bool const expand,
+                     int const product,
+                     std::map<KEY, std::vector<U>, COMP>& recur);
+
+  //! @brief Terms of a quadratic form added to cuts, without decomposition
+  template <typename FORM>
+  static void _add_quadratic_terms(
+      PolImg<T>* img, FORM const& mat,
+      std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+      std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+          mapprod,
+      PolCut<T>* cut1, PolCut<T>* cut2);
+
+  //! @brief Range of a quadratic form from those of its monomials
+  template <typename FORM>
+  static T _range_quadratic(FORM const& mat,
+                            std::map<t_mon, PolVar<T>, lt_mon> const& mapmon);
+
+  //! @brief Range of a linear combination of monomials
+  static T _range_linear(std::map<t_mon, double, lt_mon> const& lin,
+                         std::map<t_mon, PolVar<T>, lt_mon> const& mapmon);
 
   //! @brief Bound in U arithmetic of the basis function of order <a>ord</a>,
   //! 1 or 2, in a variable in [-1,1]
@@ -1600,18 +1772,14 @@ SPolyBnd<T, KEY, COMP>::add_bernstein_cuts(
 }
 
 template <typename T, typename KEY, typename COMP>
-template <typename C, typename U>
-inline void
-SPolyBnd<T, KEY, COMP>::monomials(std::map<t_mon, C, lt_mon> const& coefmon,
-                                  int const BASIS,
+template <typename U>
+inline U
+SPolyBnd<T, KEY, COMP>::_monomial(t_mon const& mon, int const BASIS,
                                   std::map<KEY, U, COMP> const& var,
-                                  std::map<t_mon, U, lt_mon>& mapmon,
-                                  bool const expand)
+                                  bool const expand, int const product,
+                                  std::map<KEY, std::vector<U>, COMP>& recur)
 {
-  _check(BASIS);
-
   // Chebyshev polynomials of a variable by their recurrence, as far as needed
-  std::map<KEY, std::vector<U>, COMP> recur;
   auto cheb = [&](KEY const& key, U const& x, unsigned const ord) -> U const&
   {
     std::vector<U>& B = recur[key];
@@ -1631,26 +1799,60 @@ SPolyBnd<T, KEY, COMP>::monomials(std::map<t_mon, C, lt_mon> const& coefmon,
   };
 
   std::vector<U> factors;
+  factors.reserve(mon.expr.size());
+  for (auto const& [key, ord] : mon.expr)
+  {
+    auto it = var.find(key);
+    if (it == var.end()) throw Exceptions(Exceptions::NOVAR);
+    if (ord == 1)
+      factors.push_back(it->second);
+    else if (BASIS != Options::CHEB)
+      factors.push_back(Op<U>::pow(it->second, (int)ord));
+    else if (expand)
+      factors.push_back(cheb(key, it->second, ord));
+    else
+      factors.push_back(Op<U>::cheb(it->second, ord));
+  }
+  if (factors.empty()) return U(1.);
+  if (factors.size() == 1) return factors[0];
+
+  // One product of all the basis functions
+  if (product == Options::MULTILINEAR)
+    return Op<U>::prod(factors.size(), factors.data());
+
+  // Chain of binary products
+  U prod = factors[0];
+  for (size_t i = 1; i < factors.size(); ++i) prod *= factors[i];
+  return prod;
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename U>
+inline U
+SPolyBnd<T, KEY, COMP>::monomial(t_mon const& mon, int const BASIS,
+                                 std::map<KEY, U, COMP> const& var,
+                                 bool const expand, int const product)
+{
+  _check(BASIS);
+  std::map<KEY, std::vector<U>, COMP> recur;
+  return _monomial(mon, BASIS, var, expand, product, recur);
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename C, typename U>
+inline void
+SPolyBnd<T, KEY, COMP>::monomials(std::map<t_mon, C, lt_mon> const& coefmon,
+                                  int const BASIS,
+                                  std::map<KEY, U, COMP> const& var,
+                                  std::map<t_mon, U, lt_mon>& mapmon,
+                                  bool const expand, int const product)
+{
+  _check(BASIS);
+  std::map<KEY, std::vector<U>, COMP> recur;
   for (auto const& [mon, coef] : coefmon)
   {
     if (!mon.tord || mapmon.count(mon)) continue;
-    factors.clear();
-    for (auto const& [key, ord] : mon.expr)
-    {
-      auto it = var.find(key);
-      if (it == var.end()) throw Exceptions(Exceptions::NOVAR);
-      if (ord == 1)
-        factors.push_back(it->second);
-      else if (BASIS != Options::CHEB)
-        factors.push_back(Op<U>::pow(it->second, (int)ord));
-      else if (expand)
-        factors.push_back(cheb(key, it->second, ord));
-      else
-        factors.push_back(Op<U>::cheb(it->second, ord));
-    }
-    mapmon.emplace(mon, factors.size() == 1
-                            ? factors[0]
-                            : Op<U>::prod(factors.size(), factors.data()));
+    mapmon.emplace(mon, _monomial(mon, BASIS, var, expand, product, recur));
   }
 }
 
@@ -1691,6 +1893,382 @@ SPolyBnd<T, KEY, COMP>::add_monomial_cuts(
     img->add_cut(pOp, PolCut<T>::LE, -l - cst, vMon.size(), vMon.data(),
                  vCoef.data(), Res, -1.);
   }
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline std::list<FORM>
+SPolyBnd<T, KEY, COMP>::separate(FORM const& mat)
+{
+  // Whether an entry shares a monomial, the constant one aside, with a term
+  auto isconnected = [](typename FORM::key_type const& entry, FORM const& sub)
+  {
+    for (auto const& [ijmon, coef] : sub)
+    {
+      if (entry.first->tord &&
+          (entry.first == ijmon.first || entry.first == ijmon.second))
+        return true;
+      if (entry.second->tord &&
+          (entry.second == ijmon.first || entry.second == ijmon.second))
+        return true;
+    }
+    return false;
+  };
+
+  std::list<FORM> submat;
+  for (auto const& [ijmon, coef] : mat)
+  {
+    auto itsubmat = submat.end();
+    // Search connections between entry <a>ijmon</a> and existing terms
+    for (auto it = submat.begin(); it != submat.end();)
+    {
+      // not connected to term
+      if (!isconnected(ijmon, *it))
+      {
+        ++it;
+      }
+      // merge terms if more than one connection
+      else if (itsubmat != submat.end())
+      {
+        itsubmat->insert(it->begin(), it->end());
+        it = submat.erase(it);
+      }
+      // first connection to term
+      else
+      {
+        (*it)[ijmon] = coef;
+        itsubmat     = it;
+        ++it;
+      }
+    }
+    if (itsubmat != submat.end()) continue;
+    // Create new independent term if no connections
+    submat.push_back(FORM());
+    submat.back()[ijmon] = coef;
+  }
+  return submat;
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline std::multimap<double,
+                     std::map<typename SPolyBnd<T, KEY, COMP>::t_mon, double,
+                              typename SPolyBnd<T, KEY, COMP>::lt_mon>>
+SPolyBnd<T, KEY, COMP>::factorize(FORM const& mat)
+{
+  std::multimap<double, std::map<t_mon, double, lt_mon>> eigdec;
+
+  // Populate sparse symmetric coefficient matrix
+  std::map<t_mon, unsigned, lt_mon> indexmap;
+  unsigned index = 0;
+  for (auto const& [ijmon, coef] : mat)
+  {
+    auto itimon = indexmap.find(*ijmon.first);
+    if (itimon == indexmap.end())
+    {
+      itimon = indexmap.insert(std::make_pair(*ijmon.first, index++)).first;
+    }
+    if (ijmon.first != ijmon.second)
+    {
+      auto itjmon = indexmap.find(*ijmon.second);
+      if (itjmon == indexmap.end())
+        itjmon = indexmap.insert(std::make_pair(*ijmon.second, index++)).first;
+    }
+  }
+
+  arma::mat coefmat(indexmap.size(), indexmap.size(), arma::fill::zeros);
+  for (auto const& [ijmon, coef] : mat)
+  {
+    auto itimon = indexmap.find(*ijmon.first);
+    auto itjmon = indexmap.find(*ijmon.second);
+    if (itimon->second == itjmon->second)
+      coefmat(itimon->second, itjmon->second) = coef;
+    else
+      coefmat(itimon->second, itjmon->second) =
+          coefmat(itjmon->second, itimon->second) = 0.5 * coef;
+  }
+
+  // Perform eigenvalue decomposition
+  arma::vec eigval;
+  arma::mat eigvec;
+  if (!eig_sym(eigval, eigvec, coefmat)) return eigdec;
+
+  // Populate decomposition map
+  for (unsigned i = 0; i < eigval.n_elem; ++i)
+  {
+    std::map<t_mon, double, lt_mon> eigterm;
+    for (auto const& [mon, index] : indexmap) eigterm[mon] = eigvec(index, i);
+    eigdec.insert(std::make_pair(eigval(i), eigterm));
+  }
+  return eigdec;
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline T
+SPolyBnd<T, KEY, COMP>::_range_quadratic(
+    FORM const& mat, std::map<t_mon, PolVar<T>, lt_mon> const& mapmon)
+{
+  T range = 0.;
+  for (auto const& [ijmon, coef] : mat)
+  {
+    // Constant term
+    if (!ijmon.first->tord && !ijmon.second->tord) range += coef;
+    // Linear term
+    else if (!ijmon.first->tord)
+      range += _monvar(mapmon, *ijmon.second).range() * coef;
+    else if (!ijmon.second->tord)
+      range += _monvar(mapmon, *ijmon.first).range() * coef;
+    // Quadratic term
+    else
+      range += _monvar(mapmon, *ijmon.first).range() *
+               _monvar(mapmon, *ijmon.second).range() * coef;
+  }
+  return range;
+}
+
+template <typename T, typename KEY, typename COMP>
+inline T
+SPolyBnd<T, KEY, COMP>::_range_linear(
+    std::map<t_mon, double, lt_mon> const& lin,
+    std::map<t_mon, PolVar<T>, lt_mon> const& mapmon)
+{
+  T range = 0.;
+  for (auto const& [mon, coef] : lin)
+  {
+    if (!mon.tord)
+      range += coef;
+    else
+      range += _monvar(mapmon, mon).range() * coef;
+  }
+  return range;
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline void
+SPolyBnd<T, KEY, COMP>::_add_quadratic_terms(
+    PolImg<T>* img, FORM const& mat,
+    std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+    std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+        mapprod,
+    PolCut<T>* cut1, PolCut<T>* cut2)
+{
+  for (auto const& [ijmon, coef] : mat)
+  {
+    // Constant term
+    if (!ijmon.first->tord && !ijmon.second->tord)
+    {
+      if (cut1) cut1->rhs() -= coef;
+      if (cut2) cut2->rhs() -= coef;
+    }
+    // Linear term
+    else if (!ijmon.first->tord)
+    {
+      PolVar<T> const& Xmon = _monvar(mapmon, *ijmon.second);
+      if (cut1) cut1->append(Xmon, coef);
+      if (cut2) cut2->append(Xmon, coef);
+    }
+    else if (!ijmon.second->tord)
+    {
+      PolVar<T> const& Xmon = _monvar(mapmon, *ijmon.first);
+      if (cut1) cut1->append(Xmon, coef);
+      if (cut2) cut2->append(Xmon, coef);
+    }
+    // Quadratic term kept in the cuts
+    else if (img->options.AGGREG_LQ && img->options.ALLOW_QUAD)
+    {
+      PolVar<T> const& Xmon1 = _monvar(mapmon, *ijmon.first);
+      PolVar<T> const& Xmon2 = _monvar(mapmon, *ijmon.second);
+      if (cut1) cut1->append(Xmon1, Xmon2, coef);
+      if (cut2) cut2->append(Xmon1, Xmon2, coef);
+    }
+    // Quadratic term as an auxiliary variable: search for the pair, and
+    // append it with the cuts of a square or of a product if it is new
+    else
+    {
+      auto itijmon = mapprod.find(ijmon);
+      if (itijmon == mapprod.end())
+      {
+        PolVar<T> const& Xmon1 = _monvar(mapmon, *ijmon.first);
+        if (ijmon.first == ijmon.second)
+        {
+          PolVar<T> POLprod(img, Op<T>::sqr(Xmon1.range()), true);
+          img->append_cuts_SQR(POLprod, Xmon1);
+          itijmon = (mapprod.insert(std::make_pair(ijmon, POLprod))).first;
+        }
+        else
+        {
+          PolVar<T> const& Xmon2 = _monvar(mapmon, *ijmon.second);
+          PolVar<T> POLprod(img, Xmon1.range() * Xmon2.range(), true);
+          img->append_cuts_TIMES(POLprod, Xmon1, Xmon2);
+          itijmon = (mapprod.insert(std::make_pair(ijmon, POLprod))).first;
+        }
+      }
+      PolVar<T> const POLprod = itijmon->second;
+      if (cut1) cut1->append(POLprod, coef);
+      if (cut2) cut2->append(POLprod, coef);
+    }
+  }
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline void
+SPolyBnd<T, KEY, COMP>::add_quadratic_terms(
+    PolImg<T>* img, FFOp const* pOp, FORM const& mat,
+    std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+    std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+        mapprod,
+    PolCut<T>* cut1, PolCut<T>* cut2, QuadOptions const& opt)
+{
+  // DC decomposition not required
+  if (!opt.DCCUTS)
+    return _add_quadratic_terms(img, mat, mapmon, mapprod, cut1, cut2);
+
+  // DC decomposition required
+  for (auto const& matsep : separate(mat))
+  {
+    // Append monomial if single term
+    if (matsep.size() == 1)
+    {
+      _add_quadratic_terms(img, matsep, mapmon, mapprod, cut1, cut2);
+      continue;
+    }
+
+    // Eigenvalue decomposition: matsep = sum of eigval * eigterm^2; no DC cut
+    // if it fails
+    auto const eigdec = factorize(matsep);
+    if (eigdec.empty())
+    {
+      _add_quadratic_terms(img, matsep, mapmon, mapprod, cut1, cut2);
+      continue;
+    }
+
+    // An eigen-term whose eigenvalue is negligible against the largest one in
+    // magnitude is not given a variable and cuts: its range goes into the
+    // right-hand side of the DC cut
+    double const eigtol =
+        opt.DCTOL * std::max(std::fabs(eigdec.cbegin()->first),
+                             std::fabs(eigdec.crbegin()->first));
+
+    // No DC cut either if a retained eigen-term varies over a range much
+    // wider than the form: the decomposition then cancels out wide terms, and
+    // its cuts would hardly be tighter than the bounds of the form while
+    // making the relaxation badly scaled
+    T const rangesep      = _range_quadratic(matsep, mapmon);
+    double const maxwidth = opt.DCMAXRATIO * Op<T>::diam(rangesep);
+    bool wide             = false;
+    for (auto const& [eigval, eigterm] : eigdec)
+    {
+      if (std::fabs(eigval) < eigtol) continue;
+      if (std::fabs(eigval) *
+              Op<T>::diam(Op<T>::sqr(_range_linear(eigterm, mapmon))) <=
+          maxwidth)
+        continue;
+      wide = true;  // also if a width is not a number
+      break;
+    }
+    if (wide)
+    {
+      _add_quadratic_terms(img, matsep, mapmon, mapprod, cut1, cut2);
+      continue;
+    }
+
+    // Introduce auxiliary variable in cuts and new auxiliary cut
+    PolVar<T> POLsep(img, rangesep, true);
+    if (cut1) cut1->append(POLsep, 1.);
+    if (cut2) cut2->append(POLsep, 1.);
+    PolCut<T>* cutR = *img->add_cut(pOp, PolCut<T>::EQ, 0., POLsep, -1.);
+    _add_quadratic_terms(img, matsep, mapmon, mapprod, cutR, nullptr);
+    T rangeneg(0.);
+    for (auto const& [eigval, eigterm] : eigdec)
+      if (eigval != 0. && std::fabs(eigval) < eigtol)
+        rangeneg += eigval * Op<T>::sqr(_range_linear(eigterm, mapmon));
+    double const negL = Op<T>::l(rangeneg), negU = Op<T>::u(rangeneg);
+
+    // Introduce auxiliary cuts for DC factorization: POLsep = sum of retained
+    // terms + neglected terms, an equality if nothing is neglected and
+    // otherwise the sides with a finite bound
+    PolCut<T>*cutDC1 = nullptr, *cutDC2 = nullptr;
+    if (negL == 0. && negU == 0.)
+      cutDC1 = *img->add_cut(pOp, PolCut<T>::EQ, 0., POLsep, -1.);
+    else
+    {
+      if (negU < opt.INF)
+        cutDC1 = *img->add_cut(pOp, PolCut<T>::GE, -negU, POLsep, -1.);
+      if (negL > -opt.INF)
+        cutDC2 = *img->add_cut(pOp, PolCut<T>::LE, -negL, POLsep, -1.);
+    }
+    if (!cutDC1 && !cutDC2) continue;
+
+    for (auto const& [eigval, eigterm] : eigdec)
+    {
+      if (std::fabs(eigval) < eigtol) continue;
+
+      // New auxiliary variable and cut for linear combination of monomials
+      PolCut<T>* cutEV = *img->add_cut(pOp, PolCut<T>::EQ, 0.);
+      T rangeEV        = 0.;
+      for (auto const& [mon, coef] : eigterm)
+      {
+        if (!mon.tord)
+        {
+          rangeEV += coef;
+          cutEV->rhs() -= coef;
+          continue;
+        }
+        PolVar<T> const& POLmon = _monvar(mapmon, mon);
+        rangeEV += POLmon.range() * coef;
+        cutEV->append(POLmon, coef);
+      }
+      PolVar<T> POLEV(img, rangeEV, true);
+      cutEV->append(POLEV, -1.);
+
+      // New auxiliary variable and cut for square term
+      PolVar<T> POLEVSQ(img, Op<T>::sqr(rangeEV), true);
+      img->append_cuts_SQR(POLEVSQ, POLEV);
+      if (cutDC1) cutDC1->append(POLEVSQ, eigval);
+      if (cutDC2) cutDC2->append(POLEVSQ, eigval);
+    }
+  }
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline void
+SPolyBnd<T, KEY, COMP>::add_quadratic_cuts(
+    PolImg<T>* img, FFOp const* pOp, PolVar<T> const& Res, T const& rem,
+    FORM const& mat, std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+    std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+        mapprod,
+    QuadOptions const& opt)
+{
+  // form - Res + r = 0, with r in rem
+  double const l = Op<T>::l(rem), u = Op<T>::u(rem);
+  PolCut<T>*cut1 = nullptr, *cut2 = nullptr;
+  if (l == u)
+    cut1 = *img->add_cut(pOp, PolCut<T>::EQ, -l + 0., Res, -1.);
+  else
+  {
+    cut1 = *img->add_cut(pOp, PolCut<T>::LE, -l, Res, -1.);
+    cut2 = *img->add_cut(pOp, PolCut<T>::GE, -u, Res, -1.);
+  }
+  add_quadratic_terms(img, pOp, mat, mapmon, mapprod, cut1, cut2, opt);
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename FORM>
+inline void
+SPolyBnd<T, KEY, COMP>::add_quadratic_cuts(
+    PolImg<T>* img, FFOp const* pOp, int const type, FORM const& mat,
+    std::map<t_mon, PolVar<T>, lt_mon> const& mapmon,
+    std::map<typename FORM::key_type, PolVar<T>, typename FORM::key_compare>&
+        mapprod,
+    QuadOptions const& opt)
+{
+  PolCut<T>* cut =
+      *img->add_cut(pOp, static_cast<typename PolCut<T>::TYPE>(type), 0.);
+  add_quadratic_terms(img, pOp, mat, mapmon, mapprod, cut, nullptr, opt);
 }
 
 }  // namespace mc

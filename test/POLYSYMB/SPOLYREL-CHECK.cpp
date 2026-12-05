@@ -10,15 +10,21 @@
 // of them are zero or where a variable is at a point; the corner cuts as
 // data, which must hold on the graph of the polynomial and be the tangent
 // planes at the vertices of the box; the monomials in an arithmetic, shared
-// between polynomials; the cuts appended to a polyhedral image, Bernstein
-// and linear in the monomials, with a remainder; and the relaxation SCM of
-// the external operations, which is made of them: for an expression tree
-// through its sparse Chebyshev model (mc::FFEXTERN), and for sparse
-// polynomials from their own coefficients (mc::FFSPoly).
+// between polynomials, with their products as chains of bilinear terms or as
+// multilinear terms; the envelopes of a multilinear term in a polyhedral
+// image (mc::PolImg::append_cuts_PROD and the product operation of a DAG);
+// the cuts appended to a polyhedral image -- Bernstein, linear in the
+// monomials, and for quadratic forms in the monomials, with products as
+// quadratic terms or auxiliary variables and with the decomposition of a
+// form by its eigenvalues -- with a remainder; and the relaxation SCM of the
+// external operations, which is made of the Bernstein cuts: for an
+// expression tree through its sparse Chebyshev model (mc::FFEXTERN), and for
+// sparse polynomials from their own coefficients (mc::FFSPoly).
 //
 // The cuts are checked at points of the graph, where the auxiliary variables
-// of an image take known values: the scaled variables from the equalities
-// that define them, the monomials from the polynomial.
+// of an image take known values: the scaled variables and the linear terms
+// from the equalities that define them, the monomials and their products
+// from the polynomial.
 //
 // It exits non-zero when a check fails.
 //
@@ -534,10 +540,40 @@ struct Tally
   unsigned ncut = 0, nviol = 0, nopen = 0;
 };
 
-// Values of the auxiliaries that an equality defines from known values, then
-// the cuts that do not hold; nopen counts the cuts with an unknown variable
-static Tally
-tally(IMG const& img, std::map<t_key, double> val)
+// Left-hand side of a cut without the terms in the variable skip, and the
+// coefficient of that variable; false if another variable has no value
+static bool
+lhs(CUT const* cut, std::map<t_key, double> const& val, t_key const* skip,
+    double& sum, double& coefskip, double& scale)
+{
+  sum = coefskip = 0.;
+  for (unsigned j = 0; j < cut->nvar(); j++)
+  {
+    if (skip && key(cut->var()[j]) == *skip)
+    {
+      coefskip += cut->coef()[j];
+      continue;
+    }
+    auto it = val.find(key(cut->var()[j]));
+    if (it == val.end()) return false;
+    sum += cut->coef()[j] * it->second;
+    scale += std::fabs(cut->coef()[j] * it->second);
+  }
+  // quadratic terms: in variables with values
+  for (unsigned j = 0; j < cut->nqvar(); j++)
+  {
+    auto it1 = val.find(key(cut->qvar1()[j]));
+    auto it2 = val.find(key(cut->qvar2()[j]));
+    if (it1 == val.end() || it2 == val.end()) return false;
+    sum += cut->qcoef()[j] * it1->second * it2->second;
+    scale += std::fabs(cut->qcoef()[j] * it1->second * it2->second);
+  }
+  return true;
+}
+
+// Values of the auxiliaries that an equality defines from known values
+static void
+propagate(IMG const& img, std::map<t_key, double>& val)
 {
   for (bool more = true; more;)
   {
@@ -545,50 +581,44 @@ tally(IMG const& img, std::map<t_key, double> val)
     for (auto const* cut : img.Cuts())
     {
       if (cut->type() != CUT::EQ) continue;
+      // one linear variable without a value
       int unknown = -1;
-      double s    = cut->rhs();
       unsigned nu = 0;
       for (unsigned j = 0; j < cut->nvar(); j++)
-      {
-        auto it = val.find(key(cut->var()[j]));
-        if (it == val.end())
+        if (!val.count(key(cut->var()[j])))
         {
           unknown = j;
           ++nu;
         }
-        else
-          s -= cut->coef()[j] * it->second;
-      }
-      if (nu != 1 || cut->coef()[unknown] == 0.) continue;
-      val[key(cut->var()[unknown])] = s / cut->coef()[unknown];
-      more                          = true;
+      if (nu != 1) continue;
+      t_key const k = key(cut->var()[unknown]);
+      double sum, coef, scale = 0.;
+      if (!lhs(cut, val, &k, sum, coef, scale) || coef == 0.) continue;
+      val[k] = (cut->rhs() - sum) / coef;
+      more   = true;
     }
   }
+}
+
+// Cuts that do not hold at the values; nopen counts the cuts with a variable
+// that has no value
+static Tally
+tally(IMG const& img, std::map<t_key, double> val)
+{
+  propagate(img, val);
   Tally t;
   for (auto const* cut : img.Cuts())
   {
     ++t.ncut;
-    double lhs = 0., scale = 1. + std::fabs(cut->rhs());
-    bool known = true;
-    for (unsigned j = 0; j < cut->nvar() && known; j++)
-    {
-      auto it = val.find(key(cut->var()[j]));
-      if (it == val.end())
-        known = false;
-      else
-      {
-        lhs += cut->coef()[j] * it->second;
-        scale += std::fabs(cut->coef()[j] * it->second);
-      }
-    }
-    if (!known)
+    double sum, coef, scale = 1. + std::fabs(cut->rhs());
+    if (!lhs(cut, val, nullptr, sum, coef, scale))
     {
       ++t.nopen;
       continue;
     }
-    double const viol = (cut->type() == CUT::EQ   ? std::fabs(lhs - cut->rhs())
-                         : cut->type() == CUT::LE ? lhs - cut->rhs()
-                                                  : cut->rhs() - lhs);
+    double const viol = (cut->type() == CUT::EQ   ? std::fabs(sum - cut->rhs())
+                         : cut->type() == CUT::LE ? sum - cut->rhs()
+                                                  : cut->rhs() - sum);
     if (viol > 1e-9 * scale) ++t.nviol;
   }
   return t;
@@ -598,8 +628,9 @@ tally(IMG const& img, std::map<t_key, double> val)
 static I
 zrange(IMG const& img, std::map<t_key, double> val, POLV const& Z)
 {
-  // the scaled auxiliaries first
-  val[key(Z)] = 0.;
+  // the auxiliaries that do not depend on z first
+  t_key const kz = key(Z);
+  val.erase(kz);
   for (bool more = true; more;)
   {
     more = false;
@@ -607,44 +638,32 @@ zrange(IMG const& img, std::map<t_key, double> val, POLV const& Z)
     {
       if (cut->type() != CUT::EQ) continue;
       int unknown = -1;
-      double s    = cut->rhs();
       unsigned nu = 0;
+      bool hasz   = false;
       for (unsigned j = 0; j < cut->nvar(); j++)
       {
-        auto it = val.find(key(cut->var()[j]));
-        if (it == val.end())
+        if (key(cut->var()[j]) == kz)
+          hasz = true;
+        else if (!val.count(key(cut->var()[j])))
         {
           unknown = j;
           ++nu;
         }
-        else
-          s -= cut->coef()[j] * it->second;
       }
-      if (nu != 1 || cut->coef()[unknown] == 0.) continue;
-      val[key(cut->var()[unknown])] = s / cut->coef()[unknown];
-      more                          = true;
+      if (hasz || nu != 1) continue;
+      t_key const k = key(cut->var()[unknown]);
+      double sum, coef, scale = 0.;
+      if (!lhs(cut, val, &k, sum, coef, scale) || coef == 0.) continue;
+      val[k] = (cut->rhs() - sum) / coef;
+      more   = true;
     }
   }
-  val.erase(key(Z));
   double lo = -1e300, up = 1e300;
   for (auto const* cut : img.Cuts())
   {
-    double s = cut->rhs(), az = 0.;
-    bool known = true;
-    for (unsigned j = 0; j < cut->nvar() && known; j++)
-    {
-      if (key(cut->var()[j]) == key(Z))
-      {
-        az += cut->coef()[j];
-        continue;
-      }
-      auto it = val.find(key(cut->var()[j]));
-      if (it == val.end())
-        known = false;
-      else
-        s -= cut->coef()[j] * it->second;
-    }
-    if (!known || az == 0.) continue;
+    double sum, az, scale = 0.;
+    if (!lhs(cut, val, &kz, sum, az, scale) || az == 0.) continue;
+    double const s   = cut->rhs() - sum;
     bool const upper = (cut->type() == CUT::LE) == (az > 0.);
     if (cut->type() == CUT::EQ || upper) up = std::min(up, s / az);
     if (cut->type() == CUT::EQ || !upper) lo = std::max(lo, s / az);
@@ -824,6 +843,503 @@ check_image()
     {
       SP const R = P + V[1] * V[1] * V[1] * V[1];
       SPB::add_monomial_cuts(&img, nullptr, ZP, rem, R.mapmon(), polmon);
+    }
+    catch (SPB::Exceptions const& e)
+    {
+      ierr = e.ierr();
+    }
+    check("a monomial without a variable in the image is refused (NOMON)",
+          ierr == SPB::Exceptions::NOMON);
+  }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Envelopes of multilinear terms
+static void
+check_multilinear()
+{
+  std::cout << "\nEnvelopes of multilinear terms in a polyhedral image\n";
+  {
+    // product of m variables over boxes centred at zero
+    bool count = true, valid = true, exact = true, same = true;
+    for (unsigned m = 3; m <= 7; m++)
+    {
+      mc::FFGraph DAG;
+      std::vector<FV> X = DAG.add_vars(m);
+      std::vector<I> box;
+      for (unsigned i = 0; i < m; i++)
+        box.push_back(I(-1. - 0.25 * i, 1. + 0.25 * i));
+
+      // through the public method, and as the product operation of the DAG
+      IMG img, imgd;
+      std::vector<POLV> PX, PXd, PFd;
+      for (unsigned i = 0; i < m; i++)
+      {
+        PX.push_back(POLV(&img, X[i], box[i]));
+        PXd.push_back(POLV(&imgd, X[i], box[i]));
+      }
+      I range(1.);
+      for (unsigned i = 0; i < m; i++) range *= box[i];
+      POLV Z;
+      Z.set(&img, range, true);
+      img.append_cuts_PROD(Z, PX);
+      FV const F = prod(m, X.data());
+      DAG.eval({F}, PFd, X, PXd);
+      imgd.generate_cuts(PFd);
+
+      count      = count && img.Cuts().size() == (1u << m);
+      same       = same && imgd.Cuts().size() == img.Cuts().size();
+      unsigned s = 0;
+      for (auto const& x : points(box, 200))
+      {
+        double z = 1.;
+        std::map<t_key, double> val, vald;
+        for (unsigned i = 0; i < m; i++)
+        {
+          val[key(PX[i])]   = x[i];
+          vald[key(PXd[i])] = x[i];
+          z *= x[i];
+        }
+        I const R = zrange(img, val, Z), Rd = zrange(imgd, vald, PFd[0]);
+        valid = valid && encloses(R, I(z)) && encloses(Rd, I(z));
+        same  = same && std::fabs(R.l() - Rd.l()) < 1e-12 &&
+               std::fabs(R.u() - Rd.u()) < 1e-12;
+        if (s++ < (1u << m))
+          exact = exact && std::fabs(R.l() - z) < 1e-9 * (1. + std::fabs(z)) &&
+                  std::fabs(R.u() - z) < 1e-9 * (1. + std::fabs(z));
+      }
+    }
+    check(
+        "product of 3 to 7 variables over centred boxes: one cut per sign "
+        "vector, 8 to 128",
+        count);
+    check("the cuts hold on the graph, at the vertices and at random points",
+          valid);
+    check("they leave the product only at every vertex of the box", exact);
+    check("the product operation of a DAG has the same cuts", same);
+  }
+  {
+    // an even number of factors at a point where the two sides matter
+    mc::FFGraph DAG;
+    std::vector<FV> X = DAG.add_vars(4);
+    IMG img;
+    std::vector<POLV> PX;
+    for (unsigned i = 0; i < 4; i++) PX.push_back(POLV(&img, X[i], I(-1., 1.)));
+    POLV Z;
+    Z.set(&img, I(-1., 1.), true);
+    img.append_cuts_PROD(Z, PX);
+    std::map<t_key, double> val;
+    for (unsigned i = 0; i < 4; i++) val[key(PX[i])] = (i < 3 ? 1. : 0.);
+    I const R = zrange(img, val, Z);
+    check(
+        "x0*x1*x2*x3 on [-1,1]^4 at (1,1,1,0): the cuts leave the value 0 "
+        "only: " +
+            str(R),
+        std::fabs(R.l()) < 1e-12 && std::fabs(R.u()) < 1e-12);
+  }
+  {
+    // constants and operands at a point go into a scaling factor
+    mc::FFGraph DAG;
+    std::vector<FV> X = DAG.add_vars(4);
+    std::vector<I> const box{I(-2., 2.), I(0.5, 0.5), I(-1., 1.), I(-0.5, 0.5)};
+    IMG img;
+    std::vector<POLV> PX;
+    for (unsigned i = 0; i < 4; i++) PX.push_back(POLV(&img, X[i], box[i]));
+    std::vector<POLV> fac = PX;
+    fac.push_back(POLV(-3.));
+    POLV Z;
+    Z.set(&img, I(-1.5, 1.5), true);
+    img.append_cuts_PROD(Z, fac);
+    bool ok    = img.Cuts().size() == 8;
+    unsigned s = 0;
+    for (auto const& x : points(box, 100))
+    {
+      double const z = -3. * x[0] * x[1] * x[2] * x[3];
+      std::map<t_key, double> val;
+      for (unsigned i = 0; i < 4; i++) val[key(PX[i])] = x[i];
+      I const R = zrange(img, val, Z);
+      ok        = ok && encloses(R, I(z));
+      if (s++ < 16)
+        ok = ok && std::fabs(R.l() - z) < 1e-9 && std::fabs(R.u() - z) < 1e-9;
+    }
+    check(
+        "a constant operand and an operand at a point scale the term in the "
+        "three others: 8 cuts, valid, exact at the vertices",
+        ok);
+
+    // nothing left but constants
+    IMG img1;
+    POLV P1(&img1, X[1], I(0.5, 0.5)), Z1;
+    Z1.set(&img1, I(-2., 2.), true);
+    img1.append_cuts_PROD(Z1, {P1, POLV(-3.)});
+    I const R1 = zrange(img1, std::map<t_key, double>{{key(P1), 0.5}}, Z1);
+    check(
+        "operands that are all constants or at a point: the result is "
+        "their product",
+        img1.Cuts().size() == 1 && std::fabs(R1.l() + 1.5) < 1e-12 &&
+            std::fabs(R1.u() + 1.5) < 1e-12);
+
+    // range that is not centred
+    IMG img2;
+    std::vector<POLV> PY;
+    for (unsigned i = 0; i < 3; i++)
+      PY.push_back(POLV(&img2, X[i], I(-1., i ? 1. : 2.)));
+    POLV Z2;
+    Z2.set(&img2, I(-2., 2.), true);
+    int ierr = 0;
+    try
+    {
+      img2.append_cuts_PROD(Z2, PY);
+    }
+    catch (IMG::Exceptions& e)
+    {
+      ierr = e.ierr();
+    }
+    check(
+        "an operand whose range is not centred at zero is refused "
+        "(NOTALLOWED)",
+        ierr == IMG::Exceptions::NOTALLOWED);
+  }
+  {
+    // products of a monomial in a DAG: chain or single operation
+    mc::FFGraph DAG;
+    std::vector<FV> X = DAG.add_vars(4);
+    std::map<unsigned, FV> const Xm{{0, X[0]}, {1, X[1]}, {2, X[2]}, {3, X[3]}};
+    std::vector<double> const x{0.7, -1.3, 0.4, 1.1};
+    bool ok = true, structure = true, relax = true;
+    for (int basis : {0, 1})
+      for (int product :
+           {(int)SPB::Options::BILINEAR, (int)SPB::Options::MULTILINEAR})
+      {
+        SM const mon(
+            7, std::map<unsigned, unsigned>{{0, 2}, {1, 1}, {2, 3}, {3, 1}});
+        FV const F = SPB::monomial(mon, basis, Xm, false, product);
+        std::vector<double> dF;
+        DAG.eval({F}, dF, X, x);
+        ok =
+            ok && std::fabs(dF[0] -
+                            mon.eval(
+                                std::map<unsigned, double>{
+                                    {0, x[0]}, {1, x[1]}, {2, x[2]}, {3, x[3]}},
+                                basis)) < 1e-12;
+        unsigned nprod = 0, ntimes = 0;
+        for (auto const* op : DAG.subgraph(std::vector<FV>{F}).l_op)
+        {
+          if (op->type == mc::FFOp::PROD) ++nprod;
+          if (op->type == mc::FFOp::TIMES) ++ntimes;
+        }
+        structure = structure && (product == SPB::Options::MULTILINEAR
+                                      ? nprod == 1 && !ntimes
+                                      : !nprod && ntimes == 3);
+
+        // relaxation over [-1,1]^4, and over a box that is not centred:
+        // the chain only
+        for (bool centred : {true, false})
+        {
+          IMG img;
+          std::vector<POLV> PX, PF;
+          for (unsigned i = 0; i < 4; i++)
+            PX.push_back(POLV(&img, X[i], centred ? I(-1., 1.) : I(-0.5, 1.)));
+          bool thrown = false;
+          try
+          {
+            DAG.eval({F}, PF, X, PX);
+            img.generate_cuts(PF);
+          }
+          catch (IMG::Exceptions&)
+          {
+            thrown = true;
+          }
+          // the single product needs factors centred at zero: Chebyshev
+          // polynomials of variables in [-1,1], not the even powers
+          relax = relax && thrown == (product == SPB::Options::MULTILINEAR &&
+                                      (!centred || basis == 0));
+        }
+      }
+    check(
+        "a monomial in four variables in a DAG, both bases: the same value "
+        "as a chain of products or as one product",
+        ok);
+    check(
+        "  three binary products in the first case, one product operation "
+        "in the second",
+        structure);
+    check(
+        "  the image relaxes the chain over any box, and the single "
+        "product in the Chebyshev basis over [-1,1]^4, where its factors "
+        "are centred at zero",
+        relax);
+  }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Cuts for quadratic forms in the monomials
+
+// Quadratic forms as those of CANON's mc::SQuad: pairs of pointers to
+// monomials, the constant monomial for the linear and constant terms
+typedef std::pair<SM const*, SM const*> t_pair;
+struct lt_pair
+{
+  bool
+  operator()(t_pair const& a, t_pair const& b) const
+  {
+    mc::lt_SMon<> lt;
+    if (lt(*a.first, *b.first)) return true;
+    if (lt(*b.first, *a.first)) return false;
+    return lt(*a.second, *b.second);
+  }
+};
+typedef std::map<t_pair, double, lt_pair> t_form;
+typedef std::map<t_pair, POLV, lt_pair> t_prod;
+
+static void
+check_quadratic()
+{
+  std::cout << "\nCuts for quadratic forms in the monomials\n";
+  // monomials 1, x, y, w, x*y
+  std::set<SM, mc::lt_SMon<>> setmon;
+  SM const* const m1 = &*setmon.insert(SM()).first;
+  SM const* const mx = &*setmon.insert(SM(0u)).first;
+  SM const* const my = &*setmon.insert(SM(1u)).first;
+  SM const* const mw = &*setmon.insert(SM(2u)).first;
+  SM const* const mxy =
+      &*setmon.insert(SM(2, std::map<unsigned, unsigned>{{0, 1}, {1, 1}}))
+            .first;
+  std::vector<I> const box{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7)};
+
+  // p = 2 + 3x - y + 0.5 x^2 - 2 x*y + y*(xy);  q = x*y - (xy) + w^2 - w
+  t_form const P{{{m1, m1}, 2.},  {{m1, mx}, 3.},  {{m1, my}, -1.},
+                 {{mx, mx}, 0.5}, {{mx, my}, -2.}, {{my, mxy}, 1.}};
+  t_form const Q{
+      {{mx, my}, 1.}, {{m1, mxy}, -1.}, {{mw, mw}, 1.}, {{m1, mw}, -1.}};
+  auto pval = [](std::vector<double> const& x)
+  {
+    return 2. + 3. * x[0] - x[1] + 0.5 * x[0] * x[0] - 2. * x[0] * x[1] +
+           x[1] * x[0] * x[1];
+  };
+  auto qval = [](std::vector<double> const& x) { return x[2] * x[2] - x[2]; };
+
+  // image with the monomials as variables
+  struct Img
+  {
+    mc::FFGraph DAG;
+    std::vector<FV> X;
+    IMG img;
+    std::map<SM, POLV, mc::lt_SMon<>> mon;
+    t_prod prod;
+    Img(std::vector<I> const& box, bool const quad)
+    {
+      img.options.AGGREG_LQ  = quad;
+      img.options.ALLOW_QUAD = quad;
+      X                      = DAG.add_vars(3);
+      for (unsigned i = 0; i < 3; i++) mon[SM(i)] = POLV(&img, X[i], box[i]);
+      mon[SM(2, std::map<unsigned, unsigned>{{0, 1}, {1, 1}})].set(
+          &img, box[0] * box[1], true);
+    }
+    // values of the monomials and of the products that have a variable
+    std::map<t_key, double>
+    at(std::vector<double> const& x) const
+    {
+      std::map<unsigned, double> const xm{{0, x[0]}, {1, x[1]}, {2, x[2]}};
+      std::map<t_key, double> val;
+      for (auto const& [m, pv] : mon) val[key(pv)] = m.eval(xm, 0);
+      for (auto const& [ij, pv] : prod)
+        val[key(pv)] = ij.first->eval(xm, 0) * ij.second->eval(xm, 0);
+      return val;
+    }
+  };
+
+  for (bool quad : {false, true})
+  {
+    Img G(box, quad);
+    POLV ZP, ZQ;
+    ZP.set(&G.img, I(-20., 20.), true);
+    ZQ.set(&G.img, I(-20., 20.), true);
+    I const rem(-0.1, 0.2);
+    SPB::add_quadratic_cuts(&G.img, nullptr, ZP, rem, P, G.mon, G.prod);
+    size_t const nprodP = G.prod.size();
+    SPB::add_quadratic_cuts(&G.img, nullptr, ZQ, I(0.), Q, G.mon, G.prod);
+    unsigned nq = 0, nfun = 0;
+    for (auto const* cut : G.img.Cuts())
+    {
+      nq += cut->nqvar();
+      for (unsigned j = 0; j < cut->nvar(); j++)
+        if (key(cut->var()[j]) == key(ZP) || key(cut->var()[j]) == key(ZQ))
+          ++nfun;
+    }
+    if (quad)
+      check(
+          "products kept as quadratic terms where the image allows them: "
+          "no auxiliary variable, 2x3 and 2 quadratic terms, two "
+          "inequalities with a remainder and one equality without",
+          G.prod.empty() && nq == 8 && nfun == 3 && G.img.Cuts().size() == 3);
+    else
+      check(
+          "products as auxiliary variables: three for the first form, one "
+          "more for the second, which shares x*y",
+          nprodP == 3 && G.prod.size() == 4 && !nq && nfun == 3);
+    bool ok = true, exact = true;
+    for (auto const& x : points(box))
+    {
+      auto val     = G.at(x);
+      val[key(ZQ)] = qval(x);
+      I const RP   = zrange(G.img, val, ZP);
+      exact        = exact && std::fabs(RP.l() - (pval(x) - 0.1)) < 1e-10 &&
+              std::fabs(RP.u() - (pval(x) + 0.2)) < 1e-10;
+      val.erase(key(ZQ));
+      val[key(ZP)] = pval(x);
+      I const RQ   = zrange(G.img, val, ZQ);
+      exact        = exact && std::fabs(RQ.l() - qval(x)) < 1e-10 &&
+              std::fabs(RQ.u() - qval(x)) < 1e-10;
+      val[key(ZQ)]  = qval(x);
+      Tally const t = tally(G.img, val);
+      ok            = ok && !t.nviol && !t.nopen;
+    }
+    if (!quad)
+    {
+      // the auxiliary variables of the products have their own cuts: those
+      // of a square or of a bilinear term, exact at the vertices of the box
+      bool tied  = true;
+      unsigned s = 0;
+      for (auto const& x : points(box, 0))
+      {
+        std::map<unsigned, double> const xm{{0, x[0]}, {1, x[1]}, {2, x[2]}};
+        std::map<t_key, double> val;
+        for (auto const& [m, pv] : G.mon) val[key(pv)] = m.eval(xm, 0);
+        for (auto const& [ij, pv] : G.prod)
+        {
+          double const z = ij.first->eval(xm, 0) * ij.second->eval(xm, 0);
+          I const R      = zrange(G.img, val, pv);
+          tied           = tied && std::fabs(R.l() - z) < 1e-9 &&
+                 std::fabs(R.u() - z) < 1e-9;
+        }
+        ++s;
+      }
+      check(
+          "  each product variable is tied to its monomials: its cuts "
+          "leave the product only at the " +
+              std::to_string(s) + " vertices of the box",
+          tied);
+    }
+    check(std::string("  with the monomials") +
+              (quad ? "" : " and their products") +
+              " at their values, all the cuts hold and leave the value of "
+              "the form and its remainder",
+          ok && exact);
+  }
+  {
+    // the form compared with zero
+    Img G(box, true);
+    t_form const R{{{mx, my}, 1.}, {{m1, mxy}, -1.}};
+    t_form const S{{{mx, mx}, 1.}, {{mx, my}, -2.}, {{my, my}, 1.}};
+    SPB::add_quadratic_cuts(&G.img, nullptr, CUT::EQ, R, G.mon, G.prod);
+    SPB::add_quadratic_cuts(&G.img, nullptr, CUT::GE, S, G.mon, G.prod);
+    bool ok = G.img.Cuts().size() == 2;
+    for (auto const& x : points(box, 20))
+      ok = ok && !tally(G.img, G.at(x)).nviol;
+    auto bad                 = G.at({0.5, 0.5, 0.});
+    bad[key(G.mon.at(*mxy))] = 0.3;
+    check(
+        "a form compared with zero: the equality x*y - (xy) = 0 and the "
+        "inequality (x-y)^2 >= 0 hold at the values of the monomials, the "
+        "first not elsewhere",
+        ok && tally(G.img, bad).nviol == 1);
+  }
+  {
+    // separable parts and eigenvalues
+    t_form const F{{{mx, mx}, 1.}, {{mx, my}, 2.},  {{my, my}, 1.},
+                   {{mw, mw}, 3.}, {{m1, mw}, -1.}, {{m1, m1}, 4.}};
+    auto const parts = SPB::separate(F);
+    size_t nterm     = 0;
+    bool ok          = parts.size() == 3;
+    for (auto const& part : parts)
+    {
+      nterm += part.size();
+      for (auto const& [ij, c] : part) ok = ok && F.count(ij) && F.at(ij) == c;
+    }
+    check(
+        "separable parts: the terms in x and y, those in w, and the "
+        "constant",
+        ok && nterm == F.size());
+    t_form const E{{{mx, mx}, 1.}, {{mx, my}, 2.}, {{my, my}, 1.}};
+    auto const eig = SPB::factorize(E);
+    ok             = eig.size() == 2 && std::fabs(eig.begin()->first) < 1e-12 &&
+         std::fabs(eig.rbegin()->first - 2.) < 1e-12;
+    for (auto const& x : points(box, 20))
+    {
+      std::map<unsigned, double> const xm{{0, x[0]}, {1, x[1]}, {2, x[2]}};
+      double sum = 0.;
+      for (auto const& [lambda, lin] : eig)
+      {
+        double v = 0.;
+        for (auto const& [m, c] : lin) v += c * m.eval(xm, 0);
+        sum += lambda * v * v;
+      }
+      ok = ok && std::fabs(sum - (x[0] + x[1]) * (x[0] + x[1])) < 1e-12;
+    }
+    check(
+        "eigenvalues of x^2 + 2xy + y^2: 0 and 2, and the form is the "
+        "combination of the squares of their terms",
+        ok);
+  }
+  {
+    // decomposition by the eigenvalues
+    t_form const D{{{mx, mx}, 1.},
+                   {{mx, my}, 2.},
+                   {{my, my}, 1.},
+                   {{m1, mw}, -1.},
+                   {{m1, m1}, 0.5}};
+    auto dval = [](std::vector<double> const& x)
+    { return (x[0] + x[1]) * (x[0] + x[1]) - x[2] + 0.5; };
+    SPB::QuadOptions opt;
+    opt.DCCUTS = true;
+    Img G(box, true), G0(box, true);
+    POLV Z, Z0;
+    Z.set(&G.img, I(-20., 20.), true);
+    Z0.set(&G0.img, I(-20., 20.), true);
+    SPB::add_quadratic_cuts(&G.img, nullptr, Z, I(0.), D, G.mon, G.prod, opt);
+    SPB::add_quadratic_cuts(&G0.img, nullptr, Z0, I(0.), D, G0.mon, G0.prod);
+    bool ok = G0.img.Cuts().size() == 1 && G.img.Cuts().size() > 4 &&
+              G.img.Aux().size() == G0.img.Aux().size() + 3;
+    for (auto const& x : points(box))
+    {
+      // the part (x+y)^2 has a variable, the linear term x+y another, and
+      // its square a third: equalities give the first two, and the last
+      // from the cut of the decomposition
+      auto val      = G.at(x);
+      val[key(Z)]   = dval(x);
+      Tally const t = tally(G.img, val);
+      ok            = ok && !t.nviol && !t.nopen;
+    }
+    check(
+        "with the decomposition: a variable for the part (x+y)^2, one for "
+        "x+y and one for its square, and cuts that hold on the graph",
+        ok);
+
+    // a part whose squares are much wider than it is left as it is
+    SPB::QuadOptions wide = opt;
+    wide.DCMAXRATIO       = 1e-3;
+    Img G1(box, true);
+    POLV Z1;
+    Z1.set(&G1.img, I(-20., 20.), true);
+    SPB::add_quadratic_cuts(&G1.img, nullptr, Z1, I(0.), D, G1.mon, G1.prod,
+                            wide);
+    check(
+        "  no decomposition where the squares are wider than DCMAXRATIO "
+        "times the part",
+        G1.img.Cuts().size() == 1 &&
+            G1.img.Aux().size() == G0.img.Aux().size());
+  }
+  {
+    Img G(box, false);
+    SM const stranger(3, std::map<unsigned, unsigned>{{2, 3}});
+    t_form const N{{{m1, &stranger}, 1.}};
+    POLV Z;
+    Z.set(&G.img, I(-1., 1.), true);
+    int ierr = 0;
+    try
+    {
+      SPB::add_quadratic_cuts(&G.img, nullptr, Z, I(0.), N, G.mon, G.prod);
     }
     catch (SPB::Exceptions const& e)
     {
@@ -1206,6 +1722,8 @@ main()
   check_cuts();
   check_monomials();
   check_image();
+  check_multilinear();
+  check_quadratic();
   check_extern();
 
   std::cout << "\n"

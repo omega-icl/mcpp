@@ -2361,6 +2361,12 @@ class PolImg
   void _add_cuts_CHEB(const PolVar<T>* VarR, FFVar* pVar, const unsigned iOrd);
   //! @brief Append linear cuts for n-ary product
   void _add_cuts_PROD(PolVar<T> const* VarR, std::vector<FFVar*> const& vVar);
+  //! @brief Append linear cuts for the product of the constant <a>scalR</a>
+  //! with the variables <a>vPolVar</a>, whose ranges are centred at zero if
+  //! <a>isCen</a>: the envelopes of the multilinear term
+  void _add_cuts_PROD(PolVar<T> const* VarR,
+                      std::vector<PolVar<T>> const& vPolVar, double const scalR,
+                      bool const isCen, FFOp const* pOp);
   //! @brief Append linear cuts for exp function
   void _add_cuts_EXP(const PolVar<T>* VarR, FFVar* pVar);
   //! @brief Append linear cuts for log function
@@ -2411,9 +2417,6 @@ class PolImg
   //! @brief Append semi-linear cuts for binary max function with constant
   //! operand
   void _add_cuts_MAXF(PolVar<T> const* VarR, FFVar* pVar1, double const& Cst2);
-
-  //! @brief Increment index even subset
-  bool _subset_incr(const unsigned ntot, std::vector<unsigned>& ndx);
 
   //! @brief propagate linear-quadratic expressions backwards through polyhedral
   //! image
@@ -2871,6 +2874,14 @@ class PolImg
   //! auxiliary variable or a constant
   void append_cuts_SQR(PolVar<T> const& VarR, PolVar<T> const& Var1,
                        FFOp* pOp = nullptr);
+  //! @brief Append new relaxation cuts for multilinear term <a>VarR</a> =
+  //! product of <a>vVar</a>, where each operand is a DAG variable, an
+  //! auxiliary variable or a constant: the envelopes of the term over the
+  //! ranges of the operands, which must be centred at zero (an operand whose
+  //! range is a point is taken as a constant)
+  void append_cuts_PROD(PolVar<T> const& VarR,
+                        std::vector<PolVar<T>> const& vVar,
+                        FFOp* pOp = nullptr);
 
   //! @brief Erase cut with iterator <a>itcut</a> from set of cuts
   void
@@ -5134,24 +5145,6 @@ prod(const unsigned nVar, const PolVar<T>* pVar)
 }
 
 template <typename T>
-inline bool
-PolImg<T>::_subset_incr(const unsigned ntot, std::vector<unsigned>& ndx)
-{
-  auto rit = ndx.rbegin();
-  for (unsigned i = 0; rit != ndx.rend(); ++rit, i++)
-    if (*rit < ntot - i - 1)
-    {
-      (*rit)++;
-      return true;
-    }
-  if (ntot < ndx.size() + 2) return false;
-  for (unsigned i = 0; i < ndx.size(); i++) ndx.at(i) = i;
-  ndx.push_back(ndx.size());
-  ndx.push_back(ndx.size());
-  return true;
-}
-
-template <typename T>
 inline void
 PolImg<T>::_add_cuts_PROD(PolVar<T> const* VarR,
                           std::vector<FFVar*> const& vVar)
@@ -5169,8 +5162,8 @@ PolImg<T>::_add_cuts_PROD(PolVar<T> const* VarR,
   }
 
   std::vector<PolVar<T>> vPolVar;
-  double scalR = 1., radR = 1.;
-  double isCen = true;
+  double scalR = 1.;
+  bool isCen   = true;
   auto it      = vVar.begin();
   for (unsigned i = 0; it != vVar.end(); ++it, i++)
   {
@@ -5190,44 +5183,100 @@ PolImg<T>::_add_cuts_PROD(PolVar<T> const* VarR,
     }
     vPolVar.push_back(*(itVar->second));
     if (!isequal(Op<T>::mid(itVar->second->_range), 0.)) isCen = false;
-    radR *= Op<T>::u(itVar->second->_range);
   }
 #ifdef MC__POLIMG_DEBUG_PROD
   std::cout << "CENTERED:" << (isCen ? "Y" : "N") << std::endl;
 #endif
 
+  _add_cuts_PROD(VarR, vPolVar, scalR, isCen, VarR->_var->opdef().first);
+}
+
+template <typename T>
+inline void
+PolImg<T>::append_cuts_PROD(PolVar<T> const& VarR,
+                            std::vector<PolVar<T>> const& vVar, FFOp* pOp)
+{
+  std::vector<PolVar<T>> vPolVar;
+  double scalR = 1.;
+  bool isCen   = true;
+  for (auto const& Var : vVar)
+  {
+    // Detect constant operands
+    double cst            = 0.;
+    PolVar<T> const* pVar = _find_operand(Var, cst);
+    if (!pVar)
+    {
+      scalR *= cst;
+      continue;
+    }
+    if (isequal(Op<T>::diam(pVar->_range), 0.))
+    {
+      scalR *= Op<T>::mid(pVar->_range);
+      continue;
+    }
+    vPolVar.push_back(*pVar);
+    if (!isequal(Op<T>::mid(pVar->_range), 0.)) isCen = false;
+  }
+
+  _add_cuts_PROD(&VarR, vPolVar, scalR, isCen, pOp);
+}
+
+// Envelopes of the multilinear term z = scal * x_1 * ... * x_m over a box
+// centred at zero, x_i in [-r_i,r_i]. With t_i = x_i/r_i and w =
+// z/(scal*r_1*...*r_m), the hull of w = t_1*...*t_m over [-1,1]^m has one
+// facet per sign vector s in {-1,1}^m,
+//   sigma * w >= sum_i s_i * t_i - (m-1),  sigma = s_1*...*s_m,
+// tight at the vertices that differ from s in at most one entry. With c_i =
+// 1/r_i for i in a subset S and -1/r_i otherwise:
+//   sum_i c_i x_i + w <= m-1   where m-|S| is odd  (upper bounds on w)
+//   sum_i c_i x_i + w >= 1-m   where |S| is even   (lower bounds on w)
+template <typename T>
+inline void
+PolImg<T>::_add_cuts_PROD(PolVar<T> const* VarR,
+                          std::vector<PolVar<T>> const& vPolVar,
+                          double const scalR, bool const isCen, FFOp const* pOp)
+{
   // Case: Zero scaling factor in multilinear term
   if (isequal(scalR, 0.))
   {
-    add_cut(VarR->_var->opdef().first, PolCut<T>::EQ, 0., *VarR, 1.);
+    add_cut(pOp, PolCut<T>::EQ, 0., *VarR, 1.);
+    return;
+  }
+
+  // Case: No operand left
+  size_t const nVar = vPolVar.size();
+  if (!nVar)
+  {
+    add_cut(pOp, PolCut<T>::EQ, scalR, *VarR, 1.);
     return;
   }
 
   // Case: Non-centered multilinear term
-  if (!isCen)
-  {
-    throw Exceptions(Exceptions::NOTALLOWED);
-    //    for( unsigned i=0; i<vPolVar.size(); i++ ){
-    //    PolVar<T>* auxVar = _append_aux( Op<T>::pow( itVar1->second->_range,
-    //    iExp ), true ); _add_cuts_TIMES( const PolVar<T>*VarR, FFVar*pVar1,
-    //    FFVar*pVar2 )
-  }
+  if (!isCen) throw Exceptions(Exceptions::NOTALLOWED);
 
   // Case: Centered multilinear term
-  std::vector<double> cPolVar(vPolVar.size());
-  for (std::vector<unsigned> ndxCut;;)
+  double radR = 1.;
+  for (auto const& PolVari : vPolVar) radR *= Op<T>::u(PolVari._range);
+  double const coefR = 1. / (scalR * radR);
+
+  // Subsets by increasing size, those of a size in lexicographic order
+  std::vector<double> cPolVar(nVar);
+  for (size_t nCut = 0; nCut <= nVar; ++nCut)
   {
+    bool const upper = (nVar - nCut) % 2, lower = !(nCut % 2);
+    if (!upper && !lower) continue;
+    std::vector<size_t> ndxCut(nCut);
+    for (size_t k = 0; k < nCut; ++k) ndxCut[k] = k;
+    for (;;)
+    {
 #ifdef MC__POLIMG_DEBUG_PROD
-    std::cout << "{";
-    for (auto&& idx : ndxCut) std::cout << " " << idx;
-    std::cout << " }\n";
+      std::cout << "{";
+      for (auto&& idx : ndxCut) std::cout << " " << idx;
+      std::cout << " }\n";
 #endif
-    // Subscase: Odd-sized multilinear term
-    if (vPolVar.size() % 2)
-    {
-      for (unsigned i = 0, k = 0; i < vPolVar.size(); i++)
+      for (size_t i = 0, k = 0; i < nVar; i++)
       {
-        if (ndxCut.size() > k && ndxCut[k] == i)
+        if (k < nCut && ndxCut[k] == i)
         {
           cPolVar[i] = 1. / Op<T>::u(vPolVar[i]._range);
           k++;
@@ -5235,40 +5284,21 @@ PolImg<T>::_add_cuts_PROD(PolVar<T> const* VarR,
         else
           cPolVar[i] = -1. / Op<T>::u(vPolVar[i]._range);
       }
-      add_cut(VarR->_var->opdef().first, PolCut<T>::LE, vPolVar.size() - 1.,
-              vPolVar.size(), vPolVar.data(), cPolVar.data(), *VarR,
-              1. / (scalR * radR));
-      add_cut(VarR->_var->opdef().first, PolCut<T>::GE, 1. - vPolVar.size(),
-              vPolVar.size(), vPolVar.data(), cPolVar.data(), *VarR,
-              1. / (scalR * radR));
+      if (upper)
+        add_cut(pOp, PolCut<T>::LE, nVar - 1., nVar, vPolVar.data(),
+                cPolVar.data(), *VarR, coefR);
+      if (lower)
+        add_cut(pOp, PolCut<T>::GE, 1. - nVar, nVar, vPolVar.data(),
+                cPolVar.data(), *VarR, coefR);
+
+      // Next subset of this size
+      size_t k = nCut;
+      while (k > 0 && ndxCut[k - 1] == nVar - nCut + k - 1) --k;
+      if (!k) break;
+      ++ndxCut[k - 1];
+      for (; k < nCut; ++k) ndxCut[k] = ndxCut[k - 1] + 1;
     }
-    // Subscase: Even-sized multilinear term
-    else
-    {
-      for (unsigned i = 0, k = 0; i < vPolVar.size(); i++)
-      {
-        if (ndxCut.size() > k && ndxCut[k] == i)
-        {
-          cPolVar[i] = 1. / Op<T>::u(vPolVar[i]._range);
-          k++;
-        }
-        else
-          cPolVar[i] = -1. / Op<T>::u(vPolVar[i]._range);
-      }
-      add_cut(VarR->_var->opdef().first, PolCut<T>::GE, 1. - vPolVar.size(),
-              vPolVar.size(), vPolVar.data(), cPolVar.data(), *VarR,
-              -1. / (scalR * radR));
-      add_cut(VarR->_var->opdef().first, PolCut<T>::GE, 1. - vPolVar.size(),
-              vPolVar.size(), vPolVar.data(), cPolVar.data(), *VarR,
-              1. / (scalR * radR));
-    }
-    // Generate next index set
-    if (!_subset_incr(vPolVar.size(), ndxCut)) break;
   }
-#ifdef MC__POLIMG_DEBUG_PROD
-  std::cout << "vVar: " << vVar.size() << "  vPolVar: " << vPolVar.size()
-            << std::endl;
-#endif
 }
 
 template <typename T>
