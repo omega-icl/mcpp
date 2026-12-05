@@ -16,7 +16,7 @@
 #include "ffdagext.hpp"
 #include "fflin.hpp"
 #include "ann.hpp"
-#include "ffspol.hpp"
+#include "ffspoly.hpp"
 #include "ffunc.hpp"
 #include "ffvect.hpp"
 #include "slift.hpp"

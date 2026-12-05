@@ -220,6 +220,48 @@ subscripted, a member of `SMon` that does not exist, a vector written past its s
 `test/POLYSYMB/SPOLYBND-CHECK.cpp` (97 checks); `POLYBND-TEST.cpp` covers `EIGEN` and `HYBRID` of the sparse models;
 `src/pymcpp/check_scmodel.py` (18 checks, in `make check`) the bounders of the two models in Python.
 
+### FFSPoly: sparse polynomials as an operation with bounds, relaxations and derivatives
+
+`FFSPoly` (header `ffspoly.hpp`, formerly `ffspol.hpp`) is rewritten as an operation on an object, `mc::FFMAP` on the
+new map `SPolyMap` -- hence on `mc::FFEXTERN` for its relaxations and on `mc::FFHOME` for its options, as `FFDet` is.
+
+- **Insertion.** `Op(P)` for a polynomial of DAG variables (`SPoly<FFVar const*,lt_FFVar>`, `FFPoly` in Python), as
+  before; `Op(P, X)` for a polynomial keyed by positions in the vector of operands `X` (`SPoly<unsigned>`); `Op(P, M)`
+  for a polynomial with keys of any type and a map `M` from the keys to DAG variables.  Each form takes a vector of
+  polynomials too, and makes one operation with one result per polynomial on the variables of all of them.  The
+  operation keeps the polynomials keyed by the positions of its operands, each in its own basis.
+- **Fixed: the variables given had to outlive the operation.**  The operation kept the polynomial as given, keyed by
+  pointers to the caller's `FFVar` objects: evaluating the DAG after these were gone read freed memory (reported by
+  the address sanitizer).  Nothing of what is given is kept now.
+- **Fixed: no relaxation.**  The evaluation knew a fixed list of arithmetics, without the polyhedral image, spectral
+  bounds, Chebyshev or superposition models, so that every relaxation of the operation failed ("No evaluation
+  method").  All the relaxations of `mc::FFEXTERN` are available (`options.RELAX`: INT, MC, AUX, SB, SCM, PWCS, PWLS).
+  AUX is the polyhedral image of the termwise expansion; in the Chebyshev basis it uses the cuts of the Chebyshev
+  operations where the operands range over [-1,1], and expands the Chebyshev polynomials by their recurrence
+  otherwise.
+- **Fixed: termwise interval bounds only.**  The interval bound is the termwise one intersected with the bounds of
+  the bounders in `options.BOUNDER` (`SPolyBnd`: NAIVE, LSB, BERNSTEIN, EIGEN; LSB and EIGEN by default;
+  `options.BERNSTEIN_ORDER`): `x^2 - 2xy + y` on [0,1]^2, of range [0,1], was bounded by [-2,2], and is by
+  [-0.043,1.016] by default and by [0,1] with BERNSTEIN.  The options are those of the home: changed after the
+  insertion, they apply from the next evaluation.  A variable at a power above one in a polynomial in the Chebyshev
+  basis needs interval bounds within [-1,1], and the evaluation says so otherwise (the interval `cheb` intersects its
+  argument with [-1,1] silently).
+- **Backward propagation** of interval bounds through the termwise expansion (`options.REVAL`).
+- **Differentiation.**  The derivative polynomials that are not zero are inserted as one `FFSPoly` operation on the
+  same operands, in the home of the first for its options: same bounders and relaxations, differentiable again
+  (`mc::FFMAP` alone has no second derivative).  The former code inserted one operation per partial derivative.
+- **Lifting arithmetic** (`SLiftVar`): the polynomial is expanded, or lifted as a whole where the environment keeps
+  the factors or lifts the integer powers, as before.
+- **Polynomial models.**  `FFSPoly::polynomial(CV)` gives the polynomial part of an `SCVar` in its scaled variables
+  and in the basis of the model; `polynomial(CV, rem)` the midpoint polynomial of an `SICVar` with the bound `rem` of
+  the rest of its interval coefficients; `FFSPoly::scaled(model, M)` the scaled variables as DAG expressions, the
+  operands of these polynomials.  The remainder is not carried by the operation.
+
+Changed: the header name; the name of the operation in a DAG (`SPOLY[...]`); `Op(P)` returns an `FFVar` by value;
+`FFSPoly::insert(monomial, dag)` is gone (`SLiftEnv::insert_dag` transcribes a monomial), `insert(P, dag)` -- the
+expansion into ordinary operations -- remains.  New check: `test/POLYSYMB/FFSPOLY-CHECK.cpp` (48 checks);
+`test/DAG/DAG_external.cpp` includes the new header, its sections on polynomials otherwise unchanged.
+
 ### SCModel, SICModel: univariate functions
 
 Three defects of the univariate functions of the sparse polynomial models, each a wrong enclosure:

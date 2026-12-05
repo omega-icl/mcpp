@@ -1,0 +1,622 @@
+// Copyright (C) Benoit Chachuat, Imperial College London.
+// All Rights Reserved.
+// This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+
+// =============================================================================
+// FFSPOLY-CHECK.cpp
+// Checks of the sparse polynomials as an external DAG operation (mc::FFSPoly):
+// the forms of insertion -- polynomials of DAG variables, or polynomials with
+// other keys and their operands, one or several -- in the monomial and
+// Chebyshev bases; the polynomials and variables given need not outlive the
+// call, and the basis is that of each polynomial whatever the default becomes;
+// values, interval bounds with the bounders of mc::SPolyBnd, McCormick
+// relaxations and Chebyshev models; symbolic derivatives of first and second
+// order; polyhedral relaxations, whose cuts must hold at the points of the
+// graph of the polynomial; backward propagation; the lifting arithmetic; the
+// polynomial part of the sparse polynomial models; the errors.
+//
+// It exits non-zero when a check fails.
+//
+// Build (assuming MC++ headers are on the include path):
+//   g++ -std=c++20 -O2 -I<path-to-mc++> -o FFSPOLY-CHECK FFSPOLY-CHECK.cpp
+//       (with the libraries of ffunc.hpp: armadillo, lapack, blas)
+// =============================================================================
+
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <map>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "ffspoly.hpp"
+#include "interval.hpp"
+#include "mccormick.hpp"
+#include "polimage.hpp"
+
+typedef mc::Interval I;
+typedef mc::McCormick<I> MC;
+typedef mc::PolVar<I> POLV;
+typedef mc::SPoly<mc::FFVar const*, mc::lt_FFVar> FFP;
+typedef mc::SPoly<> SP;
+typedef mc::SMon<> SM;
+typedef mc::FFSPoly<I> FFSP;
+
+static int nfail = 0;
+static void
+check(std::string const& what, bool const ok)
+{
+  std::cout << (ok ? "  PASS  " : "  FAIL  ") << what << std::endl;
+  if (!ok) ++nfail;
+}
+
+static std::string
+str(I const& B)
+{
+  std::ostringstream o;
+  o << std::setprecision(4) << "[" << B.l() << ", " << B.u() << "]";
+  return o.str();
+}
+
+static char const*
+name(int const basis)
+{
+  return basis ? "Chebyshev basis" : "monomial basis";
+}
+
+// Variable <a>i</a> as a polynomial with keys of type KEY, in a basis
+template <typename POL, typename KEY>
+static POL
+var(KEY const& key, int const basis)
+{
+  return POL(std::make_pair(typename POL::t_mon(key), 1.), basis);
+}
+
+// The polynomials of the checks, from three variables
+template <typename POL>
+static std::vector<POL>
+polys(POL const& X, POL const& Y, POL const& Z)
+{
+  return {sqr(X) - 2. * X * Y + Y + Z * Z * Z, X * Z - 0.5 * sqr(Y) * X + 0.25,
+          sqr(X + Y) - 3. * Y * Z + 2. * Z - 1.};
+}
+
+// Points of the box [-1,1]^3 scaled into a box
+static std::vector<std::vector<double>>
+points(std::vector<I> const& box, unsigned const npts = 300)
+{
+  std::mt19937 gen(11);
+  std::uniform_real_distribution<double> unif(0., 1.);
+  std::vector<std::vector<double>> pts(npts, std::vector<double>(box.size()));
+  for (unsigned s = 0; s < npts; s++)
+    for (unsigned i = 0; i < box.size(); i++)
+    {
+      double const t = (s < (1u << box.size()) ? ((s >> i) & 1) : unif(gen));
+      pts[s][i]      = box[i].l() + t * (box[i].u() - box[i].l());
+    }
+  return pts;
+}
+
+static double
+value(SP const& P, std::vector<double> const& x)
+{
+  std::map<unsigned, double> xm;
+  for (unsigned i = 0; i < x.size(); i++) xm[i] = x[i];
+  return P.eval(xm);
+}
+
+// 1. Forms of insertion, values, derivatives
+static void
+check_forms()
+{
+  std::cout << "\n--- Insertion, values and derivatives" << std::endl;
+  std::vector<I> const box{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7)};
+  auto const pts = points(box, 40);
+  for (int basis : {0, 1})
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(3);
+    // The same polynomials with positions as keys, for the reference values
+    std::vector<SP> const R =
+        polys(var<SP, unsigned>(0, basis), var<SP, unsigned>(1, basis),
+              var<SP, unsigned>(2, basis));
+    FFSP Op;
+
+    // Polynomials of DAG variables, built from copies of the variables that do
+    // not outlive the insertion
+    std::vector<mc::FFVar> F;
+    mc::FFVar F0;
+    {
+      std::vector<mc::FFVar> Xloc(X);
+      std::vector<FFP> const P =
+          polys(var<FFP, mc::FFVar const*>(&Xloc[0], basis),
+                var<FFP, mc::FFVar const*>(&Xloc[1], basis),
+                var<FFP, mc::FFVar const*>(&Xloc[2], basis));
+      F  = Op(P);
+      F0 = Op(P[0]);
+      for (auto& x : Xloc) x = mc::FFVar();
+    }
+    // Positions in a vector of operands, and keys with a map to the operands
+    std::vector<mc::FFVar> const G = Op(R, X);
+    typedef mc::SPoly<int> SPI;
+    std::vector<SPI> const Q =
+        polys(var<SPI, int>(30, basis), var<SPI, int>(10, basis),
+              var<SPI, int>(20, basis));
+    std::map<int, mc::FFVar, std::less<unsigned>> const mVar{
+        {30, X[0]}, {10, X[1]}, {20, X[2]}};
+    std::vector<mc::FFVar> const H = Op(Q, mVar);
+    mc::FFVar const H2             = Op(Q[2], mVar);
+
+    // The default basis changes after the insertion
+    int const dflt     = SP::options.BASIS;
+    SP::options.BASIS  = 1 - basis;
+    FFP::options.BASIS = 1 - basis;
+    double err = 0., errd = 0., errd2 = 0.;
+    std::vector<mc::FFVar> const dF = DAG.FAD(F, X), dFb = DAG.BAD(F, X);
+    std::vector<mc::FFVar> const d2F =
+        DAG.FAD({dF[0 * 3 + 0], dF[2 * 3 + 1]}, X);
+    std::vector<double> f(3), g(3), h(3), f0(1), h2(1), df(9), dfb(9), d2f(6);
+    for (auto const& x : pts)
+    {
+      DAG.eval(F, f, X, x);
+      DAG.eval(G, g, X, x);
+      DAG.eval(H, h, X, x);
+      DAG.eval({F0}, f0, X, x);
+      DAG.eval({H2}, h2, X, x);
+      DAG.eval(dF, df, X, x);
+      DAG.eval(dFb, dfb, X, x);
+      DAG.eval(d2F, d2f, X, x);
+      for (unsigned k = 0; k < 3; k++)
+      {
+        double const r = value(R[k], x);
+        err = std::max({err, std::fabs(f[k] - r), std::fabs(g[k] - r),
+                        std::fabs(h[k] - r)});
+        for (unsigned i = 0; i < 3; i++)
+        {
+          double const d = value(R[k].diff(i), x);
+          errd           = std::max({errd, std::fabs(df[k * 3 + i] - d),
+                                     std::fabs(dfb[k * 3 + i] - d)});
+        }
+      }
+      err = std::max({err, std::fabs(f0[0] - value(R[0], x)),
+                      std::fabs(h2[0] - value(R[2], x))});
+      for (unsigned i = 0; i < 3; i++)
+        errd2 =
+            std::max({errd2, std::fabs(d2f[i] - value(R[0].diff(0).diff(i), x)),
+                      std::fabs(d2f[3 + i] - value(R[2].diff(1).diff(i), x))});
+    }
+    SP::options.BASIS  = dflt;
+    FFP::options.BASIS = dflt;
+    check(std::string(name(basis)) +
+              ": values of the polynomials from the five forms of insertion, "
+              "the variables given gone",
+          err < 1e-12);
+    check(std::string(name(basis)) +
+              ": forward and backward symbolic derivatives",
+          errd < 1e-12);
+    check(std::string(name(basis)) + ": second derivatives", errd2 < 1e-11);
+    // The two expression trees of the map: Chebyshev operations, and their
+    // expansion by the recurrence
+    {
+      FFSP OpR;
+      OpR(R, X);
+      mc::SPolyMap<I> const& map = OpR.map();
+      double errx                = 0.;
+      std::vector<double> t0(map.nout()), t1(map.nout()), r(map.nout());
+      for (auto const& x : pts)
+      {
+        map.dag()->eval(map.varout(), t0, map.varin(), x);
+        map.dag()->eval(map.varout(true), t1, map.varin(), x);
+        map.eval(x.data(), r.data());
+        for (unsigned k = 0; k < map.nout(); k++)
+          errx = std::max(
+              {errx, std::fabs(t0[k] - r[k]), std::fabs(t1[k] - r[k])});
+      }
+      check(std::string(name(basis)) +
+                ": the expression trees of the polyhedral relaxation, with "
+                "Chebyshev operations and expanded, have the values of the "
+                "polynomials",
+            errx < 1e-12 && map.nvar() == 3);
+    }
+    check(std::string(name(basis)) +
+              ": one operation with three results on three operands",
+          F.size() == 3 && F[0].opdef().first == F[2].opdef().first &&
+              F[0].opdef().first->varin.size() == 3 && Op.map().nout() >= 1);
+  }
+}
+
+// 2. Interval bounds, McCormick relaxations, Chebyshev models
+static void
+check_bounds()
+{
+  std::cout << "\n--- Bounds and relaxations" << std::endl;
+  {
+    // x^2 - 2xy + y on [0,1]^2, of range [0,1]
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(2);
+    FFP PX(&X[0]), PY(&X[1]);
+    FFSP Op;
+    mc::FFVar const F = Op(sqr(PX) - 2. * PX * PY + PY);
+    std::vector<I> const IX{I(0., 1.), I(0., 1.)};
+    std::vector<I> B0(1), B1(1), B2(1);
+    // LSB and EIGEN by default
+    DAG.eval({F}, B1, X, IX);
+    Op.options.BOUNDER.clear();
+    DAG.eval({F}, B0, X, IX);
+    Op.options.BOUNDER         = {Op.options.LSB, Op.options.EIGEN,
+                                  Op.options.BERNSTEIN};
+    Op.options.BERNSTEIN_ORDER = 8;
+    DAG.eval({F}, B2, X, IX);
+    check(
+        "x^2 - 2xy + y on [0,1]^2, range [0,1]: " + str(B0[0]) + " termwise, " +
+            str(B1[0]) + " with LSB and EIGEN (the default), " + str(B2[0]) +
+            " with BERNSTEIN(8) too -- the options are read at each evaluation",
+        std::fabs(B0[0].l() + 2.) < 1e-12 &&
+            std::fabs(B0[0].u() - 2.) < 1e-12 && B1[0].l() <= 1e-12 &&
+            B1[0].u() >= 1. - 1e-12 && B1[0].l() > -2. + 1e-6 &&
+            B2[0].l() <= 1e-12 && B2[0].u() >= 1. - 1e-12 && B2[0].l() > -0.2 &&
+            B2[0].u() < 1.2 && B2[0].l() >= B1[0].l() - 1e-12);
+  }
+  {
+    // x(1-x) on [0,1]: the Bernstein form at degree 2 and at degree 16
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(1);
+    FFSP Op;
+    mc::FFVar const F  = Op(SP(0u) * (1. - SP(0u)), X);
+    Op.options.BOUNDER = {Op.options.BERNSTEIN};
+    std::vector<I> const IX{I(0., 1.)};
+    std::vector<I> B2(1), B16(1);
+    DAG.eval({F}, B2, X, IX);
+    Op.options.BERNSTEIN_ORDER = 16;
+    DAG.eval({F}, B16, X, IX);
+    check("x(1-x) on [0,1], range [0,0.25]: BERNSTEIN " + str(B2[0]) +
+              " at degree 2, " + str(B16[0]) + " at degree 16",
+          std::fabs(B2[0].u() - 0.5) < 1e-12 && B16[0].u() >= 0.25 &&
+              B16[0].u() < 0.27 && std::fabs(B16[0].l()) < 1e-12);
+  }
+  std::vector<I> const box{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7)};
+  auto const pts = points(box);
+  for (int basis : {0, 1})
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(3);
+    std::vector<SP> const R =
+        polys(var<SP, unsigned>(0, basis), var<SP, unsigned>(1, basis),
+              var<SP, unsigned>(2, basis));
+    FFSP Op;
+    Op.options.BOUNDER             = {Op.options.LSB, Op.options.EIGEN,
+                                      Op.options.BERNSTEIN};
+    std::vector<mc::FFVar> const F = Op(R, X);
+    std::vector<I> BF(3);
+    DAG.eval(F, BF, X, box);
+    // McCormick relaxations at a reference point, and a sparse Chebyshev model
+    std::vector<double> const ref{-0.3, 0.5, 0.1};
+    std::vector<MC> MX(3), MF(3);
+    for (unsigned i = 0; i < 3; i++) MX[i] = MC(box[i], ref[i]);
+    DAG.eval(F, MF, X, MX);
+    mc::SCModel<I> mod(4);
+    std::vector<mc::SCVar<I>> CX(3), CF(3);
+    for (unsigned i = 0; i < 3; i++) CX[i].set(&mod, i, box[i]);
+    DAG.eval(F, CF, X, CX);
+    bool ok = true, okmc = true, okcm = true;
+    for (unsigned k = 0; k < 3; k++)
+    {
+      double lo = 1e300, up = -1e300;
+      for (auto const& x : pts)
+      {
+        double const v = value(R[k], x);
+        lo             = std::min(lo, v);
+        up             = std::max(up, v);
+      }
+      double const vref = value(R[k], ref);
+      ok   = ok && BF[k].l() <= lo + 1e-9 && BF[k].u() >= up - 1e-9;
+      okmc = okmc && MF[k].l() <= lo + 1e-9 && MF[k].u() >= up - 1e-9 &&
+             MF[k].cv() <= vref + 1e-9 && MF[k].cc() >= vref - 1e-9;
+      okcm = okcm && CF[k].B().l() <= lo + 1e-9 && CF[k].B().u() >= up - 1e-9;
+    }
+    check(std::string(name(basis)) +
+              ": interval bounds enclose the sampled ranges, " + str(BF[0]) +
+              " " + str(BF[1]) + " " + str(BF[2]),
+          ok);
+    check(std::string(name(basis)) +
+              ": McCormick relaxations and sparse Chebyshev models",
+          okmc && okcm);
+
+    // A variable of the Chebyshev basis at a power above one needs a range
+    // within [-1,1]
+    bool thrown = false;
+    try
+    {
+      std::vector<I> const wide{I(-1., 1.5), I(-0.6, 1.), I(-0.9, 0.7)};
+      DAG.eval(F, BF, X, wide);
+    }
+    catch (std::runtime_error const&)
+    {
+      thrown = true;
+    }
+    check(std::string(name(basis)) + ": a range beyond [-1,1] is " +
+              (basis ? "refused" : "accepted"),
+          thrown == (basis == 1));
+  }
+}
+
+// 3. Polyhedral relaxations: the cuts in the operands and the result hold on
+// the graph of the polynomial
+static void
+check_relaxations()
+{
+  std::cout << "\n--- Polyhedral relaxations" << std::endl;
+  std::vector<I> const box0{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7)};
+  std::vector<std::pair<int, std::string>> const relax{
+      {FFSP::Options::INT, "INT"},  {FFSP::Options::MC, "MC"},
+      {FFSP::Options::AUX, "AUX"},  {FFSP::Options::SB, "SB"},
+      {FFSP::Options::SCM, "SCM"},  {FFSP::Options::PWCS, "PWCS"},
+      {FFSP::Options::PWLS, "PWLS"}};
+  // The cuts of the Chebyshev operations are for operands in [-1,1]: a second
+  // pass on that box
+  for (int pass : {0, 1, 2})
+    for (auto const& [type, tag] : relax)
+    {
+      int const basis = (pass ? 1 : 0);
+      if (pass == 2 && type != FFSP::Options::AUX) continue;
+      std::vector<I> const box =
+          (pass == 2 ? std::vector<I>{I(-1., 1.), I(-1., 1.), I(-1., 1.)}
+                     : box0);
+      auto const pts = points(box);
+      mc::FFGraph DAG;
+      std::vector<mc::FFVar> X = DAG.add_vars(3);
+      SP const R =
+          polys(var<SP, unsigned>(0, basis), var<SP, unsigned>(1, basis),
+                var<SP, unsigned>(2, basis))[0];
+      FFSP Op;
+      mc::FFVar const F = Op(R, X);
+      Op.options.RELAX  = {(typename FFSP::Options::RELAX_TYPE)type};
+      std::ostringstream what;
+      what << name(basis) << (pass == 2 ? " on [-1,1]^3, " : ", ") << tag
+           << ": ";
+      try
+      {
+        mc::PolImg<I> IMG;
+        std::vector<POLV> PX, PF(1);
+        for (unsigned i = 0; i < 3; i++) PX.push_back(POLV(&IMG, X[i], box[i]));
+        DAG.eval({F}, PF, X, PX);
+        IMG.generate_cuts(PF);
+        // Cuts in the operands and the result only, at the points of the graph
+        unsigned ncheck = 0;
+        double viol = 0., lo = 1e300, up = -1e300;
+        for (auto const& x : pts)
+        {
+          double const v = value(R, x);
+          lo             = std::min(lo, v);
+          up             = std::max(up, v);
+          for (auto const* cut : IMG.Cuts())
+          {
+            if (cut->type() > mc::PolCut<I>::GE || cut->nqvar()) continue;
+            double lhs = 0.;
+            bool own   = true;
+            for (unsigned j = 0; own && j < cut->nvar(); j++)
+            {
+              auto const id = cut->var()[j].id();
+              if (id == PF[0].id())
+                lhs += cut->coef()[j] * v;
+              else
+              {
+                own = false;
+                for (unsigned i = 0; !own && i < 3; i++)
+                  if (id == PX[i].id())
+                  {
+                    lhs += cut->coef()[j] * x[i];
+                    own = true;
+                  }
+              }
+            }
+            if (!own) continue;
+            if (&x == &pts[0]) ++ncheck;
+            double const d = lhs - cut->rhs();
+            viol           = std::max(viol, cut->type() == mc::PolCut<I>::LE ? d
+                                            : cut->type() == mc::PolCut<I>::GE
+                                                ? -d
+                                                : std::fabs(d));
+          }
+        }
+        what << IMG.Vars().size() << " variables, " << IMG.Cuts().size()
+             << " cuts, " << ncheck
+             << " in the operands and the result hold on the graph; result in "
+             << str(PF[0].range());
+        check(what.str(),
+              viol < 1e-8 && PF[0].range().l() <= lo + 1e-9 &&
+                  PF[0].range().u() >= up - 1e-9 &&
+                  (IMG.Cuts().size() > 0 || type == FFSP::Options::INT));
+      }
+      catch (std::exception const& e)
+      {
+        what << "exception " << e.what();
+        check(what.str(), false);
+      }
+      catch (mc::PolImg<I>::Exceptions& e)
+      {
+        what << "exception of the polyhedral image: " << e.what();
+        check(what.str(), false);
+      }
+    }
+}
+
+// 4. Backward propagation of interval bounds
+static void
+check_reval()
+{
+  std::cout << "\n--- Backward propagation" << std::endl;
+  for (int basis : {0, 1})
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(2);
+    SP const PX = var<SP, unsigned>(0, basis), PY = var<SP, unsigned>(1, basis);
+    FFSP Op;
+    // x + 2y + x^2 in [0,0.5] for x in [0,1], y in [0,1]: x <= 0.5, y <= 0.25
+    mc::FFVar const F = Op(PX + 2. * PY + sqr(PX), X);
+    std::vector<I> IX{I(0., 1.), I(0., 1.)}, IF{I(0., 0.5)};
+    int const flag = DAG.reval({F}, IF, X, IX, I(-1e10, 1e10), 10);
+    check(std::string(name(basis)) +
+              ": x + 2y + x^2 in [0,0.5] contracts x to " + str(IX[0]) +
+              " and y to " + str(IX[1]),
+          flag >= 0 && IX[0].l() <= 1e-12 && IX[0].u() >= 0.366 &&
+              IX[0].u() <= 0.5 + 1e-9 && IX[1].l() <= 1e-12 &&
+              IX[1].u() >= 0.25 - 1e-9 && IX[1].u() <= 0.25 + 1e-9);
+    std::vector<I> JX{I(0.5, 1.), I(0.5, 1.)}, JF{I(0., 0.5)};
+    check(std::string(name(basis)) +
+              ": no point of [0.5,1]^2 gives a value in [0,0.5]",
+          DAG.reval({F}, JF, X, JX, I(-1e10, 1e10), 10) < 0);
+    Op.options.REVAL = false;
+    std::vector<I> KX{I(0., 1.), I(0., 1.)}, KF{I(0., 0.5)};
+    int const flag2 = DAG.reval({F}, KF, X, KX, I(-1e10, 1e10), 10);
+    check(std::string(name(basis)) +
+              ": without the option REVAL the operands are left as they are",
+          flag2 >= 0 && KX[0].u() == 1. && KX[1].u() == 1.);
+  }
+}
+
+// 5. Lifting arithmetic: the polynomial is expanded, or lifted as a whole
+static void
+check_lift()
+{
+  std::cout << "\n--- Lifting arithmetic" << std::endl;
+  for (bool keepfact : {false, true})
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(2);
+    FFSP Op;
+    mc::FFVar const F = Op(sqr(SP(0u)) * SP(1u) - 3. * SP(1u), X);
+    mc::SLiftEnv env(&DAG);
+    env.options.KEEPFACT = keepfact;
+    std::vector<mc::SLiftVar> SX{mc::SLiftVar(&env, X[0]),
+                                 mc::SLiftVar(&env, X[1])},
+        SF(1);
+    DAG.eval({F}, SF, X, SX);
+    check(keepfact ? "factors kept: the operation is lifted as a whole, an "
+                     "auxiliary variable"
+                   : "factors expanded: the polynomial x^2 y - 3y in the "
+                     "lifting arithmetic",
+          keepfact ? SF[0].numer().maxord() == 1 && SF[0].numer().nmon() == 1
+                   : SF[0].numer().maxord() == 3 && SF[0].numer().nmon() == 2);
+  }
+}
+
+// 6. Polynomial part of the sparse polynomial models
+template <typename U>
+static U
+fun(U const& x, U const& y)
+{
+  return exp(x) * y - y * y * x + cos(x - y);
+}
+
+static void
+check_models()
+{
+  std::cout << "\n--- Polynomial part of the sparse polynomial models"
+            << std::endl;
+  std::vector<I> const box{I(-1., 1.5), I(-0.7, 1.7)};
+  auto const pts = points(box, 100);
+  for (unsigned basis : {(unsigned)mc::SCModel<I>::Options::CHEB,
+                         (unsigned)mc::SCModel<I>::Options::MONOM})
+  {
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(2);
+    std::map<unsigned, mc::FFVar> const mVar{{3, X[0]}, {7, X[1]}};
+    FFSP Op;
+    {
+      mc::SCModel<I> mod(4);
+      mod.options.BASIS = basis;
+      mc::SCVar<I> CX(&mod, 3, box[0]), CY(&mod, 7, box[1]);
+      mc::SCVar<I> const CF = fun(CX, CY);
+      mc::FFVar const F     = Op(FFSP::polynomial(CF), FFSP::scaled(mod, mVar));
+      double err = 0., out = 0.;
+      std::vector<double> f(1);
+      for (auto const& x : pts)
+      {
+        DAG.eval({F}, f, X, x);
+        err = std::max(err, std::fabs(f[0] - CF.P(std::map<unsigned, double>{
+                                                 {3, x[0]}, {7, x[1]}})));
+        double const v = fun(x[0], x[1]);
+        out = std::max({out, f[0] + CF.R().l() - v, v - f[0] - CF.R().u()});
+      }
+      check(std::string(name(basis)) +
+                ", SCModel: the operation on the scaled variables is the "
+                "polynomial part; with the "
+                "remainder it encloses the function",
+            err < 1e-11 && out < 1e-9 &&
+                FFSP::polynomial(CF).basis() == (int)basis);
+    }
+    {
+      mc::SICModel<I> mod(4);
+      mod.options.BASIS = basis;
+      mc::SICVar<I> CX(&mod, 3, box[0]), CY(&mod, 7, box[1]);
+      mc::SICVar<I> const CF = fun(CX, CY);
+      I rem;
+      mc::FFVar const F =
+          Op(FFSP::polynomial(CF, rem), FFSP::scaled(mod, mVar));
+      double out = 0.;
+      std::vector<double> f(1);
+      for (auto const& x : pts)
+      {
+        DAG.eval({F}, f, X, x);
+        I const IP = CF.IP(std::map<unsigned, double>{{3, x[0]}, {7, x[1]}});
+        out = std::max({out, f[0] + rem.l() - IP.l(), IP.u() - f[0] - rem.u()});
+      }
+      check(std::string(name(basis)) +
+                ", SICModel: the midpoint polynomial with the bound " +
+                str(rem) + " of the rest encloses the interval polynomial",
+            out < 1e-9);
+    }
+  }
+}
+
+// 7. Errors
+static void
+check_errors()
+{
+  std::cout << "\n--- Errors" << std::endl;
+  mc::FFGraph DAG;
+  std::vector<mc::FFVar> X = DAG.add_vars(2);
+  FFSP Op;
+  auto thrown = [](auto const& call)
+  {
+    try
+    {
+      call();
+    }
+    catch (std::runtime_error const&)
+    {
+      return true;
+    }
+    return false;
+  };
+  check("a polynomial without a variable", thrown([&]() { Op(FFP(2.)); }));
+  check("a variable beyond the operands",
+        thrown([&]() { Op(SP(0u) + SP(2u), X); }));
+  check("no DAG variable for a key",
+        thrown(
+            [&]() {
+              Op(SP(0u) + SP(1u), std::map<unsigned, mc::FFVar>{{0, X[0]}});
+            }));
+}
+
+int
+main()
+{
+  check_forms();
+  check_bounds();
+  check_relaxations();
+  check_reval();
+  check_lift();
+  check_models();
+  check_errors();
+
+  std::cout << "\n"
+            << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)"
+                      : "All checks passed")
+            << std::endl;
+  return nfail ? 1 : 0;
+}

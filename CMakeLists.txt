@@ -628,7 +628,7 @@ set(MC_HEADERS
     ocbase.hpp
     fflin.hpp
     ffpwlu.hpp
-    ffspol.hpp
+    ffspoly.hpp
     ffvect.hpp
     ffhome.hpp
     ffextern.hpp

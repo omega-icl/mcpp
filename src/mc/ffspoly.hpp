@@ -1,0 +1,971 @@
+// Copyright (C) Benoit Chachuat, Imperial College London.
+// All Rights Reserved.
+// This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+
+#ifndef MC__FFSPOLY_HPP
+#define MC__FFSPOLY_HPP
+
+#include <cfloat>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "ffhome.hpp"
+#include "ffmap.hpp"
+#include "interval.hpp"
+#include "sicmodel.hpp"
+#include "spolybnd.hpp"
+
+namespace mc
+{
+
+//! @brief C++ class for a vector of sparse polynomials as a map of their
+//! variables, for the external operation mc::FFSPoly
+////////////////////////////////////////////////////////////////////////
+//! mc::SPolyMap holds sparse polynomials (mc::SPoly) in the same operands,
+//! keyed by the position of the operand, each in the basis it was given in
+//! -- monomial or Chebyshev -- with the members that mc::FFMAP asks of a
+//! map: evaluation in the arithmetics of MC++, Jacobian, directional
+//! derivative and adjoint from the derivative polynomials, expression tree
+//! of the termwise expansion, backward propagation of interval bounds
+//! through that tree. Its interval bounds are the termwise ones intersected
+//! with those of the bounders of mc::SPolyBnd in Options::BOUNDER.
+////////////////////////////////////////////////////////////////////////
+template <typename T = mc::Interval>
+class SPolyMap
+////////////////////////////////////////////////////////////////////////
+{
+ public:
+  //! @brief Sparse polynomial in the operands, keyed by their position
+  typedef SPoly<unsigned> t_spoly;
+  //! @brief Range bounders of the polynomials
+  typedef SPolyBnd<T> t_bnd;
+
+  //! @brief Options of mc::SPolyMap
+  struct Options
+  {
+    //! @brief Range bounders (see mc::SPolyBnd)
+    typedef typename t_bnd::Options::BOUNDER_TYPE BOUNDER_TYPE;
+    static constexpr BOUNDER_TYPE NAIVE     = t_bnd::Options::NAIVE;
+    static constexpr BOUNDER_TYPE LSB       = t_bnd::Options::LSB;
+    static constexpr BOUNDER_TYPE BERNSTEIN = t_bnd::Options::BERNSTEIN;
+    static constexpr BOUNDER_TYPE EIGEN     = t_bnd::Options::EIGEN;
+    //! @brief Constructor
+    Options() { reset(); }
+    //! @brief Reset the options to their default values
+    void
+    reset()
+    {
+      TANGENT         = false;
+      ADJOINT         = false;
+      BOUNDER         = {LSB, EIGEN};
+      BERNSTEIN_ORDER = 0;
+      REVAL           = true;
+    }
+    //! @brief Not used by mc::FFSPoly, whose differentiation inserts the
+    //! derivative polynomials as another such operation (asked by mc::FFMAP)
+    bool TANGENT;
+    //! @brief Not used by mc::FFSPoly (asked by mc::FFMAP)
+    bool ADJOINT;
+    //! @brief Bounders whose interval bounds are intersected with the
+    //! termwise bound of a polynomial; none if empty. Default: LSB and
+    //! EIGEN. The Bernstein bounder forms a number of coefficients that is
+    //! exponential in the number of variables of the polynomial
+    std::set<BOUNDER_TYPE> BOUNDER;
+    //! @brief Degree of the Bernstein basis in each variable for the bounder
+    //! BERNSTEIN; the degree of the polynomial in the variable if lower
+    unsigned BERNSTEIN_ORDER;
+    //! @brief Whether the backward propagation of interval bounds contracts
+    //! the operands through the termwise expansion (otherwise it only
+    //! intersects the bounds of the results)
+    bool REVAL;
+  };
+
+ private:
+  //! @brief Storage of the options: of the map's own, or those of the home of
+  //! the operation in a DAG (see mc::ffhome_traits<SPolyMap<T>>)
+  std::shared_ptr<Options> _popt;
+
+ public:
+  //! @brief Options of the map: its own, or, for the copy that a DAG holds,
+  //! those of the operations on it (mc::FFSPoly::options)
+  Options& options;
+
+ private:
+  //! @brief Number of operands
+  size_t _nvar;
+  //! @brief Polynomials, keyed by the positions of the operands
+  std::vector<t_spoly> _pol;
+  //! @brief Stamp of the content (mc::ffhome_uid)
+  size_t _uid;
+
+  //! @brief Protection of the derivative polynomials and of the expression
+  //! tree, both made on demand
+  mutable std::mutex _mtx;
+  //! @brief Derivative polynomials, row-major: of polynomial k in operand i
+  //! at k*nvar()+i
+  mutable std::vector<t_spoly> _jac;
+  //! @brief Expression tree of the termwise expansion, for the polyhedral
+  //! relaxation with auxiliary variables and the backward propagation
+  mutable FFGraph* _dag;
+  mutable std::vector<FFVar> _varin, _varout;
+  mutable FFSubgraph _codelist;
+  mutable std::vector<PolVar<T>> _wkPOL;
+  mutable std::vector<T> _wkI;
+  //! @brief Operands at a power above one in a polynomial in the Chebyshev
+  //! basis, and the dependents of the expression tree with the Chebyshev
+  //! polynomials of these operands expanded by their recurrence: for the
+  //! polyhedral relaxation where the range of such an operand is not [-1,1],
+  //! which the cuts of a Chebyshev operation are made for
+  mutable std::set<unsigned> _chebvar;
+  mutable std::vector<FFVar> _varoutx;
+  mutable FFSubgraph _codelistx;
+  mutable std::vector<PolVar<T>> _wkPOLx;
+
+  //! @brief Passes and threshold of the backward propagation
+  static constexpr unsigned _CPMAX = 5;
+  static constexpr double _CPTHRES = 1e4 * DBL_EPSILON;
+  static constexpr double _CPINF   = 1e30;
+
+  //! @brief Check that the variables of the polynomials are operands
+  void
+  _check() const
+  {
+    for (auto const& pol : _pol)
+      if (!pol.setvar().empty() && *pol.setvar().rbegin() >= _nvar)
+        throw std::runtime_error("mc::SPolyMap ** Variable " +
+                                 std::to_string(*pol.setvar().rbegin()) +
+                                 " of a polynomial beyond its " +
+                                 std::to_string(_nvar) + " operands\n");
+  }
+
+  //! @brief Values in x of the variables of a polynomial
+  template <typename U>
+  static std::map<unsigned, U>
+  _operands(t_spoly const& pol, U const* x)
+  {
+    std::map<unsigned, U> xm;
+    for (auto const& var : pol.setvar()) xm.emplace(var, x[var]);
+    return xm;
+  }
+
+  //! @brief Value of a polynomial at x in the arithmetic of x: sum of its
+  //! terms
+  template <typename U>
+  U
+  _value(t_spoly const& pol, U const* x) const
+  {
+    return pol.eval(_operands(pol, x));
+  }
+
+  //! @brief Interval bound of a polynomial: the termwise bound, intersected
+  //! with the bounds of the bounders in Options::BOUNDER
+  T _value(t_spoly const& pol, T const* x) const;
+
+  //! @brief Value of a polynomial at x in the arithmetic of x, with the
+  //! Chebyshev polynomials of the variables expanded by their recurrence
+  template <typename U>
+  U _value_expanded(t_spoly const& pol, U const* x) const;
+
+  //! @brief Derivative polynomials
+  void _set_jac() const;
+
+  //! @brief Build the expression tree of the termwise expansion
+  void _set_dag() const;
+
+ public:
+  //! @brief Constructor for the polynomials <a>vPol</a> in <a>nvar</a>
+  //! operands, keyed by their position
+  explicit SPolyMap(std::vector<t_spoly> const& vPol = std::vector<t_spoly>(),
+                    size_t const nvar                = 0)
+      : _popt(std::make_shared<Options>()),
+        options(*_popt),
+        _nvar(nvar),
+        _pol(vPol),
+        _uid(ffhome_uid()),
+        _dag(nullptr)
+  {
+    _check();
+  }
+
+  //! @brief Constructor for the polynomial <a>pol</a> in <a>nvar</a>
+  //! operands, keyed by their position
+  SPolyMap(t_spoly const& pol, size_t const nvar)
+      : _popt(std::make_shared<Options>()),
+        options(*_popt),
+        _nvar(nvar),
+        _pol(1, pol),
+        _uid(ffhome_uid()),
+        _dag(nullptr)
+  {
+    _check();
+  }
+
+  //! @brief Copy constructor: the copy keeps the stamp, has a copy of the
+  //! options, and builds an expression tree of its own
+  SPolyMap(SPolyMap const& other)
+      : _popt(std::make_shared<Options>(other.options)),
+        options(*_popt),
+        _nvar(other._nvar),
+        _pol(other._pol),
+        _uid(other._uid),
+        _dag(nullptr)
+  {
+  }
+
+  //! @brief Copy that reads its options from <a>popt</a>: the options of the
+  //! operations on it, for the copy that a DAG holds
+  SPolyMap(SPolyMap const& other, std::shared_ptr<Options> const& popt)
+      : _popt(popt ? popt : std::make_shared<Options>(other.options)),
+        options(*_popt),
+        _nvar(other._nvar),
+        _pol(other._pol),
+        _uid(other._uid),
+        _dag(nullptr)
+  {
+  }
+
+  //! @brief Assignment operator
+  SPolyMap&
+  operator=(SPolyMap const& other)
+  {
+    if (this == &other) return *this;
+    options = other.options;
+    _nvar   = other._nvar;
+    _pol    = other._pol;
+    _uid    = other._uid;
+    _jac.clear();
+    delete _dag;
+    _dag = nullptr;
+    _varin.clear();
+    _varout.clear();
+    _codelist.clear();
+    _wkPOL.clear();
+    _wkI.clear();
+    _chebvar.clear();
+    _varoutx.clear();
+    _codelistx.clear();
+    _wkPOLx.clear();
+    return *this;
+  }
+
+  virtual ~SPolyMap() { delete _dag; }
+
+  //! @brief Polynomials of the map, keyed by the positions of the operands
+  std::vector<t_spoly> const&
+  polynomials() const
+  {
+    return _pol;
+  }
+
+  //! @brief Number of operands of the map (mc::FFMAP)
+  size_t
+  nvar() const
+  {
+    return _nvar;
+  }
+
+  //! @brief Number of results of the map (mc::FFMAP): the polynomials
+  size_t
+  nout() const
+  {
+    return _pol.size();
+  }
+
+  //! @brief Stamp of the content (mc::ffhome_uid), kept by the copies
+  size_t
+  uid() const
+  {
+    return _uid;
+  }
+
+  //! @brief Name of the external operations on the map (mc::FFMAP)
+  static std::string
+  tag()
+  {
+    return "SPOLY";
+  }
+
+  //! @brief Values of the polynomials at x in the arithmetic of x: sum of the
+  //! terms; in the interval type, intersected with the bounds of the
+  //! bounders in Options::BOUNDER
+  template <typename U>
+  void
+  eval(U const* x, U* y) const
+  {
+    for (size_t k = 0; k < _pol.size(); ++k) y[k] = _value(_pol[k], x);
+  }
+
+  //! @brief Polyhedral image through the expression tree of the termwise
+  //! expansion: an auxiliary variable for each basis function and product
+  void
+  eval(PolVar<T> const* x, PolVar<T>* y)
+  {
+    _set_dag();
+    // The cuts of a Chebyshev operation are for an operand in [-1,1]
+    bool native = true;
+    for (auto const& var : _chebvar)
+      if (Op<T>::l(x[var].range()) != -1. || Op<T>::u(x[var].range()) != 1.)
+      {
+        native = false;
+        break;
+      }
+    if (native)
+      _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), y,
+                 _varin.size(), _varin.data(), x);
+    else
+      _dag->eval(_codelistx, _wkPOLx, _varoutx.size(), _varoutx.data(), y,
+                 _varin.size(), _varin.data(), x);
+  }
+
+  //! @brief Contract the bounds x on the operands and y on the polynomials:
+  //! false if no point of x has its values in y
+  bool reval(T* x, T* y) const;
+
+  //! @brief Jacobian at x in the arithmetic of x (row-major), from the
+  //! derivative polynomials, and the values in y if given
+  template <typename U>
+  void
+  grad(U const* x, U* J, U* y = nullptr) const
+  {
+    _set_jac();
+    for (size_t k = 0; k < _jac.size(); ++k) J[k] = _value(_jac[k], x);
+    if (y) eval(x, y);
+  }
+
+  //! @brief Directional derivative along dx, and the values in y if given
+  template <typename U>
+  void
+  tang(U const* x, U const* dx, U* dy, U* y = nullptr) const
+  {
+    std::vector<U> G(_pol.size() * _nvar);
+    grad(x, G.data(), y);
+    for (size_t k = 0; k < _pol.size(); ++k)
+    {
+      U s = G[k * _nvar] * dx[0];
+      for (size_t i = 1; i < _nvar; ++i) s = s + G[k * _nvar + i] * dx[i];
+      dy[k] = s;
+    }
+  }
+
+  //! @brief Product of the transposed Jacobian with the weights ay of the
+  //! polynomials, and the values in y if given
+  template <typename U>
+  void
+  adj(U const* x, U const* ay, U* ax, U* y = nullptr) const
+  {
+    std::vector<U> G(_pol.size() * _nvar);
+    grad(x, G.data(), y);
+    for (size_t i = 0; i < _nvar; ++i)
+    {
+      U s = ay[0] * G[i];
+      for (size_t k = 1; k < _pol.size(); ++k) s = s + ay[k] * G[k * _nvar + i];
+      ax[i] = s;
+    }
+  }
+
+  //! @brief Variables of the expression tree: the operands
+  std::vector<FFVar> const&
+  varin() const
+  {
+    _set_dag();
+    return _varin;
+  }
+
+  //! @brief Dependents of the expression tree: the polynomials -- with the
+  //! Chebyshev polynomials of the operands as Chebyshev operations, or
+  //! expanded by their recurrence if <a>expanded</a>
+  std::vector<FFVar> const&
+  varout(bool const expanded = false) const
+  {
+    _set_dag();
+    return expanded ? _varoutx : _varout;
+  }
+
+  //! @brief Expression tree of the termwise expansion
+  FFGraph*
+  dag() const
+  {
+    _set_dag();
+    return _dag;
+  }
+};
+
+template <typename T>
+inline T
+SPolyMap<T>::_value(t_spoly const& pol, T const* x) const
+{
+  try
+  {
+    // The bounds of the basis functions serve the termwise bound and the
+    // bounders; a variable of the Chebyshev basis at a power above one needs
+    // its range within [-1,1]
+    auto const bndbasis =
+        t_bnd::basis(pol.mapmon(), pol.basis(), _operands(pol, x));
+    T bnd = t_bnd::naive(pol.mapmon(), pol.basis(), bndbasis);
+    if (options.BOUNDER.empty() || pol.maxord() < 2) return bnd;
+    T bndinter;
+    if (Op<T>::inter(bndinter, bnd,
+                     t_bnd::bound(pol.mapmon(), pol.basis(), bndbasis,
+                                  options.BOUNDER, options.BERNSTEIN_ORDER)))
+      bnd = bndinter;
+    return bnd;
+  }
+  catch (typename t_bnd::Exceptions const& e)
+  {
+    throw std::runtime_error("mc::SPolyMap::eval ** " + e.what() + "\n");
+  }
+}
+
+template <typename T>
+template <typename U>
+inline U
+SPolyMap<T>::_value_expanded(t_spoly const& pol, U const* x) const
+{
+  if (pol.setvar().empty())
+    return U(pol.mapmon().empty() ? 0. : pol.mapmon().begin()->second);
+  std::map<unsigned, unsigned> degree;
+  for (auto const& [mon, coef] : pol.mapmon())
+    for (auto const& [var, ord] : mon.expr)
+      if (ord > degree[var]) degree[var] = ord;
+  bool const cheb = (pol.basis() == t_bnd::Options::CHEB);
+  std::map<unsigned, std::vector<U>> basis;
+  for (auto const& [var, deg] : degree)
+  {
+    std::vector<U>& B = basis[var];
+    B.push_back(U(1.));
+    B.push_back(x[var]);
+    for (unsigned k = 2; k <= deg; ++k)
+    {
+      if (!cheb)
+        B.push_back(Op<U>::pow(x[var], (int)k));
+      else if (k == 2)
+        B.push_back(2. * Op<U>::sqr(x[var]) - 1.);
+      else
+        B.push_back(2. * x[var] * B[k - 1] - B[k - 2]);
+    }
+  }
+  return t_bnd::naive(pol.mapmon(), pol.basis(), basis);
+}
+
+template <typename T>
+inline void
+SPolyMap<T>::_set_jac() const
+{
+  std::lock_guard<std::mutex> lock(_mtx);
+  if (!_jac.empty() || _pol.empty() || !_nvar) return;
+  std::vector<t_spoly> jac(_pol.size() * _nvar);
+  for (size_t k = 0; k < _pol.size(); ++k)
+    for (auto const& var : _pol[k].setvar())
+      jac[k * _nvar + var] = _pol[k].diff(var);
+  _jac.swap(jac);
+}
+
+template <typename T>
+inline void
+SPolyMap<T>::_set_dag() const
+{
+  std::lock_guard<std::mutex> lock(_mtx);
+  if (_dag) return;
+  _dag   = new FFGraph;
+  _varin = _dag->add_vars(_nvar, "X");
+  _varout.resize(_pol.size());
+  for (size_t k = 0; k < _pol.size(); ++k)
+    _varout[k] = _value(_pol[k], _varin.data());
+  _codelist.clear();
+
+  // The same with the Chebyshev polynomials expanded, where there are some
+  _chebvar.clear();
+  for (auto const& pol : _pol)
+    if (pol.basis() == t_bnd::Options::CHEB)
+      for (auto const& [mon, coef] : pol.mapmon())
+        for (auto const& [var, ord] : mon.expr)
+          if (ord > 1) _chebvar.insert(var);
+  _varoutx = _varout;
+  if (!_chebvar.empty())
+    for (size_t k = 0; k < _pol.size(); ++k)
+      if (_pol[k].basis() == t_bnd::Options::CHEB)
+        _varoutx[k] = _value_expanded(_pol[k], _varin.data());
+  _codelistx.clear();
+}
+
+template <typename T>
+inline bool
+SPolyMap<T>::reval(T* x, T* y) const
+{
+  // forward: bounds on the polynomials
+  for (size_t k = 0; k < _pol.size(); ++k)
+    if (!Op<T>::inter(y[k], y[k], _value(_pol[k], x))) return false;
+  if (!options.REVAL || _pol.empty()) return true;
+
+  // backward: through the termwise expansion
+  _set_dag();
+  T const inf = (2. * Op<T>::zeroone() - 1.) * _CPINF;
+  return _dag->reval(_codelist, _wkI, _varout.size(), _varout.data(), y,
+                     _varin.size(), _varin.data(), x, inf, _CPMAX,
+                     _CPTHRES) >= 0;
+}
+
+//! @brief Options of the operations on sparse polynomials (mc::FFSPoly): those
+//! of their relaxations (mc::FFEXTERN_OPTIONS) and those of the map
+//! (mc::SPolyMap::Options)
+template <typename T>
+struct FFEXTERN_OPTIONS<T, SPolyMap<T>> : public FFEXTERN_OPTIONS<T, void>,
+                                          public SPolyMap<T>::Options
+{
+  //! @brief Default constructor
+  FFEXTERN_OPTIONS() { reset(); }
+  //! @brief Reset options
+  void
+  reset()
+  {
+    FFEXTERN_OPTIONS<T, void>::reset();
+    SPolyMap<T>::Options::reset();
+  }
+};
+
+//! @brief Copies of an mc::SPolyMap for a DAG: the copy that a home holds
+//! reads the options of that home (see mc::ffhome_traits)
+template <typename T>
+struct ffhome_traits<SPolyMap<T>>
+{
+  static std::shared_ptr<SPolyMap<T>>
+  copy(SPolyMap<T> const& obj)
+  {
+    return std::make_shared<SPolyMap<T>>(obj);
+  }
+  template <typename OPT>
+  static auto
+  copy(SPolyMap<T> const& obj, std::shared_ptr<OPT> const& popt)
+      -> decltype(std::shared_ptr<typename SPolyMap<T>::Options>(popt),
+                  std::shared_ptr<SPolyMap<T>>())
+  {
+    return std::make_shared<SPolyMap<T>>(
+        obj, std::shared_ptr<typename SPolyMap<T>::Options>(popt));
+  }
+};
+
+//! @brief C++ class for sparse polynomials as an external DAG operation
+////////////////////////////////////////////////////////////////////////
+//! mc::FFSPoly is one or several sparse polynomials (mc::SPoly) of DAG
+//! variables as an external operation: mc::FFMAP on an mc::SPolyMap, hence
+//! on mc::FFEXTERN for its relaxations and on mc::FFHOME for its options.
+//! The template parameter is the interval type.
+//!
+//! <b>Insertion.</b> A polynomial is given either with DAG variables as its
+//! keys (mc::SPoly<FFVar const*,lt_FFVar>, FFPoly in Python), its variables
+//! then being the operands; or with keys of another type together with the
+//! operands -- a vector, for keys that are the positions in it, or a map
+//! from the keys. The operation keeps a copy of the polynomials keyed by
+//! the positions of its operands, in the basis of each polynomial, and
+//! nothing of the polynomials or the variables given, which need not outlive
+//! the call. A vector of polynomials makes one operation with one result
+//! per polynomial, on the variables of all of them.
+//!
+//! <b>Evaluation.</b> Termwise in every arithmetic. The interval bounds are
+//! the termwise ones intersected with those of the bounders in
+//! options.BOUNDER (mc::SPolyBnd; options.BERNSTEIN_ORDER). A variable at a
+//! power above one in a polynomial in the Chebyshev basis needs interval
+//! bounds within [-1,1].
+//!
+//! <b>Relaxations and propagation.</b> Those of mc::FFEXTERN, selected by
+//! options.RELAX. The relaxation AUX is the polyhedral image of the termwise
+//! expansion, with an auxiliary variable for each basis function and each
+//! product; in the Chebyshev basis the basis functions are Chebyshev
+//! operations where the operands at a power above one range over [-1,1],
+//! which their cuts are made for, and are expanded by their recurrence
+//! otherwise. The backward propagation of interval bounds goes through the
+//! termwise expansion (options.REVAL).
+//!
+//! <b>Differentiation.</b> The differentiation of the DAG inserts the
+//! derivative polynomials that are not zero as another mc::FFSPoly
+//! operation on the same operands, with the options of the first: it has
+//! the same bounders and relaxations, and can be differentiated again.
+//!
+//! <b>Decomposition.</b> In the lifting arithmetic (mc::SLiftVar) the
+//! polynomial is expanded, unless the environment keeps the factors or lifts
+//! the integer powers, where the operation is lifted as a whole.
+////////////////////////////////////////////////////////////////////////
+template <typename T = mc::Interval>
+class FFSPoly
+    ////////////////////////////////////////////////////////////////////////
+    : public FFMAP<T, SPolyMap<T>>
+{
+  typedef FFMAP<T, SPolyMap<T>> t_Base;
+
+ public:
+  //! @brief Sparse polynomial keyed by the positions of the operands
+  typedef SPoly<unsigned> t_spoly;
+  //! @brief Sparse polynomial keyed by DAG variables
+  typedef SPoly<FFVar const*, lt_FFVar> t_ffpoly;
+  //! @brief Options of the operation: those of its relaxations
+  //! (mc::FFEXTERN_OPTIONS) and of the polynomials (mc::SPolyMap::Options)
+  typedef typename t_Base::Options Options;
+
+  //! @brief Default constructor
+  FFSPoly() : t_Base() {}
+
+  //! @brief Copy constructor
+  FFSPoly(FFSPoly<T> const& other) : t_Base(other) {}
+
+  //! @brief How the DAG holds the map (mc::FFMAP)
+  using t_Base::COPY;
+
+ private:
+  typedef typename t_Base::Home Home;
+
+  //! @brief Insert this operation -- not its base, whose evaluation and
+  //! differentiation it replaces in part -- for the map <a>pMap</a> on the
+  //! operands <a>vVar</a>
+  std::vector<FFVar>
+  _insert(std::vector<FFVar> const& vVar, SPolyMap<T>* pMap, int const policy)
+  {
+    if (!pMap || vVar.size() != pMap->nvar())
+      throw std::runtime_error("mc::FFSPoly ** " + std::to_string(vVar.size()) +
+                               " operands where the polynomials take " +
+                               std::to_string(pMap ? pMap->nvar() : 0) + "\n");
+    // home of the map in the DAG of the operands: see mc::FFMAP
+    this->owndata = false;
+    this->_attach(this->_dag_of(vVar.size(), vVar.data()), pMap, policy);
+    FFVar** ppRes = this->insert_external_operation(
+        *this, this->_ptrObj->nout(), vVar.size(), vVar.data());
+    std::vector<FFVar> vRes(this->_ptrObj->nout());
+    for (size_t k = 0; k < vRes.size(); ++k) vRes[k] = *ppRes[k];
+    return vRes;
+  }
+
+  //! @brief Derivative polynomials of the map of a home that are not zero,
+  //! and their home
+  struct Jacobian
+  {
+    //! @brief Stamp of the map that they were made from
+    size_t stamp;
+    //! @brief Polynomial and operand of each derivative
+    std::vector<unsigned> row, col;
+    //! @brief Home of the map of the derivatives
+    std::weak_ptr<Home> home;
+  };
+
+  //! @brief Attach this handle to the home of the derivative polynomials of
+  //! the map of <a>parent</a>: made on the first call for that map, in a home
+  //! that has the options of its parent, and found again afterwards
+  std::shared_ptr<Jacobian>
+  _attach_jacobian(FFSPoly<T> const& parent)
+  {
+#ifdef MC__FFSPOLY_TRACE
+    std::cerr << "FFSPoly::_attach_jacobian, home "
+              << (parent._home ? "set" : "missing") << std::endl;
+#endif
+    if (!parent._home)
+      throw std::runtime_error(
+          "FFSPoly::_attach_jacobian ** Operation without a home\n");
+    std::lock_guard<std::recursive_mutex> lock(this->_mutex());
+    Home& home = *parent._home;
+    std::shared_ptr<Jacobian> jac =
+        std::static_pointer_cast<Jacobian>(home.aux);
+    std::shared_ptr<Home> jachome;
+    if (jac) jachome = jac->home.lock();
+    if (!jachome || jac->stamp != home.obj->uid())
+    {
+      jac        = std::make_shared<Jacobian>();
+      jac->stamp = home.obj->uid();
+      std::vector<t_spoly> vDer;
+      auto const& vPol = home.obj->polynomials();
+      for (unsigned k = 0; k < vPol.size(); ++k)
+        for (auto const& var : vPol[k].setvar())
+        {
+          t_spoly der = vPol[k].diff(var);
+          if (!der.nmon()) continue;
+          jac->row.push_back(k);
+          jac->col.push_back(var);
+          vDer.push_back(std::move(der));
+        }
+      this->_attach_derived(parent, new SPolyMap<T>(vDer, home.obj->nvar()));
+      jac->home = this->_home;
+      home.aux  = jac;
+    }
+    else
+      this->_set_home(jachome);
+    return jac;
+  }
+
+  //! @brief Operation on the derivative polynomials of this operation, on the
+  //! operands <a>vVar</a>: its results are the derivatives listed in jac
+  FFVar const* const*
+  _jacobian(unsigned const nVar, FFVar const* vVar,
+            std::shared_ptr<Jacobian>& jac) const
+  {
+    FFSPoly<T> ResDer;
+    jac = ResDer._attach_jacobian(*this);
+    if (jac->row.empty()) return nullptr;
+    return ResDer.insert_external_operation(ResDer, jac->row.size(), nVar,
+                                            vVar);
+  }
+
+ public:
+  //! @brief Polynomials <a>vPol</a> with keys of any type, re-keyed by the
+  //! positions of their variables in the order of the keys, and these
+  //! variables as given by <a>getvar</a> in <a>vVar</a>
+  template <typename KEY, typename COMP, typename GETVAR>
+  static std::vector<t_spoly>
+  rekey(std::vector<SPoly<KEY, COMP>> const& vPol, GETVAR const& getvar,
+        std::vector<FFVar>& vVar)
+  {
+    std::set<KEY, COMP> setvar;
+    for (auto const& pol : vPol)
+      setvar.insert(pol.setvar().begin(), pol.setvar().end());
+    if (setvar.empty())
+      throw std::runtime_error(
+          "mc::FFSPoly ** No variable in the polynomials: nothing to insert in "
+          "a DAG\n");
+
+    std::map<KEY, unsigned, COMP> match;
+    vVar.clear();
+    vVar.reserve(setvar.size());
+    for (auto const& key : setvar)
+    {
+      match[key] = vVar.size();
+      vVar.push_back(getvar(key));
+    }
+
+    std::vector<t_spoly> vRes;
+    vRes.reserve(vPol.size());
+    for (auto const& pol : vPol)
+    {
+      typename t_spoly::t_poly mapmon;
+      for (auto const& [mon, coef] : pol.mapmon())
+        mapmon.emplace(typename t_spoly::t_mon(mon.tord, mon.expr, match),
+                       coef);
+      vRes.emplace_back(mapmon, pol.basis());
+    }
+    return vRes;
+  }
+
+  //! @brief Insert the polynomial <a>pol</a> of DAG variables in their DAG
+  FFVar
+  operator()(t_ffpoly const& pol)
+  {
+    return operator()(std::vector<t_ffpoly>(1, pol))[0];
+  }
+
+  //! @brief Insert the polynomials <a>vPol</a> of DAG variables in their DAG,
+  //! as one operation on the variables of all of them: one result per
+  //! polynomial
+  std::vector<FFVar>
+  operator()(std::vector<t_ffpoly> const& vPol)
+  {
+    // The operands first: they size the map
+    std::vector<FFVar> vVar;
+    std::vector<t_spoly> const vKey =
+        rekey(vPol, [](FFVar const* const& pvar) { return *pvar; }, vVar);
+    SPolyMap<T> map(vKey, vVar.size());
+    return _insert(vVar, &map, COPY);
+  }
+
+  //! @brief Insert the polynomial <a>pol</a>, whose keys are positions in the
+  //! operands <a>vVar</a>
+  FFVar
+  operator()(t_spoly const& pol, std::vector<FFVar> const& vVar)
+  {
+    SPolyMap<T> map(pol, vVar.size());
+    return _insert(vVar, &map, COPY)[0];
+  }
+
+  //! @brief Insert the polynomials <a>vPol</a>, whose keys are positions in
+  //! the operands <a>vVar</a>, as one operation: one result per polynomial
+  std::vector<FFVar>
+  operator()(std::vector<t_spoly> const& vPol, std::vector<FFVar> const& vVar)
+  {
+    SPolyMap<T> map(vPol, vVar.size());
+    return _insert(vVar, &map, COPY);
+  }
+
+  //! @brief Insert the polynomials of the map <a>pMap</a> on the operands
+  //! <a>vVar</a>; the DAG holds a copy of the map, or the map itself with
+  //! the policy mc::FFMAP::SHALLOW
+  std::vector<FFVar>
+  operator()(std::vector<FFVar> const& vVar, SPolyMap<T>* pMap,
+             int const policy = COPY)
+  {
+    return _insert(vVar, pMap, policy);
+  }
+
+  //! @brief Insert the polynomial <a>pol</a> on the DAG variables that
+  //! <a>mVar</a> gives for its keys; the operands are the variables of the
+  //! polynomial
+  template <typename KEY, typename COMP>
+  FFVar
+  operator()(SPoly<KEY, COMP> const& pol,
+             std::map<KEY, FFVar, COMP> const& mVar)
+  {
+    return operator()(std::vector<SPoly<KEY, COMP>>(1, pol), mVar)[0];
+  }
+
+  //! @brief Insert the polynomials <a>vPol</a> on the DAG variables that
+  //! <a>mVar</a> gives for their keys, as one operation on the variables of
+  //! all of them: one result per polynomial
+  template <typename KEY, typename COMP>
+  std::vector<FFVar>
+  operator()(std::vector<SPoly<KEY, COMP>> const& vPol,
+             std::map<KEY, FFVar, COMP> const& mVar)
+  {
+    // The operands first: they size the map
+    std::vector<FFVar> vVar;
+    std::vector<t_spoly> const vKey = rekey(
+        vPol,
+        [&mVar](KEY const& key) -> FFVar const&
+        {
+          auto it = mVar.find(key);
+          if (it == mVar.end())
+            throw std::runtime_error(
+                "mc::FFSPoly ** No DAG variable for a variable of a "
+                "polynomial\n");
+          return it->second;
+        },
+        vVar);
+    SPolyMap<T> map(vKey, vVar.size());
+    return _insert(vVar, &map, COPY);
+  }
+
+  //! @brief Symbolic derivatives: the derivative polynomials as another
+  //! such operation
+  virtual void
+  deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
+        FFVar const* vVar, FFVar** vDer) const
+  {
+    std::shared_ptr<Jacobian> jac;
+    FFVar const* const* vJac = _jacobian(nVar, vVar, jac);
+    for (unsigned k = 0; k < nRes; ++k)
+      for (unsigned i = 0; i < nVar; ++i) vDer[k][i] = 0.;
+    for (unsigned e = 0; e < jac->row.size(); ++e)
+      vDer[jac->row[e]][jac->col[e]] = *vJac[e];
+  }
+
+  //! @brief Forward symbolic differentiation: the values and the derivative
+  //! polynomials as operations on the values of the operands
+  void
+  eval(unsigned const nRes, FADType<FFVar>* vRes, unsigned const nVar,
+       FADType<FFVar> const* vVar) const
+  {
+    std::vector<FFVar> vVarVal(nVar);
+    for (unsigned i = 0; i < nVar; ++i) vVarVal[i] = vVar[i].val();
+    FFVar const* const* vResVal =
+        this->_reinsert(*this, nRes, nVar, vVarVal.data());
+    std::shared_ptr<Jacobian> jac;
+    FFVar const* const* vJac = _jacobian(nVar, vVarVal.data(), jac);
+    for (unsigned k = 0; k < nRes; ++k)
+    {
+      vRes[k] = *vResVal[k];
+      for (unsigned i = 0; i < nVar; ++i) vRes[k].setDepend(vVar[i]);
+      for (unsigned j = 0; j < vRes[k].size(); ++j) vRes[k][j] = 0.;
+    }
+    for (unsigned e = 0; e < jac->row.size(); ++e)
+    {
+      unsigned const k = jac->row[e], i = jac->col[e];
+      for (unsigned j = 0; j < vRes[k].size(); ++j)
+      {
+        if (vVar[i][j].cst() && vVar[i][j].num().val() == 0.) continue;
+        vRes[k][j] += *vJac[e] * vVar[i][j];
+      }
+    }
+  }
+
+  //! @brief Evaluation: as mc::FFMAP, but for the forward symbolic
+  //! differentiation, above, and for the lifting arithmetic, where the
+  //! polynomials are expanded unless the factors are kept or the integer
+  //! powers lifted
+  virtual void
+  feval(std::type_info const& idU, unsigned const nRes, void* vRes,
+        unsigned const nVar, void const* vVar, unsigned const* mVar) const
+  {
+#ifdef MC__FFSPOLY_TRACE
+    std::cerr << "FFSPoly::feval " << idU.name() << std::endl;
+#endif
+    if (mc::same_type(idU, typeid(FADType<FFVar>)))
+      return eval(nRes, static_cast<FADType<FFVar>*>(vRes), nVar,
+                  static_cast<FADType<FFVar> const*>(vVar));
+    if (nVar && mc::same_type(idU, typeid(SLiftVar)))
+    {
+      SLiftVar const* x = static_cast<SLiftVar const*>(vVar);
+      if (!x->env()->options.KEEPFACT && !x->env()->options.LIFTIPOW)
+        return this->map().eval(x, static_cast<SLiftVar*>(vRes));
+    }
+    return t_Base::feval(idU, nRes, vRes, nVar, vVar, mVar);
+  }
+
+  //! @brief Expansion of the polynomial <a>pol</a> of DAG variables into
+  //! ordinary operations of their DAG, without an external operation
+  static FFVar
+  insert(t_ffpoly const& pol, FFGraph* dag = nullptr)
+  {
+    std::map<FFVar const*, FFVar, lt_FFVar> x;
+    for (auto const& var : pol.setvar()) x[var] = *var;
+    return pol.eval(x);
+  }
+
+  //! @brief Polynomial part of a sparse polynomial model in its scaled
+  //! variables, in the basis of the model; the remainder of the model is
+  //! left to the caller (mc::SCVar::R)
+  template <typename KEY, typename COMP>
+  static SPoly<KEY, COMP>
+  polynomial(SCVar<T, KEY, COMP> const& CV)
+  {
+    return SPoly<KEY, COMP>(CV.coefmon(),
+                            CV.env() ? (int)CV.env()->options.BASIS
+                                     : SPoly<KEY, COMP>::options.BASIS);
+  }
+
+  //! @brief Midpoint polynomial of a sparse polynomial model with interval
+  //! coefficients in its scaled variables, in the basis of the model, and in
+  //! <a>rem</a> the bound of the rest of the coefficients over the scaled
+  //! variables in [-1,1]
+  template <typename KEY, typename COMP>
+  static SPoly<KEY, COMP>
+  polynomial(SICVar<T, KEY, COMP> const& CV, T& rem)
+  {
+    int const basis = CV.env() ? (int)CV.env()->options.BASIS
+                               : SPoly<KEY, COMP>::options.BASIS;
+    typename SPoly<KEY, COMP>::t_poly mid;
+    std::map<SMon<KEY, COMP>, T, lt_SMon<COMP>> rad;
+    for (auto const& [mon, coef] : CV.coefmon())
+    {
+      double const m = Op<T>::mid(coef);
+      mid.emplace(mon, m);
+      rad.emplace(mon, coef - m);
+    }
+    rem = SPolyBnd<T, KEY, COMP>::naive(rad, basis,
+                                        std::map<KEY, std::vector<T>, COMP>());
+    return SPoly<KEY, COMP>(mid, basis);
+  }
+
+  //! @brief Scaled variables of the polynomial model <a>mod</a> as DAG
+  //! expressions of the DAG variables <a>mVar</a> of its variables: the
+  //! operands of the polynomial part of its variables (see polynomial)
+  template <typename MOD, typename KEY, typename COMP>
+  static std::map<KEY, FFVar, COMP>
+  scaled(MOD const& mod, std::map<KEY, FFVar, COMP> const& mVar)
+  {
+    std::map<KEY, FFVar, COMP> mScal;
+    for (auto const& [key, var] : mVar)
+    {
+      auto itr = mod.refvar().find(key);
+      auto its = mod.scalvar().find(key);
+      if (itr == mod.refvar().end() || its == mod.scalvar().end())
+        throw std::runtime_error(
+            "mc::FFSPoly::scaled ** A variable is not one of the model\n");
+      // A variable without a range is its reference point: scaled to zero
+      mScal.emplace(key, its->second == 0. ? FFVar(0.)
+                                           : (var - itr->second) / its->second);
+    }
+    return mScal;
+  }
+};
+
+}  // namespace mc
+
+#endif
