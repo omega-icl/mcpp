@@ -220,6 +220,25 @@ subscripted, a member of `SMon` that does not exist, a vector written past its s
 `test/POLYSYMB/SPOLYBND-CHECK.cpp` (97 checks); `POLYBND-TEST.cpp` covers `EIGEN` and `HYBRID` of the sparse models;
 `src/pymcpp/check_scmodel.py` (18 checks, in `make check`) the bounders of the two models in Python.
 
+### SCModel, SICModel: univariate functions
+
+Three defects of the univariate functions of the sparse polynomial models, each a wrong enclosure:
+
+- `SICModel` with `Options::MIXED_IA` -- the bound of a model intersected with the bound of the same expression in
+  interval arithmetic -- took, for 19 functions (`inv`, `exp`, `log`, `xlog`, `pow` with an integer or a real exponent,
+  `cheb`, `cos`, `sin`, `tan`, `acos`, `asin`, `atan`, `cosh`, `sinh`, `tanh`, `erf`, `erfc`, `fabs`), the square root
+  of the range of the argument as that interval bound: `log(x)` for x in [1.2,3], of range [0.182,1.099], was bounded
+  by [1.095,1.101], and an argument with a nonpositive lower bound raised the square-root error of the interval type
+  (`exp(x)` for x in [-1,2]).  Each function now takes its own interval bound, as in `SCModel`.  `MIXED_IA` is off by
+  default; without it the models were not affected.
+- `erfc` of an `SCVar` returned a model of `erf`: `erfc(x)` for x in [-1,2], of range [0.0047,1.843], was bounded by
+  [-1.122,1.173].  `SICModel` was right.
+- `pow(x,n)` of an `SICVar` with a negative integer `n` returned `x^|n|`: `pow(x,-2)` for x in [0.5,3] was bounded by
+  [0.25,9] for a range [0.111,4].  It is now `pow(inv(x),-n)`, as in `SCModel`.
+
+New check: `test/POLYSYMB/SMODEL-MIXED-CHECK.cpp` -- 25 functions, alone and in a composite expression, in the two
+models, with and without `MIXED_IA` (100 checks; 27 failed before).
+
 ### SPoly: assignment of the options
 
 `SPoly::Options::operator=` copied `DISPLEN` into `DISPLINE`: an assignment turned the one-line display on unless

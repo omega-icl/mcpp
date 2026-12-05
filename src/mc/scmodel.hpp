@@ -4746,7 +4746,7 @@ erfc(const SCVar<T, KEY, COMP>& CV)
   if (!CV._CM) return SCVar<T, KEY, COMP>(Op<T>::erfc(CV.B()));
 
   SCVar<T, KEY, COMP> CV2(CV._CM);
-  auto const& f = [=](const double& x) { return std::erf(x); };
+  auto const& f = [=](const double& x) { return std::erfc(x); };
   if ((!CV._CM->options.REMEZ_USE ||
        CV._CM->options.REMEZ_MIG > Op<T>::diam(CV.B()) ||
        !CV._CM->_minimax(f, CV, CV2)) &&

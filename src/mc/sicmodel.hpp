@@ -4197,7 +4197,7 @@ inv(SICVar<T, KEY, COMP> const& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::inv(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4246,7 +4246,7 @@ exp(SICVar<T, KEY, COMP> const& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::exp(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4272,7 +4272,7 @@ log(SICVar<T, KEY, COMP> const& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::log(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4302,7 +4302,7 @@ xlog(SICVar<T, KEY, COMP> const& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::xlog(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4315,13 +4315,14 @@ inline SICVar<T, KEY, COMP>
 pow(SICVar<T, KEY, COMP> const& CV, const int n)
 {
   if (!CV._CM) return SICVar<T, KEY, COMP>(Op<T>::pow(CV.B(), n));
+  if (n < 0) return pow(inv(CV), -n);
 
   auto LIFT_USE_SAVE       = CV._CM->options.LIFT_USE;
   CV._CM->options.LIFT_USE = false;
   SICVar<T, KEY, COMP> CV2(CV._CM->_intpow(CV, n));
   CV._CM->options.LIFT_USE = LIFT_USE_SAVE;
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::pow(CV.B(), n));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4351,7 +4352,7 @@ pow(const SICVar<T, KEY, COMP>& CV, double const& a)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::pow(CV.B(), a));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4418,7 +4419,7 @@ cheb(const SICVar<T, KEY, COMP>& CV, const unsigned n)
   }
   SICVar<T, KEY, COMP> CV2(2. * (CV * cheb(CV, n - 1)) - cheb(CV, n - 2));
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::cheb(CV.B(), n));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4441,7 +4442,7 @@ cos(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::cos(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4468,7 +4469,7 @@ sin(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sin(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4498,7 +4499,7 @@ tan(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::tan(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4524,7 +4525,7 @@ acos(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::acos(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4554,7 +4555,7 @@ asin(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::asin(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4581,7 +4582,7 @@ atan(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::atan(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4608,7 +4609,7 @@ cosh(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::cosh(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4635,7 +4636,7 @@ sinh(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sinh(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4662,7 +4663,7 @@ tanh(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::tanh(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4685,7 +4686,7 @@ erf(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::erf(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4712,7 +4713,7 @@ erfc(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::erfc(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
@@ -4743,7 +4744,7 @@ fabs(const SICVar<T, KEY, COMP>& CV)
     throw typename SICModel<T, KEY, COMP>::Exceptions(
         SICModel<T, KEY, COMP>::Exceptions::COMPOSE);
 
-  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::sqrt(CV.B()));
+  if (CV._CM->options.MIXED_IA) CV2._set_bndT(Op<T>::fabs(CV.B()));
   if (CV._CM->options.MIG_USE)
     CV2.simplify(CV._CM->options.MIG_ATOL, CV._CM->options.MIG_RTOL);
   if (CV._CM->options.LIFT_USE)
