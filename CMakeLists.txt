@@ -624,6 +624,7 @@ set(MC_HEADERS
     ffexpr.hpp
     slift.hpp
     spoly.hpp
+    spolybnd.hpp
     ocbase.hpp
     fflin.hpp
     ffpwlu.hpp
@@ -721,7 +722,8 @@ set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fflogdet.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fftrinv.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffeig.py
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffpoly.py)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffpoly.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_scmodel.py)
 set(_mc_check_commands
     COMMAND ${CMAKE_COMMAND} -E echo "== check_version.py"
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_version.py ${CMAKE_CURRENT_SOURCE_DIR}

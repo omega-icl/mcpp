@@ -8,11 +8,10 @@
 // Checks of the range bounders of the polynomial models -- Taylor models
 // (mc::TModel), Chebyshev models (mc::CModel) and sparse Chebyshev models
 // (mc::SCModel): every bounder of a model (NAIVE, LSB, EIGEN, BERNSTEIN,
-// HYBRID; NAIVE, LSB, BERNSTEIN for the sparse models) must enclose the range of
-// the polynomial part of a model, here the values at the vertices of the box and
-// at random points, for four functions of 2 to 4 variables, models of order 2,
-// 3 and 5, and the Bernstein bounder at the order of the model and at twice
-// that order.
+// HYBRID) must enclose the range of the polynomial part of a model, here the
+// values at the vertices of the box and at random points, for four functions of
+// 2 to 4 variables, models of order 2, 3 and 5, and the Bernstein bounder at
+// the order of the model and at twice that order.
 //
 // It exits non-zero when a check fails.
 //
@@ -149,9 +148,12 @@ main()
                                                       {TM::Options::EIGEN, "EIGEN"},
                                                       {TM::Options::BERNSTEIN, "BERNSTEIN"},
                                                       {TM::Options::HYBRID, "HYBRID"}};
-  std::vector<std::pair<int, std::string>> const sparse{{SCM::Options::NAIVE, "NAIVE"},
-                                                       {SCM::Options::LSB, "LSB"},
-                                                       {SCM::Options::BERNSTEIN, "BERNSTEIN"}};
+  std::vector<std::pair<int, std::string>> const sparse{
+      {SCM::Options::NAIVE, "NAIVE"},
+      {SCM::Options::LSB, "LSB"},
+      {SCM::Options::EIGEN, "EIGEN"},
+      {SCM::Options::BERNSTEIN, "BERNSTEIN"},
+      {SCM::Options::HYBRID, "HYBRID"}};
   std::vector<std::pair<int, std::string>> const bern{{TM::Options::BERNSTEIN, "BERNSTEIN"}};
   std::vector<std::pair<int, std::string>> const sbern{{SCM::Options::BERNSTEIN, "BERNSTEIN"}};
   check("the bounders of the Taylor and Chebyshev models have the same numbers",

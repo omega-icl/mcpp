@@ -99,6 +99,10 @@ bounding and model propagation, e.g.
              "Lin & Stadtherr range bounder")
       .value("BERNSTEIN", SICM::Options::BOUNDER::BERNSTEIN,
              "Bernstein range bounder")
+      .value("EIGEN", SICM::Options::BOUNDER::EIGEN,
+             "Eigenvalue decomposition-based range bounder")
+      .value("HYBRID", SICM::Options::BOUNDER::HYBRID,
+             "Intersection of the LSB and EIGEN range bounders")
       .export_values();
 
   pySICModel
@@ -741,12 +745,13 @@ epsilon.
 )doc")
       .def_readwrite("BOUNDER_TYPE", &SICM::Options::BOUNDER_TYPE, R"doc(
 Chebyshev model range bounder, as a ``SICModel.Options.BOUNDER``
-value: NAIVE, LSB or BERNSTEIN. Default is LSB.
+value: NAIVE, LSB, BERNSTEIN, EIGEN or HYBRID (the intersection of LSB
+and EIGEN). Default is LSB.
 )doc")
       .def_readwrite("BERNSTEIN_ORDER", &SICM::Options::BERNSTEIN_ORDER, R"doc(
-Degree of the Bernstein basis for range bounding when
-``BOUNDER_TYPE`` is BERNSTEIN. Default is 0 (same as the model
-order).
+Degree of the Bernstein basis in each variable for range bounding when
+``BOUNDER_TYPE`` is BERNSTEIN; the degree of the model in the variable
+if lower. Default is 0.
 )doc")
       .def_readwrite("MIG_USE", &SICM::Options::MIG_USE, R"doc(
 Whether to simplify monomial terms with small magnitude during

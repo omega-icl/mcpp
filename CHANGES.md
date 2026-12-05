@@ -171,6 +171,55 @@ template arguments, which the standard library's overloads took too); the produc
 `-DNDEBUG` lost it -- a product of two polynomials did not return (MC++'s own builds do not define `NDEBUG`); and
 `SPoly::Options::operator=`, below.
 
+### SPolyBnd: range bounders of the sparse polynomials and of the sparse models
+
+The range bounders of the sparse polynomial models were written twice, in `SCModel` and in `SICModel`, and a sparse
+polynomial (`SPoly`) had none.  The new class template `SPolyBnd<T,KEY,COMP>` (`spolybnd.hpp`) holds them once, for a
+map from monomials to coefficients read in the monomial or the Chebyshev basis: `naive`, `LSB` (Lin & Stadtherr),
+`bernstein` and the new `eigen`, as static functions templated in the type of the coefficients (real or interval) and
+in the arithmetic of the bound (the interval type, McCormick relaxations, ...).  `SPolyBnd::bound` intersects the bounds
+of a set of bounders (`Options::BOUNDER`, the naive bounder if empty; `Options::BERNSTEIN_ORDER`), from the bounds of
+the basis functions in each variable or, for an `SPoly` in its own basis, from the ranges of its variables
+(`SPolyBnd::basis` computes the former from the latter; variables in [-1,1] when none is given).  Errors are
+`SPolyBnd::Exceptions`: a range outside [-1,1] for a variable at a power above one in the Chebyshev basis, a variable
+without a range, a basis that is neither.
+
+- `EIGEN` is new for sparse polynomials: the quadratic and linear terms are bounded together by completing the square
+  along the eigenvectors of the quadratic part, one eigenvalue decomposition per block of variables coupled by bilinear
+  terms, the variables without a quadratic term apart.  `(x+y)^2` on [-1,1]^2 is bounded by its range [0,4], where
+  `LSB` gives [-2,4].  An interval coefficient enters by its midpoint, the rest multiplying the bound of its term.
+- The Bernstein bounder takes the box of the variables from the bounds of the first-order basis functions, when the
+  caller gives them, instead of [-1,1] for every variable.  The Bernstein coefficients of the basis functions over
+  [-1,1] are kept in one table per basis, shared by the models and protected by a mutex, in place of a table per model
+  and per variable.
+- `SCModel` and `SICModel` call these bounders.  `Options::BOUNDER_TYPE` remains a single choice, with two more values,
+  `EIGEN` and `HYBRID` (the intersection of `LSB` and `EIGEN`, as in `CModel`), numbered after the existing ones;
+  `BOUNDER_NAME` has five entries.  `to_bernstein` and `bound_bernstein` are unchanged.  In Python, `SCModel.Options`
+  gains `BOUNDER.BERNSTEIN` and `BERNSTEIN_ORDER`, which the binder had left out, and both models `BOUNDER.EIGEN` and
+  `BOUNDER.HYBRID`.
+
+The bounds of the two models are unchanged, to the last bit, on 532 cases (seven functions of 2 to 4 variables, both
+bases, orders 1 to 5, each bounder as the default of the model and called on its own, without and with bounds of the
+basis functions), except where the former code was wrong:
+
+- `LSB` with bounds of the basis functions given by the caller (`SCVar::bound(bndbasis, ...)`) bounded a bilinear term
+  with the bound of its second variable twice -- the two operands of a product read and advanced the same iterator:
+  `x*y` for x in [-0.5,0.8], y in [-0.4,0.75] was bounded by [-0.3,0.5625], not an enclosure of [-0.375,0.6].  The
+  bounds without them (variables in [-1,1], as in the arithmetic of the models) were not affected.
+- `SICModel` in the monomial basis completed the square in a variable when the lower bound of the coefficient of its
+  square was away from zero, then divided by the midpoint of that coefficient: with a midpoint at zero, as for
+  [-1,1] x^2 + x, the bound was NaN, and so was the model that used it (6 of the 532 cases).  The test is now on the
+  midpoint, as in the Chebyshev basis.
+- The Bernstein bounder kept the Bernstein form of the basis functions of a variable without their basis: after a
+  change of `options.BASIS` on a model, a variable that had been bounded before was bounded in the former basis --
+  T4 - T2 on [-1,1], of range [-1.125,2], by [-1,1.333].
+
+`SCModel::get_basis`, `get_bndmon` and their counterparts in `SICModel` could not be instantiated (a const map
+subscripted, a member of `SMon` that does not exist, a vector written past its size); they now compile and call
+`SPolyBnd::basis`.  `spolybnd.hpp` is in the lists of installed headers (CMake and `src/mc/mc.mk`).  New checks:
+`test/POLYSYMB/SPOLYBND-CHECK.cpp` (97 checks); `POLYBND-TEST.cpp` covers `EIGEN` and `HYBRID` of the sparse models;
+`src/pymcpp/check_scmodel.py` (18 checks, in `make check`) the bounders of the two models in Python.
+
 ### SPoly: assignment of the options
 
 `SPoly::Options::operator=` copied `DISPLEN` into `DISPLINE`: an assignment turned the one-line display on unless

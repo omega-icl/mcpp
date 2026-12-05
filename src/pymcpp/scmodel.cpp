@@ -92,6 +92,12 @@ bounding and sparse Chebyshev model propagation, e.g.
       .value("NAIVE", SCM::Options::BOUNDER::NAIVE,
              "Naive polynomial range bounder")
       .value("LSB", SCM::Options::BOUNDER::LSB, "Lin & Stadtherr range bounder")
+      .value("BERNSTEIN", SCM::Options::BOUNDER::BERNSTEIN,
+             "Bernstein range bounder")
+      .value("EIGEN", SCM::Options::BOUNDER::EIGEN,
+             "Eigenvalue decomposition-based range bounder")
+      .value("HYBRID", SCM::Options::BOUNDER::HYBRID,
+             "Intersection of the LSB and EIGEN range bounders")
       .export_values();
 
   pySCModel
@@ -730,7 +736,13 @@ Default is 1e2 times the machine epsilon.
 )doc")
       .def_readwrite("BOUNDER_TYPE", &SCM::Options::BOUNDER_TYPE, R"doc(
 Chebyshev model range bounder, as a ``SCModel.Options.BOUNDER``
-value: NAIVE or LSB. Default is LSB.
+value: NAIVE, LSB, BERNSTEIN, EIGEN or HYBRID (the intersection of LSB
+and EIGEN). Default is LSB.
+)doc")
+      .def_readwrite("BERNSTEIN_ORDER", &SCM::Options::BERNSTEIN_ORDER, R"doc(
+Degree of the Bernstein basis in each variable for range bounding when
+``BOUNDER_TYPE`` is BERNSTEIN; the degree of the model in the variable
+if lower. Default is 0.
 )doc")
       .def_readwrite("MIG_USE", &SCM::Options::MIG_USE, R"doc(
 Whether to simplify monomial terms with small magnitude during

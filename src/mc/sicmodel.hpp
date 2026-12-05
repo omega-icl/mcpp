@@ -157,7 +157,8 @@ truncated series. <TR><TH><tt>INTERP_THRES</tt> <TD><tt>double</tt>
 <TD>1e2*machprec() <TD>Threshold for coefficient values in Chebyshev expansion
 for bounding of transcendental univariates. <TR><TH><tt>BOUNDER_TYPE</tt>
 <TD><tt>mc::SICModel::Options::BOUNDER</tt> <TD>mc::SICModel::Options::LSB
-         <TD>Chebyshev model range bounder.
+         <TD>Range bounder of the polynomial part: NAIVE, LSB, BERNSTEIN, EIGEN
+or HYBRID -- the intersection of LSB and EIGEN; see \ref page_SPOLYBND.
      <TR><TH><tt>BERNSTEIN_ORDER</tt> <TD><tt>unsigned int</tt> <TD>0
          <TD>Degree of the Bernstein basis when BOUNDER_TYPE is set to
 mc::SICModel::Options::BERNSTEIN. <TR><TH><tt>MIXED_IA</tt> <TD><tt>bool</tt>
@@ -232,6 +233,7 @@ Further exceptions may be thrown by the template parameter class itself.
 
 #include "mcop.hpp"
 #include "smon.hpp"
+#include "spolybnd.hpp"
 #if defined(BOOST_UBLAS_NO_STD_CERR)
 #include "remez.hpp"
 #endif
@@ -333,6 +335,8 @@ class SICModel
   typedef lt_SMon<COMP> lt_mon;
   typedef std::map<t_mon, T, lt_mon> t_poly;
   typedef std::set<KEY, COMP> t_var;
+  //! @brief Range bounders of the polynomial part
+  typedef SPolyBnd<T, KEY, COMP> t_bnd;
 
  protected:
   //! @brief Max order of polynomial model
@@ -365,11 +369,6 @@ class SICModel
   //! @brief Interval coefficients in Chebyshev interpolant of univariate
   //! functions
   std::vector<T> _coefuniv;
-
-  //! @brief Maps Variable ID -> Degree -> Vector of Bernstein coefficients;
-  //! stores basis functions (T_k or x^k) in their natural degree as Armadillo
-  //! vectors
-  mutable std::map<KEY, std::vector<arma::vec>, COMP> _bernstein_cache;
 
 #if not defined(BOOST_UBLAS_NO_STD_CERR)
   //! @brief Armadillo matrices and vectors for minimax Remez algorithm
@@ -700,7 +699,9 @@ class SICModel
     {
       NAIVE = 0,  //!< Naive polynomial range bounder
       LSB,        //!< Lin & Stadtherr range bounder
-      BERNSTEIN   //!< Bernstein range bounder
+      BERNSTEIN,  //!< Bernstein range bounder
+      EIGEN,      //!< Eigenvalue decomposition-based bounder
+      HYBRID      //!< Hybrid LSB + EIGEN range bounder
     };
     //! @brief Strategies for allocating higher-order terms to monomials in
     //! sparse product terms
@@ -758,7 +759,7 @@ class SICModel
     //! mc::SICModel::Options::BERNSTEIN
     unsigned BERNSTEIN_ORDER;
     //! @brief Array of Chebyshev model range bounder names (for display)
-    static const std::string BOUNDER_NAME[3];
+    static const std::string BOUNDER_NAME[5];
     //! @brief Whether to simplify the monomial terms with small magnitude in
     //! the model
     bool MIG_USE;
@@ -790,19 +791,6 @@ class SICModel
   /** @} */
 
  private:
-  //! @brief Get Chebyshev basis functions in U arithmetic for variable
-  //! <a>bndvar</a>
-  template <typename U>
-  std::vector<U>& _get_bndpow(unsigned const maxord, U const& bndvar,
-                              double const& refvar, double const& scalvar,
-                              std::vector<U>& bndpow) const;
-
-  //! @brief Get Chebyshev basis functions in U arithmetic for [-1,1] scaled
-  //! variable <a>bndvar</a>
-  template <typename U>
-  std::vector<U>& _get_bndpow(unsigned const maxord, U const& bndvar,
-                              std::vector<U>& bndpow) const;
-
   //! @brief Conversion from power series to Chebyshev series
   template <typename VEC>
   VEC _to_chebyshev(VEC const& veccoef) const;
@@ -861,26 +849,15 @@ class SICModel
   SICVar<T, KEY, COMP> _intpow(SICVar<T, KEY, COMP> const& CV,
                                int const n) const;
 
-  //! @brief Polynomial range bounder - Naive approach
+  //! @brief Polynomial range bounder - Naive approach (see mc::SPolyBnd)
   template <typename C, typename U>
   U _polybound_naive(std::map<t_mon, C, lt_mon> const& coefmon,
                      std::map<KEY, std::vector<U>, COMP> const& bndbasis,
                      unsigned const minord = 0) const;
 
-  //! @brief Polynomial range bounder - Lin & Stadtherr approach
-  template <typename C, typename U>
-  U _polybound_LSB(std::map<t_mon, C, lt_mon> const& coefmon,
-                   std::map<KEY, std::vector<U>, COMP> const& bndbasis) const;
-
-  //! @brief Polynomial range bounder - Bernstein approach with degree elevation
-  template <typename C, typename U>
-  U _polybound_bernstein(
-      std::map<t_mon, C, lt_mon> const& coefmon,
-      std::map<KEY, std::vector<U>, COMP> const& bndbasis) const;
-
   //! @brief Polynomial range bounder using specified bounder <a>type</a> with
   //! basis functions <a>bndbasis</a> in U arithmetic and monomial coefficients
-  //! <a>coefmon</a> in C arithmetic
+  //! <a>coefmon</a> in C arithmetic, by the bounders of mc::SPolyBnd
   template <typename C, typename U>
   U _polybound(std::map<t_mon, C, lt_mon> const& coefmon,
                std::map<KEY, std::vector<U>, COMP> const& bndbasis,
@@ -943,8 +920,8 @@ class SICModel
 };
 
 template <typename T, typename KEY, typename COMP>
-inline const std::string SICModel<T, KEY, COMP>::Options::BOUNDER_NAME[3] = {
-    "NAIVE", "LSB", "BERNSTEIN"};
+inline const std::string SICModel<T, KEY, COMP>::Options::BOUNDER_NAME[5] = {
+    "NAIVE", "LSB", "BERNSTEIN", "EIGEN", "HYBRID"};
 
 template <typename T, typename KEY, typename COMP>
 inline T SICModel<T, KEY, COMP>::TZeroOne = Op<T>::zeroone();
@@ -1572,49 +1549,6 @@ SICModel<T, KEY, COMP>::append_aux()
 
 template <typename T, typename KEY, typename COMP>
 template <typename U>
-inline std::vector<U>&
-SICModel<T, KEY, COMP>::_get_bndpow(unsigned const maxord, U const& bndvar,
-                                    double const& refvar, double const& scalvar,
-                                    std::vector<U>& bndpow) const
-{
-  bndpow.reserve(maxord + 1);
-  bndpow[0] = 1;
-  if (maxord) bndpow[1] = (bndvar - refvar) / scalvar;
-  for (unsigned i = 2; i <= maxord; i++) switch (options.BASIS)
-    {
-      case Options::MONOM:
-        bndpow[i] = Op<U>::pow(bndpow[1], i);
-        break;
-      case Options::CHEB:
-        bndpow[i] = Op<U>::cheb(bndpow[1], i);
-        break;
-    }
-  return bndpow;
-}
-
-template <typename T, typename KEY, typename COMP>
-template <typename U>
-inline std::vector<U>&
-SICModel<T, KEY, COMP>::_get_bndpow(unsigned const maxord, U const& bndvar,
-                                    std::vector<U>& bndpow) const
-{
-  bndpow.reserve(maxord + 1);
-  bndpow[0] = 1;
-  if (maxord) bndpow[1] = bndvar;
-  for (unsigned i = 2; i <= maxord; i++) switch (options.BASIS)
-    {
-      case Options::MONOM:
-        bndpow[i] = Op<U>::pow(bndpow[1], i);
-        break;
-      case Options::CHEB:
-        bndpow[i] = Op<U>::cheb(bndpow[1], i);
-        break;
-    }
-  return bndpow;
-}
-
-template <typename T, typename KEY, typename COMP>
-template <typename U>
 inline std::map<KEY, std::vector<U>, COMP>&
 SICModel<T, KEY, COMP>::get_basis(unsigned const maxord,
                                   std::map<KEY, U, COMP> const& bndvar,
@@ -1624,11 +1558,18 @@ SICModel<T, KEY, COMP>::get_basis(unsigned const maxord,
   bndbasis.clear();
   for (auto const& id : _setvar)
   {
-    bndbasis[id].clear();
+    auto it = bndvar.find(id);
+    if (it == bndvar.end())
+      throw typename t_bnd::Exceptions(t_bnd::Exceptions::NOVAR);
+    // A variable without a range is its reference point: scaled to zero
+    double const& scal = _scalvar.at(id);
     if (scaled)
-      _get_bndpow(maxord, bndvar[id], bndbasis[id]);
+      bndbasis[id] = t_bnd::basis(maxord, it->second, options.BASIS);
+    else if (isequal(scal, 0.))
+      bndbasis[id] = t_bnd::basis(maxord, U(0.), options.BASIS);
     else
-      _get_bndpow(maxord, bndvar[id], _refvar[id], _scalvar[id]);
+      bndbasis[id] = t_bnd::basis(
+          maxord, U((it->second - _refvar.at(id)) / scal), options.BASIS);
   }
   return bndbasis;
 }
@@ -1657,15 +1598,15 @@ SICModel<T, KEY, COMP>::get_bndmon(std::map<t_mon, U, lt_mon>& bndmon,
   for (; it != bndmon.end(); ++it)
   {
     unsigned i = 0;
-    for (auto const& [ivar, iord] : it->first.second)
+    for (auto const& [ivar, iord] : it->first.expr)
       Umon[i++] = bndbasis[ivar][iord];
-    it->second = prod(it->first.second.size(), Umon.data());
+    it->second = prod(it->first.expr.size(), Umon.data());
   }
 #else
   for (; it != bndmon.end(); ++it)
   {
     it->second = 1;
-    for (auto const& [ivar, iord] : it->first.second)
+    for (auto const& [ivar, iord] : it->first.expr)
       it->second *= bndbasis[ivar][iord];
   }
 #endif
@@ -2712,119 +2653,14 @@ SICModel<T, KEY, COMP>::_svec1Dfull(
 }
 
 template <typename T, typename KEY, typename COMP>
-template <typename C, typename U>
-inline U
-SICModel<T, KEY, COMP>::_polybound_LSB(
-    std::map<t_mon, C, lt_mon> const& coefmon,
-    std::map<KEY, std::vector<U>, COMP> const& bndbasis) const
+template <typename C>
+inline std::pair<std::map<typename SICModel<T, KEY, COMP>::t_mon, C,
+                          typename SICModel<T, KEY, COMP>::lt_mon>,
+                 std::map<KEY, unsigned, COMP>>
+SICModel<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
+                                     unsigned const ORDER) const
 {
-  // Constant or linear model
-  if (coefmon.empty() || coefmon.rbegin()->first.tord < 2)
-    return _polybound_naive(coefmon, bndbasis);
-
-  // Quadratic terms in combination with linear terms
-  static double const TOL = 1e-8;
-  U bndpol = coefmon.cbegin()->first.tord ? 0. : coefmon.cbegin()->second;
-  auto it1 = coefmon.lower_bound(t_mon(1, std::map<KEY, unsigned, COMP>()));
-  auto it2 = coefmon.lower_bound(t_mon(2, std::map<KEY, unsigned, COMP>()));
-  auto it3 = coefmon.lower_bound(t_mon(3, std::map<KEY, unsigned, COMP>()));
-  std::map<t_mon, C, lt_mon> coeflin;
-  coeflin.insert(it1, it2);
-
-  for (; it2 != it3; ++it2)
-  {
-    auto ie2 = it2->first.expr.begin();
-    if (ie2->second == 1)
-    {  // off-diagonal quadratic terms
-      bndpol +=
-          it2->second * (!bndbasis.empty() ? bndbasis.at(ie2->first)[1] *
-                                                 bndbasis.at((++ie2)->first)[1]
-                                           : TOne);
-      continue;
-    }
-    t_mon explin(1, std::map<KEY, unsigned, COMP>());
-    explin.expr.insert(std::make_pair(ie2->first, 1));
-    it1 = coeflin.find(explin);
-
-    switch (options.BASIS)
-    {
-      case Options::CHEB:
-        if (it1 != coeflin.end() && std::fabs(Op<C>::mid(it2->second)) > TOL)
-        {
-          double const ai  = Op<C>::mid(it1->second);
-          double const aii = Op<C>::mid(it2->second);
-          bndpol +=
-              (it2->second - aii) *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[2] : TOne) +
-              (it1->second - ai) *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[1] : TOne) +
-              (2. * aii) *
-                  Op<U>::sqr(
-                      (!bndbasis.empty() ? bndbasis.at(ie2->first)[1] : TOne) +
-                      ai / (aii * 4.)) -
-              aii - ai * ai / (8. * aii);
-          coeflin.erase(it1);
-        }
-        else if (it1 != coeflin.end())
-        {
-          bndpol +=
-              it2->second *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[2] : TOne) +
-              it1->second *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[1] : TOne);
-          coeflin.erase(it1);
-        }
-        else
-          bndpol += it2->second *
-                    (!bndbasis.empty() ? bndbasis.at(ie2->first)[2] : TOne);
-        break;
-
-      case Options::MONOM:
-        if (it1 != coeflin.end() && std::fabs(Op<C>::l(it2->second)) > TOL)
-        {  // WHY Op<C>::l NOT Op<C>::mid??
-          double const ai  = Op<C>::mid(it1->second);
-          double const aii = Op<C>::mid(it2->second);
-          bndpol +=
-              (it2->second - aii) *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[2] : TZeroOne) +
-              (it1->second - ai) *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[1] : TOne) +
-              aii * Op<U>::sqr((!bndbasis.empty() ? bndbasis.at(ie2->first)[1]
-                                                  : TOne) +
-                               ai / (aii * 2.)) -
-              ai * ai / (aii * 4.);
-          coeflin.erase(it1);
-        }
-        else if (it1 != coeflin.end())
-        {
-          bndpol +=
-              it2->second *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[2] : TZeroOne) +
-              it1->second *
-                  (!bndbasis.empty() ? bndbasis.at(ie2->first)[1] : TOne);
-          coeflin.erase(it1);
-        }
-        else
-          bndpol += it2->second *
-                    (!bndbasis.empty() ? bndbasis.at(ie2->first)[2] : TZeroOne);
-        break;
-    }
-  }
-
-  // Remaining linear terms
-  for (it1 = coeflin.begin(); it1 != coeflin.end(); ++it1)
-  {
-    auto ie1 = it1->first.expr.begin();
-    bndpol +=
-        it1->second * (!bndbasis.empty() ? bndbasis.at(ie1->first)[1] : TOne);
-  }
-
-  // Third and higher-order terms
-  if (coefmon.rbegin()->first.tord > 2)
-    bndpol += _polybound_naive(coefmon, bndbasis, 3);
-
-  // std::cout << "bndpol_LSB = " << bndpol << std::endl;
-  return bndpol;
+  return t_bnd::to_bernstein(coefmon, options.BASIS, ORDER);
 }
 
 template <typename T, typename KEY, typename COMP>
@@ -2835,56 +2671,7 @@ SICModel<T, KEY, COMP>::_polybound_naive(
     std::map<KEY, std::vector<U>, COMP> const& bndbasis,
     unsigned const minord) const
 {
-  // Empty model
-  if (coefmon.empty() || coefmon.rbegin()->first.tord < minord) return 0.;
-  auto it = coefmon.lower_bound(t_mon(minord, std::map<KEY, unsigned, COMP>()));
-
-  // Polynomial bounding in T arithmetic
-  if (bndbasis.empty())
-  {
-    switch (options.BASIS)
-    {
-      case Options::CHEB:
-      {
-        T bndpol = 0.;
-        if (!it->first.tord)
-        {
-          bndpol = it->second;
-          ++it;
-        }
-        for (; it != coefmon.end(); ++it) bndpol += it->second * TOne;
-        return bndpol;
-      }
-      case Options::MONOM:
-      {
-        T bndpol = 0.;
-        if (!it->first.tord)
-        {
-          bndpol = it->second;
-          ++it;
-        }
-        for (; it != coefmon.end(); ++it)
-          bndpol += it->second * (it->first.gcexp() % 2 ? TOne : TZeroOne);
-        return bndpol;
-      }
-    }
-  }
-
-  // Polynomial bounding in U arithmetic
-  U bndpol(0.);
-  if (!it->first.tord)
-  {
-    bndpol = it->second;
-    ++it;
-  }
-  for (; it != coefmon.end(); ++it)
-  {
-    U bndmon(1.);
-    for (auto const& [var, ord] : it->first.expr)
-      bndmon *= bndbasis.at(var)[ord];
-    bndpol += it->second * bndmon;
-  }
-  return bndpol;
+  return t_bnd::naive(coefmon, options.BASIS, bndbasis, minord);
 }
 
 template <typename T, typename KEY, typename COMP>
@@ -2897,221 +2684,19 @@ SICModel<T, KEY, COMP>::_polybound(
   switch (type)
   {
     case Options::LSB:
-      return _polybound_LSB(coefmon, bndbasis);
+      return t_bnd::LSB(coefmon, options.BASIS, bndbasis);
     case Options::NAIVE:
     default:
-      return _polybound_naive(coefmon, bndbasis);
+      return t_bnd::naive(coefmon, options.BASIS, bndbasis);
     case Options::BERNSTEIN:
-      return _polybound_bernstein(coefmon, bndbasis);
+      return t_bnd::bernstein(coefmon, options.BASIS, bndbasis,
+                              options.BERNSTEIN_ORDER);
+    case Options::EIGEN:
+      return t_bnd::eigen(coefmon, options.BASIS, bndbasis);
+    case Options::HYBRID:
+      return t_bnd::bound(coefmon, options.BASIS, bndbasis,
+                          {t_bnd::Options::LSB, t_bnd::Options::EIGEN});
   }
-}
-
-template <typename T, typename KEY, typename COMP>
-template <typename C>
-inline std::pair<std::map<typename SICModel<T, KEY, COMP>::t_mon, C,
-                          typename SICModel<T, KEY, COMP>::lt_mon>,
-                 std::map<KEY, unsigned, COMP>>
-SICModel<T, KEY, COMP>::to_bernstein(std::map<t_mon, C, lt_mon> const& coefmon,
-                                     unsigned const ORDER) const
-{
-  // Create copy of monomial-coefficient map
-  std::map<t_mon, C, lt_mon> coefbern = coefmon;
-  std::map<KEY, unsigned, COMP> degreemax;
-  if (coefbern.empty()) return std::make_pair(coefbern, degreemax);
-
-  // 1. Determine maximum degree for each variable in the polynomial
-  for (auto const& term : coefbern)
-    for (auto const& factor : term.first.expr)
-      if (factor.second > degreemax[factor.first])
-        degreemax[factor.first] = factor.second;
-
-  // Elevate degree from n to n+1
-  auto elevate_one_degree = [](arma::vec const& src) -> arma::vec
-  {
-    unsigned n = src.n_elem - 1;
-    arma::vec dest(n + 2, arma::fill::zeros);
-
-    // dest[i] = i/(n+1) * src[i-1] + (n+1-i)/(n+1) * src[i]
-    // We vectorise this using Armadillo element-wise operations
-    arma::vec idx   = arma::regspace(0, n + 1);  // 0, 1, ..., n+1
-    arma::vec alpha = idx / (double)(n + 1);     // weights
-
-    // Contribution from src[i] (right term)
-    // Indices 0 to n in dest get (1-alpha) * src
-    dest.head(n + 1) += (1.0 - alpha.head(n + 1)) % src;
-
-    // Contribution from src[i-1] (left term)
-    // Indices 1 to n+1 in dest get alpha * src
-    dest.tail(n + 1) += alpha.tail(n + 1) % src;
-
-    return dest;
-  };
-
-  // Elevate recursively from src.size()-1 to target_N
-  auto elevate_to_target = [&](arma::vec const& src,
-                               unsigned target_N) -> arma::vec
-  {
-    arma::vec dest = src;
-    while (dest.n_elem < target_N + 1) dest = elevate_one_degree(dest);
-    return dest;
-  };
-
-  // Multiply Bernstein polynomial P(u) by x = 2u-1
-  // Used for Chebyshev recurrence: T_k = 2x T_{k-1} - T_{k-2}
-  auto mult_by_2u_minus_1 = [](arma::vec const& src) -> arma::vec
-  {
-    unsigned n = src.n_elem - 1;
-    arma::vec dest(n + 2, arma::fill::zeros);
-
-    // Formula: coeff of B_{n+1, k} is:
-    // P[k-1] * k/(n+1)  -  P[k] * (n+1-k)/(n+1)
-
-    // Vectorised calculation of term 1 (shifted right)
-    arma::vec reg1  = arma::regspace(1, n + 1);
-    arma::vec term1 = src % (reg1 / (double)(n + 1));
-    dest.tail(n + 1) += term1;
-
-    // Vectorised calculation of term 2 (in place)
-    arma::vec reg2  = arma::regspace(0, n);
-    arma::vec term2 = src % ((n + 1 - reg2) / (double)(n + 1));
-    dest.head(n + 1) -= term2;
-
-    return dest;
-  };
-
-  // 2. Prepare basis vectors (with caching)
-  std::map<KEY, std::vector<arma::vec>, COMP> basis_map;
-
-  for (auto& [var, max_deg] : degreemax)
-  {
-    unsigned target_deg = (ORDER > max_deg ? ORDER : max_deg);
-    basis_map[var].resize(max_deg + 1);
-
-    // Access persistent cache for this variable
-    auto& var_cache = _bernstein_cache[var];
-
-    // Ensure cache is populated up to max_deg
-    if (var_cache.size() <= max_deg)
-    {
-      unsigned start_deg = var_cache.size();
-      var_cache.resize(max_deg + 1);
-
-      // Initial conditions
-      if (start_deg == 0) var_cache[0] = arma::vec({1.0});
-
-      switch (options.BASIS)
-      {
-        // Chebyshev basis representation
-        case Options::CHEB:
-          // Chebyshev Recurrence
-          if (start_deg <= 1 && max_deg >= 1)
-            var_cache[1] = arma::vec({-1.0, 1.0});  // 2u-1
-          for (unsigned k = std::max(start_deg, 2u); k <= max_deg; ++k)
-          {
-            // T_k = 2(2u-1)T_{k-1} - T_{k-2}
-            arma::vec term1 = mult_by_2u_minus_1(var_cache[k - 1]) * 2.0;
-            // Elevate T_{k-2} (deg k-2) to deg k to subtract
-            arma::vec term2 = elevate_to_target(var_cache[k - 2], k);
-            var_cache[k]    = term1 - term2;
-          }
-          break;
-
-        // Monomial basis representation
-        case Options::MONOM:
-          // Monomial Recurrence: M_k = (2u-1) M_{k-1}
-          if (start_deg <= 1 && max_deg >= 1)
-            var_cache[1] = arma::vec({-1.0, 1.0});
-          for (unsigned k = std::max(start_deg, 2u); k <= max_deg; ++k)
-          {
-            var_cache[k] = mult_by_2u_minus_1(var_cache[k - 1]);
-          }
-      }
-    }
-
-    // Elevate cached natural basis vectors to the specific target degree
-    // required for this bound
-    for (unsigned k = 0; k <= max_deg; ++k)
-    {
-      basis_map[var][k] = elevate_to_target(var_cache[k], target_deg);
-    }
-
-    // Update max_deg to account for elevation
-    max_deg = target_deg;
-  }
-
-  // 3. Tensor Product Expansion using Sparse Map
-  // We iterate variable by variable to expand the coefficients
-  for (auto const& [var_id, max_deg] : degreemax)
-  {
-    std::map<t_mon, C, lt_mon> coefnext;
-    auto const& basis_var = basis_map[var_id];
-
-    for (auto const& [mon, val] : coefbern)
-    {
-      // Get degree of current variable in this monomial
-      unsigned k  = 0;
-      auto it_deg = mon.expr.find(var_id);
-      if (it_deg != mon.expr.end()) k = it_deg->second;
-
-      // Armadillo vector of coefficients for this basis function
-      arma::vec const& b_poly = basis_var[k];
-
-      // Distribute value
-      for (unsigned j = 0; j < b_poly.n_elem; ++j)
-      {
-        if (b_poly[j] == 0.0) continue;
-
-        t_mon new_mon = mon;
-        new_mon.expr[var_id] =
-            j;  // This now represents Bernstein index, not degree
-        new_mon.tord = mon.tord - k + j;  // Update total order heuristic
-
-        // Efficient map insertion/update
-        auto [it, ins] =
-            coefnext.insert(std::make_pair(new_mon, val * b_poly[j]));
-        if (!ins) it->second += val * b_poly[j];
-      }
-    }
-    coefbern = std::move(coefnext);
-  }
-
-  return std::make_pair(coefbern, degreemax);
-}
-
-template <typename T, typename KEY, typename COMP>
-template <typename C, typename U>
-inline U
-SICModel<T, KEY, COMP>::_polybound_bernstein(
-    std::map<t_mon, C, lt_mon> const& coefmon,
-    std::map<KEY, std::vector<U>, COMP> const& bndbasis) const
-{
-  // Constant or linear model
-  if (coefmon.empty() || coefmon.rbegin()->first.tord < 2)
-    return _polybound_naive(coefmon, bndbasis);
-
-  // Transform to Bernstein basis
-  auto const& [coefbern, degreemax] =
-      to_bernstein(coefmon, options.BERNSTEIN_ORDER);
-
-  // Compute Bernstein coefficient hull
-  bool first = true;
-  U bound_hull(0.);
-
-  for (auto const& term : coefbern)
-  {
-    // term.second is type C (interval), implicitly convertible to U
-    if (first)
-    {
-      bound_hull = U(term.second);
-      first      = false;
-    }
-    else
-    {
-      bound_hull = Op<U>::hull(bound_hull, U(term.second));
-    }
-  }
-
-  return bound_hull;
 }
 
 template <typename T, typename KEY, typename COMP>
@@ -3973,25 +3558,7 @@ template <typename T, typename KEY, typename COMP>
 inline T
 SICVar<T, KEY, COMP>::bound_bernstein(t_poly const& coefbern) const
 {
-  // Compute Bernstein coefficient hull
-  bool first = true;
-  T bound_hull(0.);
-
-  for (auto const& term : coefbern)
-  {
-    // term.second is type T (interval), implicitly convertible
-    if (first)
-    {
-      bound_hull = T(term.second);
-      first      = false;
-    }
-    else
-    {
-      bound_hull = Op<T>::hull(bound_hull, T(term.second));
-    }
-  }
-
-  return bound_hull;
+  return SPolyBnd<T, KEY, COMP>::template hull<T, T>(coefbern);
 }
 
 template <typename T, typename KEY, typename COMP>
