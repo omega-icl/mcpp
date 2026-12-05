@@ -73,6 +73,8 @@ void mc_ffmon(py::module_&);
 void mc_ffpoly(py::module_&);
 void mc_smon(py::module_&);
 void mc_spoly(py::module_&);
+void mc_spolybnd(py::module_&);
+void mc_ffspoly(py::module_&);
 void mc_slift(py::module_&);
 void mc_fflin(py::module_&);
 void mc_netio(py::module_&);
@@ -141,6 +143,7 @@ worked examples of each arithmetic.
   mc_ffmon(m);
   mc_ocbase(m);  // after mc_ffmon: dict -> FFMon conversion
   mc_ffpoly(m);
+  mc_spolybnd(m);  // after mc_spoly and mc_ffpoly, whose polynomials it bounds
   mc_slift(m);
   mc_fflin(m);
   mc_netio(m);
@@ -153,6 +156,8 @@ worked examples of each arithmetic.
   mc_ffvect(m);
   mc_ffdet(m);
   mc_ffsymmat(m);  // after mc_ffdet: shares its relaxation strategies
+  mc_ffspoly(m);   // after mc_ffdet and mc_spolybnd: shares the relaxation
+                   // strategies of the one, the range bounders of the other
 
   // Former names, kept for one version: pymcpp.MLP and pymcpp.FFMLP are
   // pymcpp.ANN and pymcpp.FFANN, with a DeprecationWarning. They are served by

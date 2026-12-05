@@ -26,6 +26,22 @@ dagvar(mc::FFVar const* var)
   if (!node) throw py::value_error("FFMon: the variable does not belong to a DAG");
   return node;
 }
+
+typedef mc::SMon<mc::FFVar const*, mc::lt_FFVar> t_FFMon;
+
+// The variables of a DAG are told apart by their type and index: those of
+// another DAG with the same indices would be taken for them. Refuse the
+// operations between monomials in the variables of different DAGs, as the
+// operations between such variables are
+void
+samedag(t_FFMon const& mon1, t_FFMon const& mon2)
+{
+  if (mon1.expr.empty() || mon2.expr.empty()) return;
+  if (mon1.expr.begin()->first->dag() != mon2.expr.begin()->first->dag())
+    throw py::value_error(
+        "FFMon: operation between monomials in the variables of different "
+        "DAGs");
+}
 }  // namespace
 
 void
@@ -56,12 +72,19 @@ comparable for equality. The overloaded operators act on exponents:
 ``mon1 + mon2`` merges two monomials by adding exponents (the product of
 the power products), ``mon1 - mon2`` subtracts exponents (requires mon2 to
 be a subset), ``mon * k`` and ``mon / k`` multiply and divide every
-exponent by the integer k.
+exponent by the integer k (``mon * 0`` is the constant monomial 1). An
+operation that is not defined -- subtracting a monomial that is not a
+subset, dividing by zero or by more than the least exponent -- raises
+RuntimeError. The comparisons ``<``, ``<=``, ``>``, ``>=`` follow the
+graded lexicographic order of the coefficient maps: total order first.
 
 A monomial refers to the nodes of the DAG that its variables stand for: it
 stays valid for as long as the DAG does, whatever becomes of the Python
 variables it was built from, and a variable that does not belong to a DAG
-raises ValueError.
+raises ValueError. It must not outlive the DAG, like the variables
+themselves. The variables of a monomial belong to one DAG: those of
+another DAG raise ValueError, in the constructors and in the operations
+between monomials.
 
 Examples
 --------
@@ -75,20 +98,36 @@ Examples
 [x0]·[x1]^2
 )doc");
 
+  // Translate the exceptions of the monomials into RuntimeError, instead of
+  // pybind11's generic "unknown exception" fallback
+  py::register_exception_translator(
+      [](std::exception_ptr p)
+      {
+        try
+        {
+          if (p) std::rethrow_exception(p);
+        }
+        catch (FFMon::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+      });
+
   // --- Exceptions Nested Class ---
   py::class_<FFMon::Exceptions> pyFFMonExceptions(pyFFMon, "Exceptions",
                                                   R"doc(
-Exception information for errors raised during FFMon operations.
+Error codes and descriptions of the errors of FFMon operations.
 
 Instances carry an error code (ierr) and a human-readable description
-(what).
+(what). In Python, an error is raised as RuntimeError with that
+description.
 )doc");
   py::enum_<FFMon::Exceptions::TYPE>(pyFFMonExceptions, "TYPE",
                                      "Error codes for FFMon exceptions")
       .value("SUB", FFMon::Exceptions::SUB,
              "Subtraction of a monomial that is not a proper subset")
       .value("DIV", FFMon::Exceptions::DIV,
-             "Division by a factor greater than the greatest common exponent")
+             "Division by zero or by a factor greater than the least exponent")
       .value("CONV", FFMon::Exceptions::CONV,
              "Conversion with different variable indexing failed")
       .export_values();
@@ -120,13 +159,22 @@ ord : int, optional
     Exponent of the variable. Default is 1. If 0, the constant monomial 1
     is constructed.
 )doc")
-      .def(py::init([](std::map<KEY, unsigned, COMP> const& expr)
-                    {
-                      std::map<KEY, unsigned, COMP> nodes;
-                      for (auto const& [var, ord] : expr) nodes[dagvar(var)] = ord;
-                      return new FFMon(nodes);
-                    }),
-           py::arg("expr"), R"doc(
+      .def(
+          py::init(
+              [](std::map<KEY, unsigned, COMP> const& expr)
+              {
+                std::map<KEY, unsigned, COMP> nodes;
+                for (auto const& [var, ord] : expr)
+                {
+                  KEY const node = dagvar(var);
+                  if (!nodes.empty() &&
+                      nodes.begin()->first->dag() != node->dag())
+                    throw py::value_error("FFMon: variables of different DAGs");
+                  nodes[node] = ord;
+                }
+                return new FFMon(nodes);
+              }),
+          py::arg("expr"), R"doc(
 Construct a monomial from a dictionary of variables and exponents.
 
 Parameters
@@ -198,7 +246,14 @@ ge : int
     Largest exponent; equals `tord` for monomials with at most one
     participating variable.
 )doc")
-      .def("hull", &FFMon::hull, py::arg("mon"), R"doc(
+      .def(
+          "hull",
+          [](FFMon& self, FFMon const& mon)
+          {
+            samedag(self, mon);
+            self.hull(mon);
+          },
+          py::arg("mon"), R"doc(
 Merge with another monomial by taking the largest exponent per variable.
 
 The monomial is modified in place: for every variable in `mon`, its
@@ -287,21 +342,52 @@ Return a hash based on the total order and the variable-exponent pairs, so
 that FFMon objects can be used as dictionary keys.
 )doc")
       .def(
-          "__getitem__", [](FFMon const& self, KEY const& var)
-          { return self[var]; }, R"doc(
+          "__getitem__",
+          [](FFMon const& self, KEY const& var) { return self[var]; }, R"doc(
 Extract the univariate sub-monomial var**exponent for variable `var`;
 returns the constant monomial 1 if `var` does not participate.
 )doc")
-      .def(py::self += py::self)
-      .def(py::self -= py::self)
-      .def(py::self + py::self)
-      .def(py::self - py::self)
+      .def(
+          "__iadd__",
+          [](FFMon& Mon1, FFMon const& Mon2) -> FFMon&
+          {
+            samedag(Mon1, Mon2);
+            return Mon1 += Mon2;
+          },
+          py::is_operator())
+      .def(
+          "__isub__",
+          [](FFMon& Mon1, FFMon const& Mon2) -> FFMon&
+          {
+            samedag(Mon1, Mon2);
+            return Mon1 -= Mon2;
+          },
+          py::is_operator())
+      .def(
+          "__add__",
+          [](FFMon const& Mon1, FFMon const& Mon2)
+          {
+            samedag(Mon1, Mon2);
+            return Mon1 + Mon2;
+          },
+          py::is_operator())
+      .def(
+          "__sub__",
+          [](FFMon const& Mon1, FFMon const& Mon2)
+          {
+            samedag(Mon1, Mon2);
+            return Mon1 - Mon2;
+          },
+          py::is_operator())
       .def(py::self == py::self)
       .def(py::self != py::self)
       .def(py::self *= unsigned())
       .def(py::self /= unsigned())
       .def(py::self * unsigned())
       .def(py::self / unsigned())
+      .def(
+          "__rmul__", [](FFMon const& mon, unsigned const k)
+          { return mon * k; }, py::is_operator())
 
       // Comparison operators
       .def(
@@ -310,6 +396,26 @@ returns the constant monomial 1 if `var` does not participate.
       .def(
           "__ne__", [](FFMon const& Mon1, FFMon const& Mon2)
           { return !(Mon1 == Mon2); }, py::is_operator())
+
+      // Graded lexicographic order: that of the coefficient maps
+      .def(
+          "__lt__", [](FFMon const& Mon1, FFMon const& Mon2)
+          { return mc::lt_SMon<COMP>()(Mon1, Mon2); }, py::is_operator())
+      .def(
+          "__le__", [](FFMon const& Mon1, FFMon const& Mon2)
+          { return !mc::lt_SMon<COMP>()(Mon2, Mon1); }, py::is_operator())
+      .def(
+          "__gt__", [](FFMon const& Mon1, FFMon const& Mon2)
+          { return mc::lt_SMon<COMP>()(Mon2, Mon1); }, py::is_operator())
+      .def(
+          "__ge__", [](FFMon const& Mon1, FFMon const& Mon2)
+          { return !mc::lt_SMon<COMP>()(Mon1, Mon2); }, py::is_operator())
+
+      // Copies: the same nodes of the DAG
+      .def("__copy__", [](FFMon const& self) { return FFMon(self); })
+      .def(
+          "__deepcopy__", [](FFMon const& self, py::dict const&)
+          { return FFMon(self); }, py::arg("memo"))
 
       // String representation
       .def("__str__", [](FFMon const& self)

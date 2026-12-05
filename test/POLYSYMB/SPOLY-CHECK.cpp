@@ -350,6 +350,67 @@ main()
   }
   t_SPoly::options.BASIS = MONOM;
 
+  std::cout << "\nMonomials: the power zero, the division of the exponents; "
+               "products of Chebyshev polynomials\n";
+  {
+    typedef mc::SMon<> t_SMon;
+    // A monomial to the power zero is the constant monomial: no variable left
+    // at exponent zero, which the comparisons of monomials do not expect -- it
+    // was another key than the constant monomial in a coefficient map
+    t_SMon const One, Mon = t_SMon(0, 2) + t_SMon(1, 1);
+    t_SMon const Pow0 = Mon * 0u;
+    std::map<t_SMon, double, mc::lt_SMon<>> mapmon{{One, 1.}};
+    mapmon[Pow0] += 1.;
+    check(
+        "a monomial to the power zero: the constant monomial, the same key in "
+        "a coefficient map",
+        Pow0.tord == 0 && Pow0.expr.empty() && Pow0 == One &&
+            !mc::lt_SMon<>()(One, Pow0) && !mc::lt_SMon<>()(Pow0, One) &&
+            mapmon.size() == 1 && mapmon.begin()->second == 2.);
+    check("the powers one and two as before",
+          Mon * 1u == Mon && (Mon * 2u).tord == 6 && (Mon * 2u).exp(0) == 4);
+    // The division of the exponents by zero was an integer division by zero
+    auto throwsDIV = [](t_SMon const& mon, unsigned const k)
+    {
+      try
+      {
+        mon / k;
+      }
+      catch (t_SMon::Exceptions& e)
+      {
+        return e.ierr() == t_SMon::Exceptions::DIV;
+      }
+      return false;
+    };
+    check(
+        "the exponents divided by zero, or by more than the least of them: the "
+        "exception DIV",
+        throwsDIV(Mon, 0) && throwsDIV(Mon, 2) && throwsDIV(t_SMon(0, 2), 3));
+    check("the exponents divided by one, by two",
+          Mon / 1u == Mon && (Mon * 2u) / 2u == Mon);
+    // monom() with the flag of the Chebyshev basis took the Chebyshev
+    // polynomial of the first factor only
+    t_SPoly const V[3]  = {t_SPoly(0u), t_SPoly(1u), t_SPoly(2u)};
+    unsigned const k[3] = {2, 3, 1};
+    auto cheb           = [](unsigned const n, double const x)
+    { return std::cos(n * std::acos(x)); };
+    double errC = 0., errM = 0.;
+    for (unsigned s = 0; s < 20; ++s)
+    {
+      double const x[3] = {unif(gen), unif(gen), unif(gen)};
+      std::map<unsigned, double> const pt{{0, x[0]}, {1, x[1]}, {2, x[2]}};
+      errC = std::max(errC, std::fabs(mc::monom(3, V, k, true).eval(pt) -
+                                      cheb(2, x[0]) * cheb(3, x[1]) * x[2]));
+      errM = std::max(errM, std::fabs(mc::monom(3, V, k).eval(pt) -
+                                      x[0] * x[0] * std::pow(x[1], 3) * x[2]));
+    }
+    check(
+        "monom with the Chebyshev flag: T2(x0) T3(x1) T1(x2), the Chebyshev "
+        "polynomial of every factor",
+        errC < 1e-13);
+    check("monom without: x0^2 x1^3 x2", errM < 1e-13);
+  }
+
   std::cout << "\n" << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)" : "All checks passed") << std::endl;
   return nfail ? 1 : 0;
 }

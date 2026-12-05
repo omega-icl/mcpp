@@ -3,6 +3,122 @@
 // This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
 // SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 
+/*!
+\page page_FFSPOLY Sparse polynomials as an external operation
+\author Benoit Chachuat
+
+The class mc::FFSPoly inserts sparse multivariate polynomials (mc::SPoly) in
+a DAG as a single external operation, with one result per polynomial, in
+place of the powers, products and sums of their terms:
+
+\code
+  #include "ffspoly.hpp"
+  typedef mc::Interval I;
+
+  mc::FFGraph DAG;
+  std::vector<mc::FFVar> X = DAG.add_vars( 2 );
+
+  // a polynomial keyed by the positions of its variables in X
+  mc::SPoly<> x( 0u ), y( 1u );
+  mc::SPoly<> p = sqr( x ) - 2. * x * y + y;
+
+  mc::FFSPoly<I> Op;
+  mc::FFVar F = Op( p, X );
+
+  // options of the polynomials and of their relaxations
+  Op.options.BOUNDER = { Op.options.LSB, Op.options.BERNSTEIN };
+  Op.options.RELAX   = { Op.options.SCM };
+\endcode
+
+The operation knows that it is a polynomial. Its interval bounds come from
+the range bounders of mc::SPolyBnd (\ref page_SPOLYBND), its polyhedral
+relaxations from the polynomial in the Bernstein basis if so wished, and
+its derivatives are polynomials inserted as another such operation. It is
+mc::FFMAP on the map mc::SPolyMap, as mc::FFDet (\ref page_DET) is on
+mc::Det: its options are those of mc::SPolyMap::Options together with the
+relaxation options of mc::FFEXTERN_OPTIONS, they are shared with the
+operations that differentiation makes from it, and they can be changed after
+the insertion.
+
+\section sec_FFSPOLY_insert How do I insert polynomials in a DAG?
+
+A polynomial is given in one of three ways:
+- with DAG variables as its keys (mc::SPoly<FFVar const*,lt_FFVar>), whose
+  variables are then the operands: <tt>Op( P )</tt>;
+- with unsigned keys and a vector of operands, the keys being positions in
+  the vector: <tt>Op( p, X )</tt>;
+- with keys of any type and a map from the keys to DAG variables, the
+  operands being the variables of the polynomial: <tt>Op( p, M )</tt>.
+
+The operands of the last two may be expressions of the DAG as well as
+variables. Each form takes a vector of polynomials in place of one, and makes
+one operation on the variables of all of them, with a vector of results:
+
+\code
+  // with DAG variables as keys
+  typedef mc::SPoly<mc::FFVar const*, mc::lt_FFVar> FFPoly;
+  FFPoly PX( &X[0] ), PY( &X[1] );
+  mc::FFVar F1 = mc::FFSPoly<I>()( sqr( PX ) - 2. * PX * PY + PY );
+
+  // with a map from the keys to DAG variables or expressions
+  std::map<unsigned, mc::FFVar> M{ { 0, X[0] + X[1] }, { 1, exp( X[1] ) } };
+  mc::FFVar F2 = mc::FFSPoly<I>()( p, M );
+
+  // several polynomials as one operation
+  std::vector<mc::FFVar> F3 = mc::FFSPoly<I>()( { p, p.diff( 0 ) }, X );
+\endcode
+
+The operation keeps a copy of the polynomials keyed by the positions of its
+operands, each in the basis it was built in -- monomial or Chebyshev -- and
+nothing of what was given, which need not outlive the call.
+
+\section sec_FFSPOLY_bound How are the polynomials bounded and relaxed?
+
+In interval arithmetic the bound of a polynomial is the sum of the bounds of
+its terms, intersected with those of the range bounders in options.BOUNDER:
+mc::SPolyBnd's NAIVE, LSB, BERNSTEIN and EIGEN, the second and the last by
+default, with the degree of the Bernstein basis in options.BERNSTEIN_ORDER.
+A variable at a power above one in a polynomial in the Chebyshev basis needs
+a range within [-1,1].
+
+The polyhedral relaxations are those of mc::FFEXTERN, selected by
+options.RELAX:
+- MC (default): the McCormick relaxation of the polynomial, as cuts in its
+  operands;
+- AUX: the polyhedral image of the expression of the terms, with an
+  auxiliary variable for each basis function and each product;
+- SCM: the polynomial itself in the Bernstein basis over the ranges of the
+  operands, as cuts at the vertices of that box
+  (mc::SPolyBnd::bernstein_cuts), without a remainder. The degree of the
+  basis in each operand is the higher of options.SCMODORD and
+  options.SCBERNORD, or the degree of the polynomial in the operand if
+  higher. The number of coefficients and of cuts is exponential in the
+  number of operands of a polynomial;
+- INT, SB, PWCS and PWLS, as for the other external operations.
+
+The backward propagation of interval bounds contracts the operands through
+the expression of the terms (options.REVAL).
+
+\section sec_FFSPOLY_diff How are the polynomials differentiated?
+
+The forward and backward differentiation of the DAG insert the derivative
+polynomials that are not zero as one more mc::FFSPoly operation on the same
+operands, with the options of the first: the derivatives have the same
+bounders and relaxations, and can be differentiated again.
+
+\code
+  auto dFdX = DAG.SBAD( { F }, X );     // the derivative polynomials
+\endcode
+
+\section sec_FFSPOLY_python What about Python?
+
+In pymcpp, <tt>FFSPoly</tt> takes the same three forms -- an <tt>FFPoly</tt>,
+an <tt>SPoly</tt> with a list of DAG variables, an <tt>SPoly</tt> with a
+dictionary -- and lists of polynomials, and has the same options;
+<tt>SPolyBnd</tt> bounds an <tt>SPoly</tt> or an <tt>FFPoly</tt> over a box.
+The notebook <tt>notebook/tutorial_spoly.ipynb</tt> goes through both.
+*/
+
 #ifndef MC__FFSPOLY_HPP
 #define MC__FFSPOLY_HPP
 

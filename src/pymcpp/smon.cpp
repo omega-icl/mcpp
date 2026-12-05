@@ -42,7 +42,13 @@ The overloaded operators act on exponents: ``mon1 + mon2`` merges two
 monomials by adding exponents (the product of the power products),
 ``mon1 - mon2`` subtracts exponents (requires mon2 to be a subset),
 ``mon * k`` and ``mon / k`` multiply and divide every exponent by the
-integer k.
+integer k (``mon * 0`` is the constant monomial 1). An operation that is
+not defined -- subtracting a monomial that is not a subset, dividing by
+zero or by more than the least exponent -- raises RuntimeError. The
+comparisons ``<``, ``<=``, ``>``, ``>=`` follow the graded lexicographic
+order of the coefficient maps: total order first, so that ``sorted()``
+lists monomials as a polynomial does. Monomials can be copied (``copy``)
+and pickled.
 
 Examples
 --------
@@ -56,19 +62,35 @@ Examples
 [0]·[2]^4
 )doc");
 
+  // Translate the exceptions of the monomials into RuntimeError, instead of
+  // pybind11's generic "unknown exception" fallback
+  py::register_exception_translator(
+      [](std::exception_ptr p)
+      {
+        try
+        {
+          if (p) std::rethrow_exception(p);
+        }
+        catch (SMon::Exceptions& e)
+        {
+          PyErr_SetString(PyExc_RuntimeError, e.what().c_str());
+        }
+      });
+
   // --- Exceptions Nested Class ---
   py::class_<SMon::Exceptions> pySMonExceptions(pySMon, "Exceptions", R"doc(
-Exception information for errors raised during SMon operations.
+Error codes and descriptions of the errors of SMon operations.
 
 Instances carry an error code (ierr) and a human-readable description
-(what).
+(what). In Python, an error is raised as RuntimeError with that
+description.
 )doc");
   py::enum_<SMon::Exceptions::TYPE>(pySMonExceptions, "TYPE",
                                     "Error codes for SMon exceptions")
       .value("SUB", SMon::Exceptions::SUB,
              "Subtraction of a monomial that is not a proper subset")
       .value("DIV", SMon::Exceptions::DIV,
-             "Division by a factor greater than the greatest common exponent")
+             "Division by zero or by a factor greater than the least exponent")
       .value("CONV", SMon::Exceptions::CONV,
              "Conversion with different variable indexing failed")
       .export_values();
@@ -263,8 +285,8 @@ that equal monomials hash equally and SMon objects can be used as
 dictionary keys.
 )doc")
       .def(
-          "__getitem__", [](SMon const& self, KEY const& var)
-          { return self[var]; }, R"doc(
+          "__getitem__",
+          [](SMon const& self, KEY const& var) { return self[var]; }, R"doc(
 Extract the univariate sub-monomial var**exponent for variable `var`;
 returns the constant monomial 1 if `var` does not participate.
 )doc")
@@ -278,6 +300,9 @@ returns the constant monomial 1 if `var` does not participate.
       .def(py::self /= unsigned())
       .def(py::self * unsigned())
       .def(py::self / unsigned())
+      .def(
+          "__rmul__", [](SMon const& mon, unsigned const k) { return mon * k; },
+          py::is_operator())
 
       // Comparison operators
       .def(
@@ -286,6 +311,34 @@ returns the constant monomial 1 if `var` does not participate.
       .def(
           "__ne__", [](SMon const& Mon1, SMon const& Mon2)
           { return !(Mon1 == Mon2); }, py::is_operator())
+
+      // Graded lexicographic order: that of the coefficient maps
+      .def(
+          "__lt__", [](SMon const& Mon1, SMon const& Mon2)
+          { return mc::lt_SMon<COMP>()(Mon1, Mon2); }, py::is_operator())
+      .def(
+          "__le__", [](SMon const& Mon1, SMon const& Mon2)
+          { return !mc::lt_SMon<COMP>()(Mon2, Mon1); }, py::is_operator())
+      .def(
+          "__gt__", [](SMon const& Mon1, SMon const& Mon2)
+          { return mc::lt_SMon<COMP>()(Mon2, Mon1); }, py::is_operator())
+      .def(
+          "__ge__", [](SMon const& Mon1, SMon const& Mon2)
+          { return !mc::lt_SMon<COMP>()(Mon1, Mon2); }, py::is_operator())
+
+      // Copies and pickling: the variables and their exponents
+      .def("__copy__", [](SMon const& self) { return SMon(self); })
+      .def(
+          "__deepcopy__", [](SMon const& self, py::dict const&)
+          { return SMon(self); }, py::arg("memo"))
+      .def(py::pickle(
+          [](SMon const& self) { return py::make_tuple(self.expr); },
+          [](py::tuple const& state)
+          {
+            if (state.size() != 1)
+              throw std::runtime_error("SMon: invalid pickled state");
+            return SMon(state[0].cast<std::map<KEY, unsigned, COMP>>());
+          }))
 
       // String representation
       .def("__str__",

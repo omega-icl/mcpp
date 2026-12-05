@@ -178,7 +178,7 @@ struct SMon
     enum TYPE
     {
       SUB = 1,  //!< Subtraction of a monomial that is not a proper subset
-      DIV,  //!< Division by a factor greater than the greatest common exponent
+      DIV,  //!< Division by zero or by a factor greater than the least exponent
       CONV  //!< Conversion with different variable indexing failed
     };
     //! @brief Constructor for error flag <a>ierr</a>
@@ -199,8 +199,8 @@ struct SMon
           return "mc::SMon\t Subtraction of a monomial that is not a proper "
                  "subset";
         case DIV:
-          return "mc::SMon\t Division by a factor greater than the greatest "
-                 "common exponent";
+          return "mc::SMon\t Division by zero or by a factor greater than the "
+                 "least exponent";
         case CONV:
           return "mc::SMon\t Conversion with different variable indexing "
                  "failed";
@@ -454,6 +454,15 @@ SMon<KEY, COMP>::operator*=(unsigned const& factor)
   // Return if factor is unity
   if (factor == 1) return *this;
 
+  // The power zero of a monomial is the constant monomial: no variable is
+  // kept at exponent zero, which the comparisons of monomials do not expect
+  if (!factor)
+  {
+    expr.clear();
+    tord = 0;
+    return *this;
+  }
+
   // multiply monomial partial orders by factor
   tord = 0;
   for (auto& varpow : expr)
@@ -479,8 +488,8 @@ SMon<KEY, COMP>::operator/=(unsigned const& factor)
   // Return if factor is unity
   if (factor == 1) return *this;
 
-  // factor may not be greater than the least exponent
-  if (lexp() < factor)
+  // factor may not be zero, nor greater than the least exponent
+  if (!factor || lexp() < factor)
     throw
         typename SMon<KEY, COMP>::Exceptions(SMon<KEY, COMP>::Exceptions::DIV);
 
@@ -544,7 +553,7 @@ SMon<KEY, COMP>::operator-=(SMon<KEY, COMP> const& mon)
   for (auto& varpow : mon.expr)
   {
     auto&& it = expr.find(varpow.first);
-    assert(it != mon.expr.end());
+    assert(it != expr.end());
     if (it->second == varpow.second)
       expr.erase(it);
     else

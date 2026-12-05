@@ -20,3 +20,4 @@ repository.
    notebooks/polimage
    notebooks/ellimage
    notebooks/ann
+   notebooks/tutorial_spoly

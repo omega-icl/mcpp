@@ -370,6 +370,59 @@ rule that already holds for an `FFVar`; a variable that does not belong to a DAG
 references to the nodes of the DAG (the return fixed in `FFDet` and the operations on a symmetric matrix).  New
 `src/pymcpp/check_ffpoly.py`, in the `check` target.
 
+### SMon, SPoly: the power zero of a monomial, its exponents divided by zero, `monom` in the Chebyshev basis
+
+Found while checking the Python binders (below), each reproduced before it was fixed:
+
+- **`SMon::operator*=( 0 )`** kept the variables of the monomial at exponent zero.  The result compared equal to the
+  constant monomial but was another key in a coefficient map (`lt_SMon` does not expect an exponent zero): a
+  polynomial could hold two constant terms.  The power zero of a monomial is now the constant monomial.
+- **`SMon::operator/=( 0 )`** was an integer division by zero -- a crash.  It throws `Exceptions::DIV`, as a factor
+  above the least exponent does (the description of `DIV` said "greatest common exponent").
+- **`monom( n, P, k, true )`** for sparse polynomials took the Chebyshev polynomial of the first factor only: the flag
+  was not passed down the recursion, so that `monom(2, {x,y}, {2,3}, true)` was `T2(x) y^3`.
+- An assertion of `SMon::operator-=` compared an iterator with the end of another map.
+
+`test/POLYSYMB/SPOLY-CHECK.cpp` has six more checks (58).
+
+### Python: `FFSPoly` and `SPolyBnd`; the binders of `SMon`, `FFMon`, `SPoly` and `FFPoly`
+
+- **`pymcpp.FFSPoly`** (`src/pymcpp/ffspoly.cpp`): the three ways of inserting polynomials -- an `FFPoly`, an `SPoly`
+  with a list of DAG variables, an `SPoly` with a dictionary -- and lists of polynomials; the options of the
+  polynomials (`BOUNDER`, `BERNSTEIN_ORDER`, `REVAL`) and of their relaxations (`RELAX`, `SCMODORD`, ...), with the
+  relaxation strategies of `FFDet` and the bounders of `SPolyBnd`.  Operands of different DAGs raise `ValueError`.
+- **`pymcpp.SPolyBnd`** (`src/pymcpp/spolybnd.cpp`): `bound(pol, bndvar)` for an `SPoly` or an `FFPoly` over a box
+  given as a dictionary of intervals -- [-1,1] for every variable without one -- with the options `BOUNDER` and
+  `BERNSTEIN_ORDER`.
+- New `src/pymcpp/check_ffspoly.py` (114 checks, in the `check` target) and `notebook/tutorial_spoly.ipynb`; a page
+  for `FFSPoly` in the C++ documentation.
+
+The binders of `SMon`, `FFMon`, `SPoly` and `FFPoly` were checked operation by operation:
+
+- **Fixed: crashes.**  `mon / 0` (above) and `prod(n, v)` with fewer than `n` polynomials in `v`, which read past
+  the list, ended the interpreter; the latter raises `ValueError`.
+- **Fixed: errors without a description.**  The errors of the monomials -- a subtraction that is not defined, a
+  division of the exponents -- were raised as "Caught an unknown exception!"; they are `RuntimeError` with the
+  description of `SMon::Exceptions`.
+- **Fixed: `display` ignored the options.**  The defaults of `SPoly.display` and `FFPoly.display` were the options at
+  the import of the module, not at the call as documented.  A coefficient dictionary is accepted as well as a list
+  of pairs.
+- **Fixed: any integer was taken for a basis.**  A basis other than 0 (monomial) or 1 (Chebyshev) -- in a
+  constructor, in `convert`, as `options.BASIS` -- gave a polynomial that displayed as the Chebyshev one and
+  evaluated to something else, or to nothing.  `ValueError`.
+- **Fixed: variables of different DAGs.**  The variables of a DAG are told apart by their type and index, so that
+  `FFMon(x0) + FFMon(y0)` with `y0` of another DAG was `[x0]^2`, and a product of such `FFPoly` an assertion failure
+  (or a wrong polynomial without assertions).  The constructors and the operations between monomials and between
+  polynomials raise `ValueError`, as the operations between such variables raise an error.
+- **Added.**  `-p` and `+p`; `p -= (mon, coef)` alongside `+=`; `k * mon`; the comparisons of monomials in the
+  graded lexicographic order of the coefficient maps (`sorted`); `copy.copy` and `copy.deepcopy`; pickling of
+  `SMon` and `SPoly`; `eval` at DAG variables, which gives the expression of the terms (numbers stand for
+  constants).
+- The documentation says what `setvar` holds (the variables of the terms the polynomial was built from, those that
+  cancelled out included) and that a coefficient dictionary is taken as given, zero coefficients included.
+
+`src/pymcpp/check_ffpoly.py` covers the above (121 checks, 54 before).
+
 ### FFHOME: an object may read the options of its home
 
 `ffhome_traits<O>` may define `copy( O const& obj, std::shared_ptr<OPT> const& popt )` besides `copy( obj )`: the

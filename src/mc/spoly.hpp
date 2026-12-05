@@ -1609,7 +1609,7 @@ monom(unsigned int const npoly, SPoly<KEY, COMP> const* ppoly,
       return chebbasis ? cheb(ppoly[0], k[0]) : pow(ppoly[0], k[0]);
     default:
       return (chebbasis ? cheb(ppoly[0], k[0]) : pow(ppoly[0], k[0])) *
-             monom(npoly - 1, ppoly + 1, k + 1);
+             monom(npoly - 1, ppoly + 1, k + 1, chebbasis);
   }
 }
 

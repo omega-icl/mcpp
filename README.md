@@ -39,7 +39,8 @@ Version 5 of MC++ supports:
   bounds and relaxations of the operation; and `FFMAP` for a complete operation on any object that is a
   function of its operands -- the determinant of a square matrix (`FFDet`) is one, the log-determinant of a
   positive-definite matrix (`FFLogDet`), the trace of its inverse (`FFTrInv`) and the extreme eigenvalues of a
-  symmetric matrix (`FFEigMax`, `FFEigMin`), the criteria of D-, A- and E-optimal design, others.
+  symmetric matrix (`FFEigMax`, `FFEigMin`), the criteria of D-, A- and E-optimal design, others; sparse
+  polynomials (`FFSPoly`), bounded by range bounders and relaxed from their Bernstein form, one more.
 
 The bounding arithmetics, each a header that can be used on its own or through the DAGs:
 

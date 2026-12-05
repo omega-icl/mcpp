@@ -1,0 +1,499 @@
+// Copyright (C) Benoit Chachuat, Imperial College London.
+// All Rights Reserved.
+// This code is published under the EPL-2.0 with GPL-2.0-or-later as a Secondary License; see the LICENSE file.
+// SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+#include <pybind11/stl_bind.h>
+
+#ifdef MC__USE_PROFIL
+#include "mcprofil.hpp"
+typedef INTERVAL I;
+#else
+#ifdef MC__USE_FILIB
+#include "mcfilib.hpp"
+typedef filib::interval<double, filib::native_switched, filib::i_mode_extended>
+    I;
+#else
+#ifdef MC__USE_BOOST
+#include "mcboost.hpp"
+typedef boost::numeric::interval_lib::save_state<
+    boost::numeric::interval_lib::rounded_transc_opp<double>>
+    T_boost_round;
+typedef boost::numeric::interval_lib::checking_base<double> T_boost_check;
+typedef boost::numeric::interval_lib::policies<T_boost_round, T_boost_check>
+    T_boost_policy;
+typedef boost::numeric::interval<double, T_boost_policy> I;
+#else
+#include "interval.hpp"
+typedef mc::Interval I;
+#endif
+#endif
+#endif
+
+#include "ffspoly.hpp"
+
+namespace py = pybind11;
+
+// Tells pybind11 to not copy these std::set, but wrap them directly: the
+// relaxation strategies as in ffdet.cpp, the range bounders as in spolybnd.cpp
+PYBIND11_MAKE_OPAQUE(std::set<mc::FFSPoly<I>::Options::RELAX_TYPE>);
+PYBIND11_MAKE_OPAQUE(std::set<mc::SPolyBnd<I>::Options::BOUNDER_TYPE>);
+
+namespace
+{
+// The variables of a DAG are told apart by their type and index: an operand
+// of another DAG would be taken for the variable of this one with the same
+// index. Refuse operands of different DAGs
+std::vector<mc::FFVar> const&
+samedag(std::vector<mc::FFVar> const& var)
+{
+  mc::FFBase const* dag = nullptr;
+  for (auto const& v : var)
+  {
+    if (!v.dag()) continue;
+    if (dag && dag != v.dag())
+      throw py::value_error("FFSPoly: operands of different DAGs");
+    dag = v.dag();
+  }
+  return var;
+}
+
+std::map<unsigned, mc::FFVar> const&
+samedag(std::map<unsigned, mc::FFVar> const& var)
+{
+  mc::FFBase const* dag = nullptr;
+  for (auto const& [key, v] : var)
+  {
+    if (!v.dag()) continue;
+    if (dag && dag != v.dag())
+      throw py::value_error("FFSPoly: operands of different DAGs");
+    dag = v.dag();
+  }
+  return var;
+}
+
+// Polynomials of DAG variables: those of one DAG
+std::vector<mc::FFSPoly<I>::t_ffpoly> const&
+samedag(std::vector<mc::FFSPoly<I>::t_ffpoly> const& pol)
+{
+  mc::FFBase const* dag = nullptr;
+  for (auto const& p : pol)
+    for (auto const& pvar : p.setvar())
+    {
+      if (dag && dag != pvar->dag())
+        throw py::value_error(
+            "FFSPoly: polynomials in the variables of different DAGs");
+      dag = pvar->dag();
+    }
+  return pol;
+}
+}  // namespace
+
+void
+mc_ffspoly(py::module_& m)
+{
+  typedef mc::FFSPoly<I> OP;
+  typedef OP::Options OPT;
+  typedef OPT::RELAX_TYPE RELAX;
+  typedef mc::SPolyBnd<I>::Options::BOUNDER_TYPE BOUNDER;
+  typedef OP::t_spoly SP;
+  typedef OP::t_ffpoly FFP;
+
+  py::class_<OP, mc::FFOp> pyFFSPoly(m, "FFSPoly", R"doc(
+Sparse polynomials embedded as a single external DAG operation.
+
+FFSPoly inserts one or several sparse polynomials (SPoly, FFPoly) into an
+:class:`FFGraph` as one node -- one dependent per polynomial -- in place of
+the many products and sums of their terms. The node supports the full DAG
+workflow: evaluation in float and validated arithmetics (Interval,
+McCormick, Specbnd, sparse Chebyshev models, superposition models),
+symbolic differentiation (fdiff/bdiff insert the derivative polynomials as
+another such operation, so higher derivatives are available too), polyhedral
+relaxation and reverse interval constraint propagation.
+
+A polynomial is given in one of three forms: an FFPoly, whose variables are
+those of the DAG; an SPoly with a list of DAG variables, its integer keys
+being positions in the list; or an SPoly with a dictionary from its keys to
+DAG variables. A list of polynomials in place of one inserts them as one
+operation on the variables of all of them. Each polynomial is in the basis
+it was built in, monomial or Chebyshev.
+
+The interval bounds of the node are the termwise ones intersected with
+those of the range bounders in ``options.BOUNDER`` (see SPolyBnd). Its
+polyhedral relaxations are those in ``options.RELAX``: McCormick's by
+default; AUX through the expression of the terms, with an auxiliary
+variable for each of them; SCM from the polynomials themselves in the
+Bernstein basis over the ranges of the operands, as cuts at the vertices of
+that box.
+
+Examples
+--------
+>>> import pymcpp
+>>> DAG = pymcpp.FFGraph()
+>>> X = DAG.add_vars(2, "x")
+>>> x, y = pymcpp.FFPoly(X[0]), pymcpp.FFPoly(X[1])
+>>> F = pymcpp.FFSPoly()((x - y)**2)
+>>> DAG.eval([F], X, [3.0, 1.0])
+[4.0]
+>>> p = pymcpp.SPoly(0) * pymcpp.SPoly(1) - 2.
+>>> F = pymcpp.FFSPoly()(p, X)                  # keys: positions in X
+>>> DAG.eval([F], X, [3.0, 1.0])
+[1.0]
+>>> G = DAG.bdiff([F], X)[2]                    # the derivative polynomials
+>>> DAG.eval(G, X, [3.0, 1.0])
+[1.0, 3.0]
+)doc");
+
+  py::class_<OPT, std::shared_ptr<OPT>> pyOpt(pyFFSPoly, "Options", R"doc(
+Options of an FFSPoly operation: those of the polynomials (``BOUNDER``,
+``BERNSTEIN_ORDER``, ``REVAL``) and those of its relaxations. The field
+``RELAX`` selects one or more relaxation strategies used when building
+polyhedral cuts for the node; the remaining fields tune the individual
+strategies. Set the fields on the :attr:`FFSPoly.options` attribute, e.g.
+``Op.options.BOUNDER = [Op.Options.BERNSTEIN]`` or
+``Op.options.RELAX = {Op.Options.SCM}``, before or after the operation is
+inserted in a DAG.
+)doc");
+
+  pyFFSPoly
+      .def(py::init<>(), R"doc(
+Construct an unattached polynomial operation.
+
+Call the resulting object with one or several polynomials to insert the
+operation into a DAG.
+)doc")
+      .def(py::init<OP const&>(), R"doc(
+Copy constructor.
+)doc")
+      // copies of the dependents: a reference into the DAG would outlive the
+      // DAG in Python, and a later object at its address would be taken for it
+      // (pybind11 looks up the registered instances first)
+      .def(
+          "__call__", [](OP& self, FFP const& pol) -> mc::FFVar
+          { return self(pol); }, py::arg("pol"), R"doc(
+Insert a polynomial of DAG variables into their DAG.
+
+Parameters
+----------
+pol : FFPoly
+    The polynomial; its variables are the operands of the operation.
+
+Returns
+-------
+FFVar
+    Dependent DAG variable of the polynomial.
+
+Raises
+------
+RuntimeError
+    If the polynomial has no variable.
+)doc")
+      .def(
+          "__call__",
+          [](OP& self, std::vector<FFP> const& pol) -> std::vector<mc::FFVar>
+          { return self(samedag(pol)); }, py::arg("pol"), R"doc(
+Insert several polynomials of DAG variables into their DAG as one
+operation on the variables of all of them.
+
+Parameters
+----------
+pol : list of FFPoly
+    The polynomials.
+
+Returns
+-------
+list of FFVar
+    Dependent DAG variables, one per polynomial.
+
+Raises
+------
+ValueError
+    If the polynomials are in the variables of different DAGs.
+)doc")
+      .def(
+          "__call__",
+          [](OP& self, SP const& pol,
+             std::vector<mc::FFVar> const& var) -> mc::FFVar
+          { return self(pol, samedag(var)); },
+          py::arg("pol"), py::arg("var"), R"doc(
+Insert a polynomial on a list of DAG variables.
+
+Parameters
+----------
+pol : SPoly
+    The polynomial; its integer keys are positions in `var`.
+var : list of FFVar
+    The operands of the operation: variables or expressions of one DAG.
+
+Returns
+-------
+FFVar
+    Dependent DAG variable of the polynomial.
+
+Raises
+------
+RuntimeError
+    If a key of the polynomial is not a position in `var`.
+ValueError
+    If the operands belong to different DAGs.
+)doc")
+      .def(
+          "__call__",
+          [](OP& self, std::vector<SP> const& pol,
+             std::vector<mc::FFVar> const& var) -> std::vector<mc::FFVar>
+          { return self(pol, samedag(var)); },
+          py::arg("pol"), py::arg("var"), R"doc(
+Insert several polynomials on a list of DAG variables as one operation.
+
+Parameters
+----------
+pol : list of SPoly
+    The polynomials; their integer keys are positions in `var`.
+var : list of FFVar
+    The operands of the operation: variables or expressions of one DAG.
+
+Returns
+-------
+list of FFVar
+    Dependent DAG variables, one per polynomial.
+)doc")
+      .def(
+          "__call__",
+          [](OP& self, SP const& pol,
+             std::map<unsigned, mc::FFVar> const& var) -> mc::FFVar
+          { return self(pol, samedag(var)); },
+          py::arg("pol"), py::arg("var"), R"doc(
+Insert a polynomial on the DAG variables that a dictionary gives for its
+keys; the operands of the operation are the variables of the polynomial.
+
+Parameters
+----------
+pol : SPoly
+    The polynomial.
+var : dict of int to FFVar
+    DAG variable or expression for each key of the polynomial.
+
+Returns
+-------
+FFVar
+    Dependent DAG variable of the polynomial.
+
+Raises
+------
+RuntimeError
+    If a key of the polynomial is not in `var`, or if the polynomial has no
+    variable.
+)doc")
+      .def(
+          "__call__",
+          [](OP& self, std::vector<SP> const& pol,
+             std::map<unsigned, mc::FFVar> const& var) -> std::vector<mc::FFVar>
+          { return self(pol, samedag(var)); },
+          py::arg("pol"), py::arg("var"), R"doc(
+Insert several polynomials on the DAG variables that a dictionary gives for
+their keys, as one operation on the variables of all of them.
+
+Parameters
+----------
+pol : list of SPoly
+    The polynomials.
+var : dict of int to FFVar
+    DAG variable or expression for each key of the polynomials.
+
+Returns
+-------
+list of FFVar
+    Dependent DAG variables, one per polynomial.
+)doc")
+      .def_property_readonly(
+          "name", [](OP const& self) { return self.name(); }, R"doc(
+str: Name of this operation as displayed in the DAG.
+)doc")
+      .def("__str__",
+           [](OP const& self)
+           {
+             std::ostringstream Oss;
+             Oss << self;
+             return Oss.str();
+           })
+      .def("__repr__",
+           [](OP const& self)
+           {
+             std::ostringstream Oss;
+             Oss << self;
+             return Oss.str();
+           })
+      .def_property(
+          "options", [](OP& self) { return self.share_options(); },
+          [](OP& self, OPT const& opt) { self.home_options() = opt; }, R"doc(
+FFSPoly.Options: Options of the polynomials and of their relaxations.
+
+Before the first call, the options that the operations inserted through
+this object will have. After a call, the options of the polynomials
+inserted last, in their DAG: they are shared by the operations that
+differentiation makes from them, and a change takes effect at the next
+evaluation, differentiation or relaxation.
+)doc")
+      .def_property_readonly(
+          "attached", [](OP const& self) { return self.attached(); }, R"doc(
+bool: Whether the object has inserted an operation in a DAG.
+)doc");
+
+  // the enumeration of the relaxation strategies, registered with
+  // FFDet.Options, whose set of strategies (RELAX_FFDET) is that of the
+  // operations of mc::FFMAP
+  py::object const relax_type =
+      m.attr("FFDet").attr("Options").attr("RELAX_TYPE");
+  pyOpt.attr("RELAX_TYPE") = relax_type;
+  for (char const* e : {"INT", "AUX", "MC", "SB", "SCM", "PWCS", "PWLS"})
+    pyOpt.attr(e) = relax_type.attr(e);
+
+  // the enumeration of the range bounders, registered with SPolyBnd.Options
+  py::object const bounder_type =
+      m.attr("SPolyBnd").attr("Options").attr("BOUNDER_TYPE");
+  pyOpt.attr("BOUNDER_TYPE") = bounder_type;
+  for (char const* e : {"NAIVE", "LSB", "BERNSTEIN", "EIGEN"})
+    pyOpt.attr(e) = bounder_type.attr(e);
+
+  pyOpt
+      .def(py::init<>(), R"doc(
+Construct an option set initialized with the default values.
+)doc")
+      .def(py::init<OPT const&>(), R"doc(
+Copy constructor.
+)doc")
+      .def(
+          "reset", [](OPT& self) { self.reset(); }, R"doc(
+Reset all options to their default values.
+)doc")
+      .def_property(
+          "RELAX", [](OPT& self) -> std::set<RELAX>& { return self.RELAX; },
+          [](OPT& self, py::object const& val)
+          {
+            if (py::isinstance<std::set<RELAX>>(val))
+            {
+              self.RELAX = val.cast<std::set<RELAX> const&>();
+              return;
+            }
+            else if (py::isinstance<py::iterable>(val))
+            {
+              std::set<RELAX> relax;
+              for (auto item : val) relax.insert(item.cast<RELAX>());
+              self.RELAX = relax;
+              return;
+            }
+            throw py::type_error(
+                "Cannot assign to RELAX: Expected RELAX_FFDET "
+                "or iterable of RELAX_TYPE enums");
+          },
+          R"doc(
+RELAX_FFDET: Relaxation strategies applied when building polyhedral cuts
+for the node; any iterable of FFSPoly.Options.RELAX_TYPE values may be
+assigned. Default is {MC}. With AUX, the cuts go through the expression of
+the terms of the polynomials, with an auxiliary variable for each of them;
+with SCM, they are cuts at the vertices of the box of the operands, from
+the polynomials in the Bernstein basis.
+)doc")
+      .def_property(
+          "BOUNDER",
+          [](OPT& self) -> std::set<BOUNDER>& { return self.BOUNDER; },
+          [](OPT& self, py::object const& val)
+          {
+            if (py::isinstance<std::set<BOUNDER>>(val))
+            {
+              self.BOUNDER = val.cast<std::set<BOUNDER> const&>();
+              return;
+            }
+            else if (py::isinstance<py::iterable>(val))
+            {
+              std::set<BOUNDER> bounders;
+              for (auto item : val) bounders.insert(item.cast<BOUNDER>());
+              self.BOUNDER = bounders;
+              return;
+            }
+            throw py::type_error(
+                "Cannot assign to BOUNDER: Expected "
+                "BOUNDER_SPOLYBND or iterable of BOUNDER_TYPE "
+                "enums");
+          },
+          R"doc(
+BOUNDER_SPOLYBND: Range bounders whose interval bounds are intersected with
+the termwise bound of a polynomial; none if empty. Any iterable of
+FFSPoly.Options.BOUNDER_TYPE values may be assigned. Default is {LSB,
+EIGEN}. The Bernstein bounder forms a number of coefficients that is
+exponential in the number of variables of the polynomial.
+)doc")
+      .def_readwrite("BERNSTEIN_ORDER", &OPT::BERNSTEIN_ORDER,
+                     "int: Degree of the Bernstein basis in each variable for "
+                     "the bounder BERNSTEIN; the degree of the polynomial in "
+                     "the variable if lower. Default is 0.")
+      .def_readwrite("REVAL", &OPT::REVAL,
+                     "bool: Whether the backward propagation of interval "
+                     "bounds contracts the operands through the expression of "
+                     "the terms (otherwise it only intersects the bounds of "
+                     "the results). Default is True.")
+      .def_readwrite("POLDEF", &OPT::POLDEF,
+                     "bool: Whether the polyhedral relaxation options default "
+                     "to those of the parent polyhedral relaxation "
+                     "environment instead of the POLIMG field. Default is "
+                     "True.")
+      .def_readwrite("POLIMG", &OPT::POLIMG,
+                     "PolImg.Options: Options for the internal polyhedral "
+                     "relaxation environment (used when POLDEF is False).")
+      .def_readwrite("SBLIN", &OPT::SBLIN,
+                     "int: Number of linearization points of the spectral "
+                     "bound relaxation. Default is 0, meaning 2*NIN+1 "
+                     "points.")
+      .def_readwrite("SBSEED", &OPT::SBSEED,
+                     "int: Random number generator seed for the Latin "
+                     "hypercube sampler placing the linearization points of "
+                     "the spectral bound relaxation. Default is 42.")
+      .def_readwrite("SCMODORD", &OPT::SCMODORD,
+                     "int: With SCBERNORD, degree of the Bernstein basis in "
+                     "each operand for the relaxation SCM: the higher of the "
+                     "two, or the degree of the polynomial in the operand if "
+                     "higher. Default is 3.")
+      .def_readwrite("SCBERNORD", &OPT::SCBERNORD,
+                     "int: Degree of the Bernstein basis for the relaxation "
+                     "SCM, if higher than SCMODORD. Default is 0.")
+      .def_readwrite("SCMODEL", &OPT::SCMODEL,
+                     "SCModel.Options: Options for the sparse Chebyshev model "
+                     "environment.")
+      .def_readwrite("PWCDIV", &OPT::PWCDIV,
+                     "int: Equipartition size in the piecewise-constant "
+                     "superposition model relaxation. Default is 16.")
+      .def_readwrite("PWCREL", &OPT::PWCREL,
+                     "int: Representation of piecewise-constant univariates - "
+                     "0: continuous relaxation; 1: binary encoding. Default "
+                     "is 0.")
+      .def_readwrite("PWCSLOPE", &OPT::PWCSLOPE,
+                     "bool: Whether to append cuts from slopes in the "
+                     "piecewise-constant superposition model relaxation. "
+                     "Default is True.")
+      .def_readwrite("PWCSHADOW", &OPT::PWCSHADOW,
+                     "bool: Whether to append cuts from shadow estimators in "
+                     "the piecewise-constant superposition model relaxation. "
+                     "Default is True.")
+      .def_readwrite("PWCSUP", &OPT::PWCSUP,
+                     "PWCSModel.Options: Options for the superposition model "
+                     "with piecewise-constant univariate estimators.")
+      .def_readwrite("PWLINI", &OPT::PWLINI,
+                     "int: Initial partition size in the piecewise-linear "
+                     "superposition model relaxation. Default is 16.")
+      .def_readwrite("PWLMAX", &OPT::PWLMAX,
+                     "int: Maximal partition size in the piecewise-linear "
+                     "superposition model relaxation. Default is 16.")
+      .def_readwrite("PWLREL", &OPT::PWLREL,
+                     "int: Representation of piecewise-linear univariates - "
+                     "0: continuous relaxation; 1: binary encoding; 2: SOS2 "
+                     "encoding. Default is 0.")
+      .def_readwrite("PWLSHADOW", &OPT::PWLSHADOW,
+                     "bool: Whether to append cuts from shadow estimators in "
+                     "the piecewise-linear superposition model relaxation. "
+                     "Default is True.")
+      .def_readwrite("PWLSUP", &OPT::PWLSUP,
+                     "PWLSModel.Options: Options for the superposition model "
+                     "with adaptive piecewise-linear univariate estimators.");
+}

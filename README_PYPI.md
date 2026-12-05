@@ -42,13 +42,13 @@ and for the C++ headers.
 * **Ellipsoidal enclosures** (`Ellipsoid`, `EllImg`).
 * **Polyhedral relaxations** (`PolImg`): linear cuts, with auxiliary and binary variables where asked for, to
   hand to an LP or MILP solver.
-* **Structure and reformulation**: dependence and sparsity (`FFDep`), sparse polynomials (`SPoly`), lifting into
-  polynomial and univariate subexpressions (`SLift`).
+* **Structure and reformulation**: dependence and sparsity (`FFDep`), sparse polynomials (`SPoly`) and their range
+  bounders (`SPolyBnd`), lifting into polynomial and univariate subexpressions (`SLift`).
 * **External operations**, with their own evaluation, differentiation and relaxation rules: affine expressions
-  (`FFLin`), the determinant of a square matrix (`FFDet`), the log-determinant of a positive-definite matrix,
-  the trace of its inverse and the extreme eigenvalues of a symmetric matrix (`FFLogDet`, `FFTrInv`, `FFEigMax`,
-  `FFEigMin`, for D-, A- and E-optimal design), a graph nested in another (`FFDAGEXT`),
-  operations written in Python (`FFCustom`).
+  (`FFLin`), sparse polynomials (`FFSPoly`), the determinant of a square matrix (`FFDet`), the log-determinant
+  of a positive-definite matrix, the trace of its inverse and the extreme eigenvalues of a symmetric matrix
+  (`FFLogDet`, `FFTrInv`, `FFEigMax`, `FFEigMin`, for D-, A- and E-optimal design), a graph nested in another
+  (`FFDAGEXT`), operations written in Python (`FFCustom`).
 * **Neural networks as operations of a graph**: multilayer perceptrons (`ANN`, `FFANN`), read from ONNX or
   PyTorch files; Kolmogorov-Arnold networks with piecewise-linear edges (`KAN`, `FFKAN`); and the same
   networks with their weights or edge parameters as variables, to train on the graph (`ANNFit`, `FFANNFit`,
@@ -110,6 +110,8 @@ folder, one per module:
 * [polimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/polimage.ipynb),
   [ellimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ellimage.ipynb) -- polyhedral
   relaxations, ellipsoidal enclosures;
+* [tutorial_spoly](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_spoly.ipynb) -- sparse
+  polynomials: building them, bounding their range, inserting them in a graph as one operation;
 * [ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ann.ipynb),
   [tutorial_ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_ann.ipynb),
   [sim_NN](https://github.com/omega-icl/mcpp/blob/version-5/notebook/sim_NN.ipynb) -- neural networks in a

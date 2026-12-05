@@ -25,6 +25,68 @@ dagvar(mc::FFVar const* var)
   if (!node) throw py::value_error("FFPoly: the variable does not belong to a DAG");
   return node;
 }
+
+// A basis given from Python: the monomial or the Chebyshev one
+int
+checkbasis(int const basis)
+{
+  if (basis != 0 && basis != 1)
+    throw py::value_error("FFPoly: the basis is 0 (monomial) or 1 (Chebyshev)");
+  return basis;
+}
+
+// A basis given from Python, or the default one where none is
+int
+basisarg(py::object const& basis, int const dflt)
+{
+  return basis.is_none() ? dflt : checkbasis(basis.cast<int>());
+}
+
+typedef mc::SPoly<mc::FFVar const*, mc::lt_FFVar> t_FFPoly;
+typedef mc::SMon<mc::FFVar const*, mc::lt_FFVar> t_FFMon;
+
+// The DAG of the variables of a polynomial or of a monomial, if any
+mc::FFBase*
+dagof(t_FFPoly const& pol)
+{
+  return pol.setvar().empty() ? nullptr : (*pol.setvar().begin())->dag();
+}
+mc::FFBase*
+dagof(t_FFMon const& mon)
+{
+  return mon.expr.empty() ? nullptr : mon.expr.begin()->first->dag();
+}
+
+// The variables of a DAG are told apart by their type and index: those of
+// another DAG with the same indices would be taken for them. Refuse the
+// operations between polynomials in the variables of different DAGs, as the
+// operations between such variables are
+template <typename P1, typename P2>
+void
+samedag(P1 const& pol1, P2 const& pol2)
+{
+  mc::FFBase const* const dag1 = dagof(pol1);
+  mc::FFBase const* const dag2 = dagof(pol2);
+  if (dag1 && dag2 && dag1 != dag2)
+    throw py::value_error(
+        "FFPoly: operation between polynomials in the variables of different "
+        "DAGs");
+}
+
+// The monomials of a coefficient map are in the variables of one DAG
+void
+samedag(t_FFPoly::t_poly const& coefmon)
+{
+  mc::FFBase const* dag = nullptr;
+  for (auto const& [mon, coef] : coefmon)
+  {
+    mc::FFBase const* const dagmon = dagof(mon);
+    if (dag && dagmon && dag != dagmon)
+      throw py::value_error(
+          "FFPoly: monomials in the variables of different DAGs");
+    if (dagmon) dag = dagmon;
+  }
+}
 }  // namespace
 
 void
@@ -64,10 +126,18 @@ nonnegative integer exponent. FFPoly objects also
 arise from the sparse lifting interface, e.g. as the numerator and
 denominator polynomials of SLiftVar.
 
+A polynomial is evaluated with eval() at floats or at DAG variables (the
+expression of its terms); its range is bounded by SPolyBnd, and FFSPoly
+inserts it in a DAG as a single operation. The set of variables ``setvar``
+is that of all the terms that the polynomial was built from: a variable
+whose terms cancelled out remains in it.
+
 A polynomial refers to the nodes of the DAG that its variables stand for:
 it stays valid for as long as the DAG does, whatever becomes of the Python
 variables it was built from, and a variable that does not belong to a DAG
-raises ValueError.
+raises ValueError. It must not outlive the DAG, like the variables
+themselves. The variables of a polynomial belong to one DAG: an operation
+between polynomials in the variables of different DAGs raises ValueError.
 
 Examples
 --------
@@ -145,11 +215,15 @@ constructed from then on: the existing ones keep theirs.
       .def(py::init<>(), R"doc(
 Construct an option set with default values.
 )doc")
-      .def_readwrite("BASIS", &SP::Options::BASIS, R"doc(
+      .def_property(
+          "BASIS", [](SP::Options const& self) { return self.BASIS; },
+          [](SP::Options& self, int const basis)
+          { self.BASIS = checkbasis(basis); }, R"doc(
 Default basis of the polynomials constructed without one: 0 for the
 monomial (power) basis, 1 for the Chebyshev basis (see
 FFPoly.Options.BASIS_TYPE). A polynomial keeps the basis it was constructed in
-(``FFPoly.basis``), whatever becomes of this option. Default is 0.
+(``FFPoly.basis``), whatever becomes of this option. Default is 0; another
+value raises ValueError.
 )doc")
       .def_readwrite("REMZERO", &SP::Options::REMZERO, R"doc(
 Whether to remove zero coefficient entries from the coefficient map during
@@ -196,12 +270,12 @@ coef : float, optional
 )doc")
       .def(
           // py::init<std::pair<SM, double> const&>(),
-          py::init([](SM const& mon, double const& coef, py::object const& basis)
-                   {
-                     return new SP({mon, coef},
-                                   basis.is_none() ? SP::options.BASIS : basis.cast<int>());
-                   }),
-          py::arg("mon"), py::arg("coef") = 1., py::arg("basis") = py::none(), R"doc(
+          py::init(
+              [](SM const& mon, double const& coef, py::object const& basis) {
+                return new SP({mon, coef}, basisarg(basis, SP::options.BASIS));
+              }),
+          py::arg("mon"), py::arg("coef") = 1., py::arg("basis") = py::none(),
+          R"doc(
 Construct the single-term polynomial coef * mon.
 
 Parameters
@@ -212,12 +286,15 @@ coef : float, optional
     Coefficient multiplying the monomial. Default is 1.0.
 basis : int, optional
     Basis of the polynomial: 0 for the monomial (power) basis, 1 for the
-    Chebyshev basis. Default is the current ``FFPoly.options.BASIS``.
+    Chebyshev basis. Default is the current ``FFPoly.options.BASIS``; another
+    value raises ValueError.
 )doc")
-      .def(py::init([](SP::t_poly const& coefmon, py::object const& basis)
-                    {
-                      return new SP(coefmon, basis.is_none() ? SP::options.BASIS : basis.cast<int>());
-                    }),
+      .def(py::init(
+               [](SP::t_poly const& coefmon, py::object const& basis)
+               {
+                 samedag(coefmon);
+                 return new SP(coefmon, basisarg(basis, SP::options.BASIS));
+               }),
            py::arg("coefmon"), py::arg("basis") = py::none(), R"doc(
 Construct a polynomial from a coefficient dictionary.
 
@@ -229,7 +306,8 @@ coefmon : dict of FFMon to float
 basis : int, optional
     Basis in which the monomials are read: 0 for the monomial (power)
     basis, 1 for the Chebyshev basis. Default is the current
-    ``FFPoly.options.BASIS``.
+    ``FFPoly.options.BASIS``; another value raises ValueError. The coefficients
+    are taken as given: those equal to zero are kept (see clean()).
 )doc")
       .def(py::init<SP const&>(), R"doc(
 Construct a copy of another sparse polynomial.
@@ -301,7 +379,9 @@ of the other operand in an operation.
       .def_property_readonly("setvar",
                              py::overload_cast<>(&SP::setvar, py::const_),
                              R"doc(
-Set of all participating DAG variables (FFVar).
+Set of all participating DAG variables (FFVar): those of the
+terms that the polynomial was built from, including the variables whose
+terms cancelled out since.
 )doc")
       // Methods
       .def("swap", &SP::swap, py::arg("spoly"), R"doc(
@@ -322,7 +402,9 @@ tol : float, optional
     Threshold below which (in absolute value) coefficients are discarded.
     Default is 0.0, removing exact zeros only.
 )doc")
-      .def("convert", &SP::convert, py::arg("basis"), R"doc(
+      .def(
+          "convert", [](SP& self, int const basis) -> SP&
+          { return self.convert(checkbasis(basis)); }, py::arg("basis"), R"doc(
 Convert the polynomial to another basis, in place.
 
 The coefficients are converted from the basis of the polynomial to
@@ -333,7 +415,7 @@ Parameters
 ----------
 basis : int
     Target basis: 0 for the monomial (power) basis, 1 for the Chebyshev
-    basis.
+    basis; another value raises ValueError.
 
 Returns
 -------
@@ -395,8 +477,8 @@ der : FFPoly
     `x` does not participate.
 )doc")
       .def(
-          "var", [](SP& self, KEY const& x) -> SP& { return self.var(dagvar(x)); },
-          py::arg("x"), R"doc(
+          "var", [](SP& self, KEY const& x) -> SP&
+          { return self.var(dagvar(x)); }, py::arg("x"), R"doc(
 Reset the polynomial to equal the variable `x`, in place.
 
 Parameters
@@ -411,32 +493,52 @@ spoly : FFPoly
 )doc")
       .def_static(
           "display",
-          [](std::vector<std::pair<SM, double>> const& coefmon, int basis,
-             int len, bool line)
+          [](SP::t_poly const& coefmon, py::object const& basis,
+             py::object const& len, py::object const& line)
+          {
+            return SP::display(
+                coefmon, basisarg(basis, SP::options.BASIS),
+                len.is_none() ? SP::options.DISPLEN : len.cast<int>(),
+                line.is_none() ? SP::options.DISPLINE : line.cast<bool>());
+          },
+          py::arg("coefmon"), py::arg("BASIS") = py::none(),
+          py::arg("DISPLEN") = py::none(), py::arg("ONELINE") = py::none(),
+          R"doc(
+Format a coefficient dictionary as a polynomial expression string; see the
+overload for a list of pairs.
+)doc")
+      .def_static(
+          "display",
+          [](std::vector<std::pair<SM, double>> const& coefmon,
+             py::object const& basis, py::object const& len,
+             py::object const& line)
           {
             SP::t_poly internal_map;
             for (auto const& [k, v] : coefmon) internal_map.insert({k, v});
-            return SP::display(internal_map, basis, len, line);
+            return SP::display(
+                internal_map, basisarg(basis, SP::options.BASIS),
+                len.is_none() ? SP::options.DISPLEN : len.cast<int>(),
+                line.is_none() ? SP::options.DISPLINE : line.cast<bool>());
           },
-          py::arg("coefmon"), py::arg("BASIS") = SP::options.BASIS,
-          py::arg("DISPLEN") = SP::options.DISPLEN,
-          py::arg("ONELINE") = SP::options.DISPLINE, R"doc(
+          py::arg("coefmon"), py::arg("BASIS") = py::none(),
+          py::arg("DISPLEN") = py::none(), py::arg("ONELINE") = py::none(),
+          R"doc(
 Format a coefficient map as a polynomial expression string.
 
 Parameters
 ----------
-coefmon : list of tuple of (FFMon, float)
-    Coefficient map given as (monomial, coefficient) pairs, e.g. the items
-    of the ``coefmon`` property of a polynomial.
+coefmon : dict of FFMon to float, or list of tuple of (FFMon, float)
+    Coefficient map: the ``coefmon`` property of a polynomial, or
+    (monomial, coefficient) pairs.
 BASIS : int, optional
     Basis used to render the monomials: 0 monomial, 1 Chebyshev. Default
-    is the current ``FFPoly.options.BASIS``.
+    is ``FFPoly.options.BASIS`` at the time of the call.
 DISPLEN : int, optional
-    Number of significant digits for the coefficients. Default is the
-    current ``FFPoly.options.DISPLEN``.
+    Number of significant digits for the coefficients. Default is
+    ``FFPoly.options.DISPLEN`` at the time of the call.
 ONELINE : bool, optional
     Whether to place all terms on a single line rather than one term per
-    line. Default is the current ``FFPoly.options.DISPLINE``.
+    line. Default is ``FFPoly.options.DISPLINE`` at the time of the call.
 
 Returns
 -------
@@ -461,33 +563,129 @@ Returns
 val : float
     Value of the polynomial at the given point.
 )doc")
-      // Operators
-      .def(py::self += py::self)
+      .def(
+          "eval",
+          [](SP const& self, py::dict const& val) -> py::object
+          {
+            bool dagvar = false;
+            for (auto const& [key, v] : val)
+              if (py::isinstance<mc::FFVar>(v)) dagvar = true;
+            // numbers only: a point, as the overload above (which declines
+            // integers until conversions are allowed)
+            if (!dagvar)
+              return py::cast(
+                  self.eval(val.cast<std::map<KEY, double, COMP>>()));
+            std::map<KEY, mc::FFVar, COMP> x;
+            for (auto const& [key, v] : val)
+              x[key.cast<KEY>()] = py::isinstance<mc::FFVar>(v)
+                                       ? v.cast<mc::FFVar>()
+                                       : mc::FFVar(v.cast<double>());
+            return py::cast(self.eval(x));
+          },
+          py::arg("x"), R"doc(
+Evaluate the polynomial at DAG variables: the expression of its terms, one
+after the other, in the DAG of these variables. FFSPoly inserts the
+polynomial as a single operation instead.
+
+Parameters
+----------
+x : dict of FFVar to FFVar
+    DAG variable or expression for each variable; a number stands for a
+    constant. Every participating variable must be present, otherwise
+    IndexError is raised.
+
+Returns
+-------
+val : FFVar
+    Dependent DAG variable of the expression (a float where `x` holds
+    numbers only).
+)doc")
+      // Operators: between polynomials in the variables of one DAG
+      .def(
+          "__iadd__",
+          [](SP& p, SP const& q) -> SP&
+          {
+            samedag(p, q);
+            return p += q;
+          },
+          py::is_operator())
       .def(py::self += double())
-      .def(py::self += std::pair<SM, double>())
-      //.def( "add_mon", []( SP& self, SM const& m, double c ){ self +=
-      // std::make_pair(m, c); return self; } )
+      .def(
+          "__iadd__",
+          [](SP& p, std::pair<SM, double> const& mon) -> SP&
+          {
+            samedag(p, mon.first);
+            return p += mon;
+          },
+          py::is_operator())
 
-      .def(py::self -= py::self)
+      .def(
+          "__isub__",
+          [](SP& p, SP const& q) -> SP&
+          {
+            samedag(p, q);
+            return p -= q;
+          },
+          py::is_operator())
       .def(py::self -= double())
+      .def(
+          "__isub__",
+          [](SP& p, std::pair<SM, double> const& mon) -> SP&
+          {
+            samedag(p, mon.first);
+            return p -= mon;
+          },
+          py::is_operator())
 
-      .def(py::self *= py::self)
+      .def(
+          "__imul__",
+          [](SP& p, SP const& q) -> SP&
+          {
+            samedag(p, q);
+            return p *= q;
+          },
+          py::is_operator())
       .def(py::self *= double())
 
       .def(py::self /= py::self)
       .def(py::self /= double())
 
-      .def(py::self + py::self)
+      .def(
+          "__add__",
+          [](SP const& p, SP const& q)
+          {
+            samedag(p, q);
+            return p + q;
+          },
+          py::is_operator())
       .def(py::self + double())
       .def(double() + py::self)
 
-      .def(py::self - py::self)
+      .def(
+          "__sub__",
+          [](SP const& p, SP const& q)
+          {
+            samedag(p, q);
+            return p - q;
+          },
+          py::is_operator())
       .def(py::self - double())
       .def(double() - py::self)
 
-      .def(py::self * py::self)
+      .def(
+          "__mul__",
+          [](SP const& p, SP const& q)
+          {
+            samedag(p, q);
+            return p * q;
+          },
+          py::is_operator())
       .def(py::self * double())
       .def(double() * py::self)
+
+      .def(-py::self)
+      .def(
+          "__pos__", [](SP const& p) { return SP(p); }, py::is_operator())
 
       .def(py::self / py::self)
       .def(py::self / double())
@@ -502,6 +700,12 @@ val : float
       .def(
           "__pow__", [](SP const& s, unsigned n) { return mc::pow(s, n); },
           py::is_operator())
+
+      // Copies: the same nodes of the DAG
+      .def("__copy__", [](SP const& self) { return SP(self); })
+      .def(
+          "__deepcopy__", [](SP const& self, py::dict const&)
+          { return SP(self); }, py::arg("memo"))
 
       // String Representation
       .def("__str__",
@@ -538,9 +742,22 @@ T_n = 2*s*T_{n-1} - T_{n-2}.
   m.def(
       "prod",
       [](unsigned n, std::vector<SP> const& v)
-      { return mc::prod(n, v.data()); },
+      {
+        if (n > v.size())
+          throw py::value_error("prod: fewer polynomials than factors asked");
+        mc::FFBase const* dag = nullptr;
+        for (unsigned i = 0; i < n; ++i)
+        {
+          mc::FFBase const* const dagi = dagof(v[i]);
+          if (dag && dagi && dag != dagi)
+            throw py::value_error(
+                "prod: polynomials in the variables of different DAGs");
+          if (dagi) dag = dagi;
+        }
+        return mc::prod(n, v.data());
+      },
       R"doc(
 FFPoly overload: product v[0]*...*v[n-1] of sparse polynomials over DAG
-variables.
+variables; ValueError if `v` has fewer than n entries.
 )doc");
 }

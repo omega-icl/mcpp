@@ -442,6 +442,8 @@ set(PYMCPP_SOURCES
     src/pymcpp/ffunc.cpp
     src/pymcpp/ffmon.cpp
     src/pymcpp/ffpoly.cpp
+    src/pymcpp/spolybnd.cpp
+    src/pymcpp/ffspoly.cpp
     src/pymcpp/slift.cpp
     src/pymcpp/fflin.cpp
     src/pymcpp/netio.cpp
@@ -723,6 +725,7 @@ set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_fftrinv.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffeig.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffpoly.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffspoly.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_scmodel.py)
 set(_mc_check_commands
     COMMAND ${CMAKE_COMMAND} -E echo "== check_version.py"
