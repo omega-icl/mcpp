@@ -260,6 +260,9 @@ Op = mc.FFSPoly()
 o = mc.FFSPoly.Options()
 check("default options of the polynomials", (str(o.BOUNDER), o.BERNSTEIN_ORDER, o.REVAL), ("{LSB, EIGEN}", 0, True))
 check("default options of the relaxations", (str(o.RELAX), o.SCMODORD, o.SCBERNORD), ("{MC}", 3, 0))
+check("default product of the basis functions in the relaxation AUX, an enumeration of SPolyBnd",
+      (o.PRODUCT == mc.FFSPoly.Options.BILINEAR, mc.FFSPoly.Options.PRODUCT_TYPE is mc.SPolyBnd.PRODUCT_TYPE,
+       mc.FFSPoly.Options.MULTILINEAR == mc.SPolyBnd.MULTILINEAR), (True,) * 3)
 check("the bounders are those of SPolyBnd, the relaxation strategies those of FFDet",
       (mc.FFSPoly.Options.BOUNDER_TYPE is mc.SPolyBnd.Options.BOUNDER_TYPE,
        mc.FFSPoly.Options.RELAX_TYPE is mc.FFDet.Options.RELAX_TYPE, Op.Options.BERNSTEIN == BND.BERNSTEIN),
@@ -274,9 +277,12 @@ check("options set before the call: those of the operation",
       (Op.attached, str(Op.options.BOUNDER), str(Op.options.RELAX)), (True, "{BERNSTEIN}", "{AUX, SCM}"))
 Op.options.BERNSTEIN_ORDER = 5
 Op.options.REVAL = False
+Op.options.PRODUCT = Op.Options.MULTILINEAR
+check("the product set on the operation", Op.options.PRODUCT == mc.SPolyBnd.MULTILINEAR, True)
 Op.options.reset()
 check("reset: the defaults again", (str(Op.options.BOUNDER), str(Op.options.RELAX), Op.options.BERNSTEIN_ORDER,
-                                    Op.options.REVAL), ("{LSB, EIGEN}", "{MC}", 0, True))
+                                    Op.options.REVAL, Op.options.PRODUCT == Op.Options.BILINEAR),
+      ("{LSB, EIGEN}", "{MC}", 0, True, True))
 check("assigning anything but strategies: TypeError", raises(lambda: setattr(Op.options, "RELAX", 3), TypeError), True)
 
 section("FFSPoly: polyhedral relaxations")
@@ -316,6 +322,138 @@ for x in PTS[:60]:
         else:
             viol = max(viol, abs(lhs - cut.rhs))
 check("MC: the graph of the polynomial satisfies every cut at 60 points", viol <= 1e-9, True)
+
+section("FFSPoly: the relaxation AUX -- shared monomials, chains of bilinear terms or multilinear terms")
+CHEB = mc.SPoly.Options.CHEB
+
+
+def aux_image(pols, box, product, relax="AUX"):
+    """Polyhedral image of one FFSPoly operation on the polynomials over a box."""
+    G = mc.FFGraph()
+    X = G.add_vars(len(box), "x")
+    Op = mc.FFSPoly()
+    F = Op(pols, X)
+    Op.options.RELAX = {getattr(Op.Options, relax)}
+    Op.options.PRODUCT = product
+    img = mc.PolImg()
+    PX = [mc.PolVar(img, x, mc.Interval(*b)) for x, b in zip(X, box)]
+    PF = G.eval(F, X, PX)
+    img.generate_cuts(PF)
+    return dict(G=G, X=X, F=F, img=img, PX=PX, PF=PF)
+
+
+def lp_data(im):
+    """Variables of the cuts with their ranges, and the cuts as rows."""
+    rng, rows = {}, []
+    for cut in im["img"].cuts:
+        if cut.nqvar:
+            continue
+        row = {}
+        for v, a in zip(cut.var, cut.coef):
+            k = (str(v.id[0]), v.id[1])
+            rng.setdefault(k, (v.rng.l, v.rng.u))
+            row[k] = row.get(k, 0.) + a
+        rows.append((str(cut.type).split(".")[-1], row, cut.rhs))
+    return rng, rows
+
+
+def lp_solve(im, objective=None, fix=None, tol=0.):
+    """Minimum of a variable of the image over its cuts (None if infeasible); feasibility alone without objective."""
+    import numpy
+    from scipy.optimize import linprog
+    key = lambda v: (str(v.id[0]), v.id[1])
+    rng, rows = lp_data(im)
+    for v in im["PX"] + im["PF"]:
+        rng.setdefault(key(v), (v.rng.l, v.rng.u))
+    names = sorted(rng)
+    pos = {k: i for i, k in enumerate(names)}
+    bounds = [rng[k] for k in names]
+    for v, val in (fix or ()):
+        bounds[pos[key(v)]] = (val - 1e-9 * (1. + abs(val)), val + 1e-9 * (1. + abs(val)))
+    Aub, bub, Aeq, beq = [], [], [], []
+    for kind, row, rhs in rows:
+        a = numpy.zeros(len(names))
+        for k, c in row.items():
+            a[pos[k]] += c
+        if kind == "EQ":
+            Aub += [a, -a]
+            bub += [rhs + tol * (1. + abs(rhs)), -rhs + tol * (1. + abs(rhs))]
+        elif kind == "LE":
+            Aub.append(a)
+            bub.append(rhs + tol * (1. + abs(rhs)))
+        else:
+            Aub.append(-a)
+            bub.append(-rhs + tol * (1. + abs(rhs)))
+    c = numpy.zeros(len(names))
+    if objective is not None:
+        c[pos[key(objective[0])]] = objective[1]
+    res = linprog(c, A_ub=numpy.array(Aub) if Aub else None, b_ub=bub if Aub else None, bounds=bounds, method="highs")
+    return res.fun if res.status == 0 else None
+
+
+def lp_range(im, j):
+    lo, up = lp_solve(im, (im["PF"][j], 1.)), lp_solve(im, (im["PF"][j], -1.))
+    return (lo, -up)
+
+
+v = [mc.SPoly(i, basis=CHEB) for i in range(4)]
+pols4 = [v[0] * v[1] * v[2] * v[3] + v[0] * v[0] * v[1] * v[2] - v[3], v[0] * v[1] * v[2] * v[3] - 2. * v[1] * v[2] * v[3] + v[2] * v[2]]
+check("the polynomials are built from variables constructed in the Chebyshev basis", [p.basis for p in pols4], [int(CHEB)] * 2)
+U4 = [(-1., 1.)] * 4
+B4 = [(-1., 0.8), (-0.6, 1.), (-0.9, 0.7), (0.2, 1.)]
+BIL, MUL = mc.FFSPoly.Options.BILINEAR, mc.FFSPoly.Options.MULTILINEAR
+joint = aux_image(pols4, U4, BIL)
+apart = [aux_image([p], U4, BIL) for p in pols4]
+nj = (len(joint["img"].cuts), len(joint["img"].aux))
+na = (sum(len(a["img"].cuts) for a in apart), sum(len(a["img"].aux) for a in apart))
+print("  (cuts, auxiliary variables): one operation", nj, "two operations", na)
+check("two polynomials in one operation share their monomials: fewer auxiliary variables and cuts than in two",
+      nj[0] < na[0] and nj[1] < na[1], True)
+hull = aux_image(pols4, U4, MUL)
+nh = (len(hull["img"].cuts), len(hull["img"].aux))
+print("  (cuts, auxiliary variables): chains", nj, "multilinear terms", nh)
+check("multilinear terms over [-1,1]^4: fewer auxiliary variables, more cuts", nh[1] < nj[1] and nh[0] > nj[0], True)
+chainB, hullB = aux_image(pols4, B4, BIL), aux_image(pols4, B4, MUL)
+check("over a box that is not centred the multilinear terms are chains: the same numbers of cuts and variables",
+      (len(hullB["img"].cuts), len(hullB["img"].aux)), (len(chainB["img"].cuts), len(chainB["img"].aux)))
+try:
+    import numpy
+    import scipy.optimize
+    have_lp = True
+except ImportError:
+    have_lp = False
+    print("  (numpy or scipy not available: the checks by linear programming are skipped)")
+if have_lp:
+    rng = random.Random(7)
+    for tag, box in (("[-1,1]^4", U4), ("a box that is not centred", B4)):
+        pts = [[rng.uniform(*b) for b in box] for _ in range(25)] + [[b[k % 2] for k, b in enumerate(box)]]
+        vals = [[p.eval(dict(enumerate(x))) for p in pols4] for x in pts]
+        for name, product, relax in (("AUX chains", BIL, "AUX"), ("AUX multilinear terms", MUL, "AUX"), ("SCM", BIL, "SCM"), ("MC", BIL, "MC")):
+            im = aux_image(pols4, box, product, relax)
+            infeasible = 0
+            for x, f in zip(pts, vals):
+                fix = list(zip(im["PX"], x)) + list(zip(im["PF"], f))
+                if lp_solve(im, fix=fix, tol=1e-9) is None:
+                    infeasible += 1
+            check("%s, %s: the cuts have a solution at every point of the graph of the polynomials" % (tag, name), infeasible, 0)
+            rngs = [lp_range(im, j) for j in range(2)]
+            encl = all(r[0] is not None and r[0] <= min(f[j] for f in vals) + 1e-7 and r[1] >= max(f[j] for f in vals) - 1e-7
+                       for j, r in enumerate(rngs))
+            check("  the bounds of the results over the cuts enclose their sampled values", encl, True)
+    single = [v[0] * v[1] * v[2] * v[3]]
+    rc, rh = lp_range(aux_image(single, U4, BIL), 0), lp_range(aux_image(single, U4, MUL), 0)
+    widths = []
+    pts = [[rng.uniform(-1., 1.) for _ in range(4)] for _ in range(20)]
+    for product in (BIL, MUL):
+        im = aux_image(single, U4, product)
+        w = 0.
+        for x in pts:
+            fix = list(zip(im["PX"], x))
+            w += -lp_solve(im, (im["PF"][0], -1.), fix=fix) - lp_solve(im, (im["PF"][0], 1.), fix=fix)
+        widths.append(w / 20.)
+    print("  one monomial in four operands over [-1,1]^4, mean width at 20 points: chain %.6f, envelopes %.6f" % tuple(widths))
+    check("over a box centred at zero the chain encloses one monomial as tightly as its multilinear envelopes",
+          abs(widths[0] - widths[1]) < 1e-7 and abs(rc[0] - rh[0]) < 1e-7 and abs(rc[1] - rh[1]) < 1e-7, True)
 
 section("FFSPoly: backward propagation of bounds")
 G = mc.FFGraph()

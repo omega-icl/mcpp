@@ -141,6 +141,14 @@ def raises(op, text):
     return False
 
 
+def raises_type(op, exc):
+    try:
+        op()
+    except exc:
+        return True
+    return False
+
+
 mc.SPoly.options.BASIS = MONOM
 x, y = mc.SPoly(0), mc.SPoly(1)
 pm = (x + y * y - 2.) ** 3
@@ -174,6 +182,22 @@ q = mc.SPoly(pc.coefmon, basis=CHEB)
 check("constructed from a coefficient dictionary with a basis", (q.basis, q == pc, q.eval(pt)), (int(CHEB), True, pc.eval(pt)))
 check("constructed from a coefficient dictionary without one: the default", mc.SPoly(pc.coefmon).basis, int(MONOM))
 check("the same coefficients read in the other basis: another polynomial", mc.SPoly(pc.coefmon) == pc, False)
+xc, yc = mc.SPoly(0, basis=CHEB), mc.SPoly(1, 2., basis=CHEB)
+check("constructed from a variable with a basis: that basis, the coefficient, and still the same in both bases",
+      (xc.basis, yc.basis, yc.coefmon[mc.SMon(1)], xc.basisfree), (int(CHEB), int(CHEB), 2., True))
+check("its powers and products are in that basis whatever the default", ((xc * xc).basis, (xc * yc * xc).basis, str(xc * xc)),
+      (int(CHEB), int(CHEB), "5.00000e-01 + 5.00000e-01 T2[0]"))
+check("constructed from a variable with the other basis", ((mc.SPoly(0, basis=MONOM) ** 2).basis, str(mc.SPoly(0, basis=MONOM) ** 2)),
+      (int(MONOM), "1.00000e+00 [0]^2"))
+check("constructed from a variable without one: the default", (mc.SPoly(0) ** 2).basis, int(mc.SPoly.options.BASIS))
+check("constructed from a variable with a basis that does not exist: ValueError", raises_type(lambda: mc.SPoly(0, basis=2), ValueError), True)
+Gb = mc.FFGraph()
+Xb = Gb.add_vars(2)
+fc = mc.FFPoly(Xb[0], basis=CHEB) * mc.FFPoly(Xb[0], 3., basis=CHEB)
+check("FFPoly constructed from a DAG variable with a basis: its products are in that basis",
+      (fc.basis, fc.nmon, abs(fc.eval({Xb[0]: 0.3}) - 3. * 0.09) < 1e-14), (int(CHEB), 2, True))
+check("FFPoly constructed from a DAG variable with a basis that does not exist: ValueError",
+      raises_type(lambda: mc.FFPoly(Xb[0], basis=2), ValueError), True)
 t3 = mc.SPoly(mc.SMon(0, 3), 1., basis=CHEB)
 check("constructed from a monomial with a basis: T3(x) at 0.3", t3.eval(pt), 4. * 0.3 ** 3 - 3. * 0.3, 1e-14)
 q = mc.SPoly(pm)

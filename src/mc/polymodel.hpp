@@ -764,6 +764,8 @@ class PolyVar
       : _PM(nullptr),
         _coefmon(nullptr),
         _bndord(nullptr),
+        _bndord_uptd(false),
+        _bndrem(nullptr),
         _bndT(nullptr),
         _bndpol(nullptr)
   {

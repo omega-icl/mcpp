@@ -139,6 +139,17 @@ Examples
         }
       });
 
+  py::enum_<BND::PRODUCT_TYPE>(
+      pySPolyBnd, "PRODUCT_TYPE",
+      "Products of the basis functions of a monomial in a relaxation")
+      .value("BILINEAR", BND::BILINEAR,
+             "Chain of binary products: bilinear envelopes, one after the "
+             "other, each with an auxiliary variable")
+      .value("MULTILINEAR", BND::MULTILINEAR,
+             "One product of all the basis functions: the envelopes of the "
+             "multilinear term, for ranges centred at zero")
+      .export_values();
+
   py::class_<OPT> pySPolyBndOptions(pySPolyBnd, "Options", R"doc(
 Options of the range bounders: the bounders whose bounds are intersected
 (``BOUNDER``) and the degree of the Bernstein basis (``BERNSTEIN_ORDER``).

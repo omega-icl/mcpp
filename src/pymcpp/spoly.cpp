@@ -189,9 +189,16 @@ Parameters
 coef : float
     Value of the constant.
 )doc")
-      .def(py::init<KEY const&, double const&>(), py::arg("var"),
-           py::arg("coef") = 1., R"doc(
+      .def(py::init(
+               [](KEY const& var, double const& coef, py::object const& basis) {
+                 return new SP(var, coef, basisarg(basis, SP::options.BASIS));
+               }),
+           py::arg("var"), py::arg("coef") = 1., py::arg("basis") = py::none(),
+           R"doc(
 Construct the linear polynomial coef * var.
+
+A variable alone is the same in both bases; the basis given is the one of
+the products and powers formed from it.
 
 Parameters
 ----------
@@ -199,6 +206,17 @@ var : int
     Index of the participating variable.
 coef : float, optional
     Coefficient multiplying the variable. Default is 1.0.
+basis : int, optional
+    Basis of the polynomial: 0 for the monomial (power) basis, 1 for the
+    Chebyshev basis. Default is the current ``SPoly.options.BASIS``; another
+    value raises ValueError.
+
+Examples
+--------
+>>> import pymcpp
+>>> x = pymcpp.SPoly(0, basis=pymcpp.SPoly.Options.CHEB)
+>>> print(x * x)
+5.00000e-01 + 5.00000e-01 T2[0]
 )doc")
       .def(
           // py::init<std::pair<SM, double> const&>(),

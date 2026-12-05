@@ -30,6 +30,8 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include "cmodel.hpp"
@@ -447,6 +449,293 @@ check_relaxations()
     }
 }
 
+// 3b. Relaxation AUX: monomials shared by the polynomials, products as chains
+// of bilinear terms or as multilinear terms
+
+// Whether the linear system A y <= b, y >= 0 has a solution: phase one of
+// the simplex method on a dense tableau, with Bland's rule
+static bool
+feasible(std::vector<std::vector<double>> const& A,
+         std::vector<double> const& b)
+{
+  size_t const m = A.size(), n = (m ? A[0].size() : 0), N = n + 2 * m;
+  // columns: the variables, a slack and an artificial variable per row, the
+  // right-hand side; last row: reduced costs of the sum of the artificials
+  std::vector<std::vector<double>> Tb(m + 1, std::vector<double>(N + 1, 0.));
+  std::vector<size_t> basis(m);
+  for (size_t i = 0; i < m; i++)
+  {
+    double const sgn = (b[i] < 0. ? -1. : 1.);
+    for (size_t j = 0; j < n; j++) Tb[i][j] = sgn * A[i][j];
+    Tb[i][n + i] = sgn;
+    Tb[i][N]     = sgn * b[i];
+    basis[i]     = n + i;
+    if (sgn > 0.) continue;
+    Tb[i][n + m + i] = 1.;
+    basis[i]         = n + m + i;
+    for (size_t j = 0; j <= N; j++)
+      if (j < n + m || j == N) Tb[m][j] -= Tb[i][j];
+  }
+  for (unsigned iter = 0; iter < 100000; iter++)
+  {
+    size_t e = N;
+    for (size_t j = 0; j < n + m && e == N; j++)
+      if (Tb[m][j] < -1e-11) e = j;
+    if (e == N) break;
+    size_t r    = m;
+    double best = 0.;
+    for (size_t i = 0; i < m; i++)
+    {
+      if (Tb[i][e] <= 1e-11) continue;
+      double const ratio = Tb[i][N] / Tb[i][e];
+      if (r == m || ratio < best - 1e-13 ||
+          (ratio < best + 1e-13 && basis[i] < basis[r]))
+      {
+        r    = i;
+        best = ratio;
+      }
+    }
+    if (r == m) return false;
+    double const piv = Tb[r][e];
+    for (size_t j = 0; j <= N; j++) Tb[r][j] /= piv;
+    for (size_t i = 0; i <= m; i++)
+    {
+      if (i == r || Tb[i][e] == 0.) continue;
+      double const fac = Tb[i][e];
+      for (size_t j = 0; j <= N; j++) Tb[i][j] -= fac * Tb[r][j];
+    }
+    basis[r] = e;
+  }
+  return -Tb[m][N] < 1e-7;
+}
+
+struct AuxImage
+{
+  mc::FFGraph DAG;
+  mc::PolImg<I> IMG;
+  std::vector<mc::FFVar> X, F;
+  std::vector<POLV> PX, PF;
+  bool thrown = false;
+
+  // relaxation AUX of one operation per group of polynomials
+  AuxImage(std::vector<std::vector<SP>> const& groups,
+           std::vector<I> const& box, int const product)
+  {
+    X = DAG.add_vars(box.size());
+    for (auto const& pols : groups)
+    {
+      FFSP Op;
+      for (auto const& Fj : Op(pols, X)) F.push_back(Fj);
+      Op.options.RELAX   = {Op.options.AUX};
+      Op.options.PRODUCT = (FFSP::Options::PRODUCT_TYPE)product;
+    }
+    for (unsigned i = 0; i < box.size(); i++)
+      PX.push_back(POLV(&IMG, X[i], box[i]));
+    try
+    {
+      DAG.eval(F, PF, X, PX);
+      IMG.generate_cuts(PF);
+    }
+    catch (...)
+    {
+      thrown = true;
+    }
+  }
+
+  // Whether the cuts have a solution in the auxiliary variables, within
+  // their ranges, at points of the graph of the polynomials, and the ranges
+  // of the results hold there
+  bool
+  holds(std::vector<SP> const& pols, std::vector<I> const& box) const
+  {
+    if (thrown) return false;
+    typedef std::pair<int, unsigned> t_key;
+    auto key = [](POLV const& v)
+    { return t_key((int)v.id().first, v.id().second); };
+    for (auto const& x : points(box, 40))
+    {
+      std::map<t_key, double> val;
+      for (unsigned i = 0; i < x.size(); i++) val[key(PX[i])] = x[i];
+      for (unsigned j = 0; j < pols.size(); j++)
+      {
+        double const v  = value(pols[j], x);
+        val[key(PF[j])] = v;
+        if (PF[j].range().l() > v + 1e-9 || PF[j].range().u() < v - 1e-9)
+          return false;
+      }
+      // the auxiliary variables, shifted to their lower bounds
+      std::map<t_key, unsigned> pos;
+      std::vector<double> low, wid;
+      for (auto const* cut : IMG.Cuts())
+        for (unsigned k = 0; k < cut->nvar(); k++)
+        {
+          POLV const& v = cut->var()[k];
+          if (val.count(key(v)) || pos.count(key(v))) continue;
+          pos[key(v)] = low.size();
+          low.push_back(v.range().l());
+          wid.push_back(v.range().u() - v.range().l());
+        }
+      std::vector<std::vector<double>> A;
+      std::vector<double> b;
+      for (auto const* cut : IMG.Cuts())
+      {
+        if (cut->type() > mc::PolCut<I>::GE || cut->nqvar()) return false;
+        std::vector<double> row(low.size(), 0.);
+        double rhs = cut->rhs(), scale = 1. + std::fabs(cut->rhs());
+        for (unsigned k = 0; k < cut->nvar(); k++)
+        {
+          POLV const& v  = cut->var()[k];
+          double const a = cut->coef()[k];
+          auto it        = val.find(key(v));
+          if (it != val.end())
+            rhs -= a * it->second;
+          else
+          {
+            row[pos[key(v)]] += a;
+            rhs -= a * low[pos[key(v)]];
+          }
+        }
+        if (cut->type() != mc::PolCut<I>::GE)
+        {
+          A.push_back(row);
+          b.push_back(rhs + 1e-9 * scale);
+        }
+        if (cut->type() != mc::PolCut<I>::LE)
+        {
+          for (double& a : row) a = -a;
+          A.push_back(row);
+          b.push_back(-rhs + 1e-9 * scale);
+        }
+      }
+      for (unsigned k = 0; k < low.size(); k++)
+      {
+        std::vector<double> row(low.size(), 0.);
+        row[k] = 1.;
+        A.push_back(row);
+        b.push_back(wid[k]);
+      }
+      if (!feasible(A, b)) return false;
+    }
+    return true;
+  }
+};
+
+static void
+check_products()
+{
+  std::cout << "\n--- Relaxation AUX: shared monomials, products" << std::endl;
+  check("mc::FFSPoly derives from mc::FFEXTERN on the map of the polynomials",
+        (std::is_base_of<mc::FFEXTERN<I, mc::SPolyMap<I>>, FFSP>::value));
+  {
+    FFSP Op;
+    check("default product of the basis functions: BILINEAR",
+          Op.options.PRODUCT == FFSP::Options::BILINEAR);
+  }
+
+  int const BIL = FFSP::Options::BILINEAR, MUL = FFSP::Options::MULTILINEAR;
+  std::vector<I> const U4(4, I(-1., 1.)),
+      B4{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7), I(0.2, 1.)},
+      C4{I(-1., 1.), I(-0.5, 0.5), I(-2., 2.), I(-1., 1.)};
+  auto pols = [](int const basis)
+  {
+    std::vector<SP> V;
+    for (unsigned i = 0; i < 4; i++) V.push_back(var<SP, unsigned>(i, basis));
+    return std::vector<SP>{
+        V[0] * V[1] * V[2] * V[3] + sqr(V[0]) * V[1] * V[2] - V[3],
+        V[0] * V[1] * V[2] * V[3] - 2. * V[1] * V[2] * V[3] + sqr(V[2])};
+  };
+
+  for (int basis : {0, 1})
+  {
+    auto const P = pols(basis);
+    // One operation for both polynomials, or one each
+    AuxImage const joint({P}, U4, BIL), apart({{P[0]}, {P[1]}}, U4, BIL);
+    bool const okj = joint.holds(P, U4), oka = apart.holds(P, U4);
+    check(std::string(name(basis)) +
+              ", two polynomials with a monomial in four operands in common, "
+              "[-1,1]^4: " +
+              std::to_string(joint.IMG.Aux().size()) + " auxiliaries and " +
+              std::to_string(joint.IMG.Cuts().size()) +
+              " cuts in one operation, " +
+              std::to_string(apart.IMG.Aux().size()) + " and " +
+              std::to_string(apart.IMG.Cuts().size()) + " in two",
+          !joint.thrown && !apart.thrown &&
+              joint.IMG.Aux().size() < apart.IMG.Aux().size() &&
+              joint.IMG.Cuts().size() < apart.IMG.Cuts().size());
+    check(
+        "  the cuts of both have a solution in their auxiliary variables at "
+        "the points of the graph of the polynomials",
+        okj && oka);
+
+    // Multilinear terms where the basis functions are centred at zero
+    for (auto const& [box, tag, hull] :
+         std::vector<std::tuple<std::vector<I>, std::string, bool>>{
+             {U4, "[-1,1]^4", true},
+             {C4, "a box centred at zero", true},
+             {B4, "a box that is not centred", false}})
+    {
+      AuxImage const bil({P}, box, BIL), mul({P}, box, MUL);
+      bool const ok = bil.holds(P, box) && mul.holds(P, box);
+      // the monomials whose basis functions all have ranges centred at
+      // zero get the envelopes of a multilinear term: those without an even
+      // power over a centred box, and those with the Chebyshev polynomial
+      // of order two of an operand that ranges over [-1,1]; none over a box
+      // that is not centred
+      std::ostringstream what;
+      what << "  " << tag << ": chains " << bil.IMG.Aux().size()
+           << " auxiliaries, " << bil.IMG.Cuts().size()
+           << " cuts; multilinear terms " << mul.IMG.Aux().size() << ", "
+           << mul.IMG.Cuts().size();
+      bool same = (bil.IMG.Aux().size() == mul.IMG.Aux().size() &&
+                   bil.IMG.Cuts().size() == mul.IMG.Cuts().size());
+      for (unsigned j = 0; same && j < P.size(); j++)
+        same = (bil.PF[j].range().l() == mul.PF[j].range().l() &&
+                bil.PF[j].range().u() == mul.PF[j].range().u());
+      if (!hull)
+      {
+        what << " -- the same relaxation";
+        check(what.str(), ok && same);
+      }
+      else
+      {
+        what << " -- fewer auxiliaries, more cuts";
+        check(what.str(), ok && mul.IMG.Aux().size() < bil.IMG.Aux().size() &&
+                              mul.IMG.Cuts().size() > bil.IMG.Cuts().size());
+      }
+    }
+  }
+
+  // Polynomials in different bases in one operation
+  {
+    std::vector<SP> V0, V1;
+    for (unsigned i = 0; i < 3; i++)
+    {
+      V0.push_back(var<SP, unsigned>(i, 0));
+      V1.push_back(var<SP, unsigned>(i, 1));
+    }
+    std::vector<SP> const P{V0[0] * V0[1] * V0[2] + sqr(V0[0]),
+                            V1[0] * V1[1] * V1[2] + sqr(V1[0]) * V1[1]};
+    std::vector<I> const U3(3, I(-1., 1.));
+    AuxImage const img({P}, U3, MUL);
+    check("polynomials in different bases in one operation: " +
+              std::to_string(img.IMG.Cuts().size()) +
+              " cuts, with a solution on the graph",
+          img.holds(P, U3) && img.IMG.Cuts().size() > 0);
+  }
+
+  // An operand at a point is a constant in the products
+  {
+    auto const P = pols(1);
+    std::vector<I> const box{I(-1., 1.), I(0.5, 0.5), I(-1., 1.), I(-1., 1.)};
+    AuxImage const bil({P}, box, BIL), mul({P}, box, MUL);
+    check("an operand at a point: both products relax, " +
+              std::to_string(bil.IMG.Cuts().size()) + " and " +
+              std::to_string(mul.IMG.Cuts().size()) +
+              " cuts, with a solution on the graph",
+          bil.holds(P, box) && mul.holds(P, box));
+  }
+}
+
 // 4. Backward propagation of interval bounds
 static void
 check_reval()
@@ -736,6 +1025,7 @@ main()
   check_forms();
   check_bounds();
   check_relaxations();
+  check_products();
   check_reval();
   check_lift();
   check_models();

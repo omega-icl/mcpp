@@ -194,7 +194,11 @@ or -- with the last argument <tt>SPB::MULTILINEAR</tt> of
 mc::SPolyBnd::monomials -- one product operation, relaxed by the envelopes of
 the multilinear term: one cut per sign vector, which the image has for ranges
 centred at zero, as those of the Chebyshev polynomials of variables in
-\f$[-1,1]\f$ (mc::PolImg::append_cuts_PROD).
+\f$[-1,1]\f$; for other ranges the image relaxes the operation as a chain of
+binary products with auxiliary variables (mc::PolImg::append_cuts_PROD). Over
+ranges centred at zero the chain encloses a monomial as tightly as the
+envelopes do, with an auxiliary variable for each partial product in place of
+a number of cuts that doubles with each basis function.
 
 <b>Cuts for quadratic forms in the monomials.</b> A polynomial may be written
 as a quadratic form in a vector of its monomials -- CANON's mc::SQuad finds
@@ -320,7 +324,7 @@ class SPolyBnd
                    //!< after the other, in a polyhedral image
     MULTILINEAR    //!< One product of all the basis functions: in a
                    //!< polyhedral image, the envelopes of the multilinear
-                   //!< term, for ranges centred at zero
+                   //!< term for ranges centred at zero, a chain otherwise
   };
 
   //! @brief Exceptions of mc::SPolyBnd
@@ -575,8 +579,9 @@ class SPolyBnd
   //! (MULTILINEAR): in a DAG (U = mc::FFVar) the first is relaxed by
   //! bilinear envelopes one after the other, over any ranges, and the second
   //! by the envelopes of the multilinear term, which a polyhedral image has
-  //! for ranges centred at zero only -- those of the Chebyshev polynomials of
-  //! variables in [-1,1]
+  //! for ranges centred at zero -- those of the Chebyshev polynomials of
+  //! variables in [-1,1] -- and as a chain with auxiliary variables for
+  //! other ranges
   template <typename U>
   static U monomial(t_mon const& mon, int const BASIS,
                     std::map<KEY, U, COMP> const& var,

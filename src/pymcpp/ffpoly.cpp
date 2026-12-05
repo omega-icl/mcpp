@@ -256,10 +256,17 @@ Parameters
 coef : float
     Value of the constant.
 )doc")
-      .def(py::init([](KEY const& var, double const& coef)
-                    { return new SP(dagvar(var), coef); }),
-           py::arg("var"), py::arg("coef") = 1., R"doc(
+      .def(py::init(
+               [](KEY const& var, double const& coef, py::object const& basis) {
+                 return new SP(dagvar(var), coef,
+                               basisarg(basis, SP::options.BASIS));
+               }),
+           py::arg("var"), py::arg("coef") = 1., py::arg("basis") = py::none(),
+           R"doc(
 Construct the linear polynomial coef * var.
+
+A variable alone is the same in both bases; the basis given is the one of
+the products and powers formed from it.
 
 Parameters
 ----------
@@ -267,6 +274,10 @@ var : FFVar
     Participating DAG variable.
 coef : float, optional
     Coefficient multiplying the variable. Default is 1.0.
+basis : int, optional
+    Basis of the polynomial: 0 for the monomial (power) basis, 1 for the
+    Chebyshev basis. Default is the current ``FFPoly.options.BASIS``; another
+    value raises ValueError.
 )doc")
       .def(
           // py::init<std::pair<SM, double> const&>(),

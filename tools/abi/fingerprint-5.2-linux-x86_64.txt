@@ -18,7 +18,7 @@ mc::SMon<>               56  8 0
 mc::SPoly<>             112  8 1
 FFMon                    56  8 0
 FFPoly                  112  8 1
-mc::FFSPoly<I>         1216  8 1
+mc::FFSPoly<I>         1408  8 1
 mc::SLiftEnv            272  8 1
 mc::SLiftVar            240  8 1
 pybind11 3.0.4 internals 11

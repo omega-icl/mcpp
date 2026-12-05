@@ -979,26 +979,44 @@ check_multilinear()
         img1.Cuts().size() == 1 && std::fabs(R1.l() + 1.5) < 1e-12 &&
             std::fabs(R1.u() + 1.5) < 1e-12);
 
-    // range that is not centred
+    // range that is not centred: a chain of binary products, with an
+    // auxiliary variable for the partial product
     IMG img2;
     std::vector<POLV> PY;
     for (unsigned i = 0; i < 3; i++)
       PY.push_back(POLV(&img2, X[i], I(-1., i ? 1. : 2.)));
     POLV Z2;
     Z2.set(&img2, I(-2., 2.), true);
-    int ierr = 0;
+    bool thrown = false;
     try
     {
       img2.append_cuts_PROD(Z2, PY);
     }
-    catch (IMG::Exceptions& e)
+    catch (IMG::Exceptions&)
     {
-      ierr = e.ierr();
+      thrown = true;
+    }
+    // one auxiliary, whose value is the product of the first two operands:
+    // the cuts hold at the points of the graph
+    bool holds = !thrown && img2.Aux().size() == 2;
+    for (auto const& x :
+         points(std::vector<I>{I(-1., 2.), I(-1., 1.), I(-1., 1.)}))
+    {
+      if (!holds) break;
+      std::map<t_key, double> val{{key(PY[0]), x[0]},
+                                  {key(PY[1]), x[1]},
+                                  {key(PY[2]), x[2]},
+                                  {key(Z2), x[0] * x[1] * x[2]}};
+      for (auto const* aux : img2.Aux())
+        if (!(key(*aux) == key(Z2))) val[key(*aux)] = x[0] * x[1];
+      Tally const t = tally(img2, val);
+      holds         = !t.nviol && !t.nopen;
     }
     check(
-        "an operand whose range is not centred at zero is refused "
-        "(NOTALLOWED)",
-        ierr == IMG::Exceptions::NOTALLOWED);
+        "an operand whose range is not centred at zero: a chain of bilinear "
+        "terms with an auxiliary variable, " +
+            std::to_string(img2.Cuts().size()) + " cuts that hold on the graph",
+        holds);
   }
   {
     // products of a monomial in a DAG: chain or single operation
@@ -1049,10 +1067,16 @@ check_multilinear()
           {
             thrown = true;
           }
-          // the single product needs factors centred at zero: Chebyshev
-          // polynomials of variables in [-1,1], not the even powers
-          relax = relax && thrown == (product == SPB::MULTILINEAR &&
-                                      (!centred || basis == 0));
+          // the single product has the envelopes of a multilinear term where
+          // its factors are centred at zero -- Chebyshev polynomials of
+          // variables in [-1,1], not the even powers -- and a chain of
+          // bilinear terms with auxiliary variables otherwise
+          bool const hull =
+              (product == SPB::MULTILINEAR && centred && basis == 1);
+          relax = relax && !thrown &&
+                  (img.Aux().size() > 0) ==
+                      (product == SPB::MULTILINEAR && !hull) &&
+                  (!hull || img.Cuts().size() >= 16);
         }
       }
     check(
@@ -1064,9 +1088,10 @@ check_multilinear()
         "in the second",
         structure);
     check(
-        "  the image relaxes the chain over any box, and the single "
-        "product in the Chebyshev basis over [-1,1]^4, where its factors "
-        "are centred at zero",
+        "  the image relaxes both over any box: the single product by the "
+        "envelopes of the multilinear term in the Chebyshev basis over "
+        "[-1,1]^4, where its factors are centred at zero, and by a chain "
+        "with auxiliary variables otherwise",
         relax);
   }
 }

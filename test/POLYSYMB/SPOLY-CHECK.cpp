@@ -185,6 +185,17 @@ main()
     check("a variable and a constant are the same in both bases, the polynomial is not",
           X[0].basisfree() && t_SPoly(2.).basisfree() && (X[0] * X[1] + 1.).basisfree() && !PM.basisfree() &&
               !sqr(X[0]).basisfree());
+    {
+      // A variable constructed in a basis: its powers and products are in that basis, whatever the default
+      t_SPoly const XM(0u, 1., MONOM), XC(0u, 1., CHEB), YC(1u, 1., CHEB), ZC(2u, 2., CHEB);
+      t_SPoly const QC = pow(XC + sqr(YC) - ZC, 3);
+      check("a variable constructed in a basis: that basis, with the coefficient given",
+            XM.basis() == MONOM && XC.basis() == CHEB && XM.basisfree() && XC.basisfree() && ZC.nmon() == 1 &&
+                ZC.mapmon().begin()->second == 2.);
+      check("its powers and products are in that basis, whatever the default",
+            sqr(XM).basis() == MONOM && sqr(XC).basis() == CHEB && QC.basis() == CHEB && (QC - PC).nmon() == 0 &&
+                (XM * XM * XM).basis() == MONOM);
+    }
 
     // The default changed: every polynomial keeps its basis
     for (int dflt : {CHEB, MONOM})

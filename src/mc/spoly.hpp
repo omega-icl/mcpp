@@ -160,10 +160,14 @@ class SPoly
     _set(d);
   }
 
-  //! @brief Constructor of sparse polynomial expression as variable
-  SPoly(KEY const& x, double const& coef = 1.)
+  //! @brief Constructor of sparse polynomial expression as variable, in the
+  //! basis <a>BASIS</a>: a variable alone is the same in both bases, and
+  //! the basis given is the one of the products and powers formed from it
+  SPoly(KEY const& x, double const& coef = 1.,
+        int const BASIS = SPoly<KEY, COMP>::options.BASIS)
   {
     _init();
+    _basis = BASIS;
     _set(x);
     if (coef != 1.) operator*=(coef);
   }

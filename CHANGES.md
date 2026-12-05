@@ -222,8 +222,9 @@ subscripted, a member of `SMon` that does not exist, a vector written past its s
 
 ### FFSPoly: sparse polynomials as an operation with bounds, relaxations and derivatives
 
-`FFSPoly` (header `ffspoly.hpp`, formerly `ffspol.hpp`) is rewritten as an operation on an object, `mc::FFMAP` on the
-new map `SPolyMap` -- hence on `mc::FFEXTERN` for its relaxations and on `mc::FFHOME` for its options, as `FFDet` is.
+`FFSPoly` (header `ffspoly.hpp`, formerly `ffspol.hpp`) is rewritten as an operation on an object, the new map
+`SPolyMap`: it derives from `mc::FFEXTERN` for its relaxations, and through it from `mc::FFHOME` for its options, as
+`FFDAGEXT` does (see "FFSPoly: directly on FFEXTERN" below).
 
 - **Insertion.** `Op(P)` for a polynomial of DAG variables (`SPoly<FFVar const*,lt_FFVar>`, `FFPoly` in Python), as
   before; `Op(P, X)` for a polynomial keyed by positions in the vector of operands `X` (`SPoly<unsigned>`); `Op(P, M)`
@@ -236,9 +237,9 @@ new map `SPolyMap` -- hence on `mc::FFEXTERN` for its relaxations and on `mc::FF
 - **Fixed: no relaxation.**  The evaluation knew a fixed list of arithmetics, without the polyhedral image, spectral
   bounds, Chebyshev or superposition models, so that every relaxation of the operation failed ("No evaluation
   method").  All the relaxations of `mc::FFEXTERN` are available (`options.RELAX`: INT, MC, AUX, SB, SCM, PWCS, PWLS).
-  AUX is the polyhedral image of the termwise expansion; in the Chebyshev basis it uses the cuts of the Chebyshev
-  operations where the operands range over [-1,1], and expands the Chebyshev polynomials by their recurrence
-  otherwise.
+  AUX has an auxiliary variable for each monomial (see "FFSPoly: directly on FFEXTERN" below); in the Chebyshev basis
+  it uses the cuts of the Chebyshev operations where the operands range over [-1,1], and expands the Chebyshev
+  polynomials by their recurrence otherwise.
 - **Fixed: termwise interval bounds only.**  The interval bound is the termwise one intersected with the bounds of
   the bounders in `options.BOUNDER` (`SPolyBnd`: NAIVE, LSB, BERNSTEIN, EIGEN; LSB and EIGEN by default;
   `options.BERNSTEIN_ORDER`): `x^2 - 2xy + y` on [0,1]^2, of range [0,1], was bounded by [-2,2], and is by
@@ -281,7 +282,8 @@ the page of `SPolyBnd`.
   their recurrence (`expand`); the product of the basis functions of a monomial is a chain of binary products
   (`SPolyBnd::BILINEAR`, the default: bilinear envelopes one after the other in a polyhedral image, over any ranges)
   or one product operation (`SPolyBnd::MULTILINEAR`: the envelopes of the multilinear term, which the image has for
-  ranges centred at zero -- those of the Chebyshev polynomials of variables in [-1,1]).  `add_monomial_cuts(img, op,
+  ranges centred at zero -- those of the Chebyshev polynomials of variables in [-1,1] -- and a chain with auxiliary
+  variables for other ranges).  `add_monomial_cuts(img, op,
   Res, rem, coefmon, mapmon)` appends the equality, or the two inequalities with a remainder, that ties the value of
   the polynomial to the polyhedral variables of its monomials.
 - **Cuts for quadratic forms in the monomials** (the forms of CANON's `SQuad`: maps from pairs of pointers to
@@ -481,6 +483,63 @@ the bound of the rest of the coefficients), `FFSPoly.scaled(model, var)` with a 
 of the polynomials did: `ValueError`.  The ABI fingerprint lists the sparse polynomials and their lifting too
 (`SMon`, `SPoly`, `FFMon`, `FFPoly`, `FFSPoly`, `SLiftEnv`, `SLiftVar`); the record for 5.2 on linux-x86_64 is
 updated.  `check_ffpoly.py`: 123 checks.
+
+### FFSPoly: directly on FFEXTERN; monomials shared in the relaxation AUX; choice of the products
+
+* **`SPoly(var, coef, BASIS)`.**  The constructor of a polynomial from a variable takes a basis, as those from a
+  monomial and from a map of monomials do: a variable alone is the same in both bases, and the basis given is the
+  one of the powers and products formed from it.  In Python, `SPoly(0, basis=SPoly.Options.CHEB)` and
+  `FFPoly(X[0], basis=...)` were refused (`TypeError`), and only `SPoly(SMon(0), basis=...)` gave a variable whose
+  products are in the Chebyshev basis.
+* **Hierarchy.**  `FFSPoly` derives from `FFEXTERN<T,SPolyMap<T>>` directly, not through `FFMAP`: it is an
+  operation with an evaluation and a differentiation of its own -- its derivative is another `FFSPoly`, on the
+  derivative polynomials -- as `FFDAGEXT` is.  It used `FFMAP` for the dispatch of the evaluation over the
+  arithmetics only, replaced its insertion and its differentiation, and `SPolyMap::Options` carried `TANGENT` and
+  `ADJOINT` unused: both are removed.  No change of results: the cuts of the relaxations SCM and MC of 30 cases are
+  identical to the bit, and so are those of AUX for the other operations (`FFDAGEXT`, `FFDet`).
+* **`FFEXTERN`: virtual steps for the relaxation AUX** (`_propagate_AUX`, `_cuts_AUX`), as for SCM.  By default the
+  object evaluates its expression tree in the polyhedral image of the operation, as before; an operation with a
+  relaxation of its own in auxiliary variables writes its variables and cuts there.
+* **Relaxation AUX of `FFSPoly`.**  One auxiliary variable per monomial, shared by the polynomials of the operation
+  (`SPolyMap::monomials`); each polynomial is one equality, linear in its monomials
+  (`SPolyBnd::add_monomial_cuts`), in place of a chain of sums with an auxiliary variable each; each monomial is
+  the product of the basis functions of its operands.  On 19 polynomial cases the relaxation is as tight as before
+  -- the same mean width at 80 points of each box, by linear programming, and one case tighter through the range of
+  the bounders -- with 3 to 15 fewer auxiliary variables and 3 to 15 fewer cuts; two polynomials with a monomial in
+  four operands in common take 9 auxiliary variables and 42 cuts in one operation, 12 and 54 in two.  The range of a
+  result in the image is now the termwise one intersected with that of the bounders (`options.BOUNDER`).
+* **`options.PRODUCT`** (`BILINEAR`, the default, or `MULTILINEAR`; `SPolyBnd::PRODUCT_TYPE`): how a monomial with
+  three basis functions or more is relaxed.  BILINEAR: a chain of binary products in the order of the operands, the
+  monomials sharing their common partial products.  MULTILINEAR: the envelopes of the multilinear term where the
+  ranges of the basis functions are all centred at zero -- Chebyshev polynomials of operands in [-1,1], odd powers
+  over centred ranges -- and the chain otherwise.  Over a box centred at zero the chain encloses one monomial exactly
+  as tightly as its envelopes (the facets of the envelopes are combinations of the bilinear ones; measured equal to
+  1e-7), so that MULTILINEAR is never the tighter of the two: it trades the auxiliary variables of the partial
+  products for a number of cuts that doubles with each basis function (9 auxiliary variables and 52 cuts against 6
+  and 60 on the example above in the Chebyshev basis), and it loses what the shared partial products say about
+  several monomials together (mean width 2.58 against 2.22 on a polynomial with odd powers in products over
+  [-1,1]^3).
+* **`PolImg`: a multilinear term over ranges that are not centred at zero** (`prod(n, x)` in a DAG,
+  `append_cuts_PROD`) is relaxed as a chain of binary products in the order of the operands, with auxiliary
+  variables for the partial products, in place of the exception `NOTALLOWED`.
+* **Python.**  `FFSPoly.Options.PRODUCT`, with `FFSPoly.Options.BILINEAR` and `MULTILINEAR` (the enumeration
+  `SPolyBnd.PRODUCT_TYPE`).
+
+`test/POLYSYMB/FFSPOLY-CHECK.cpp`: 73 checks, with the cuts of the relaxation AUX solved for their auxiliary
+variables at the points of the graph by a small simplex method; `SPOLYREL-CHECK.cpp`: 67; `SPOLY-CHECK.cpp`: 60.
+`check_ffpoly.py`: 130 checks; `check_ffspoly.py`: 150 checks, those by linear programming with SciPy where it is
+installed.  `notebook/tutorial_spoly.ipynb` builds polynomials from variables in the Chebyshev basis, compares the
+bounds of the relaxations MC, AUX and SCM by linear programming, draws them along a line, and shows the two products
+and the monomials shared by several polynomials.  The ABI fingerprint of `FFSPoly` changes (1216 to 1408 bytes); the
+record for 5.2 on linux-x86_64 is updated.
+
+### Taylor and Chebyshev models: the move constructor of a variable
+
+The move constructor of `mc::PolyVar`, the base of the variables of the dense Taylor and Chebyshev models (`TVar`,
+`CVar`), swapped two members that it had not initialised: the flag of the bounds by order (`_bndord_uptd`) and the
+pointer to the remainder (`_bndrem`).  The values moved were right, but reading the uninitialised flag is undefined
+behaviour, which the sanitizer reports (`load of value 200, which is not a valid value for type 'bool'`), and the
+variable moved from was left with both members indeterminate.  They are initialised.
 
 ### FFHOME: an object may read the options of its home
 

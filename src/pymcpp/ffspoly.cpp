@@ -152,7 +152,8 @@ Examples
 
   py::class_<OPT, std::shared_ptr<OPT>> pyOpt(pyFFSPoly, "Options", R"doc(
 Options of an FFSPoly operation: those of the polynomials (``BOUNDER``,
-``BERNSTEIN_ORDER``, ``REVAL``) and those of its relaxations. The field
+``BERNSTEIN_ORDER``, ``REVAL``, ``PRODUCT``) and those of its relaxations. The
+field
 ``RELAX`` selects one or more relaxation strategies used when building
 polyhedral cuts for the node; the remaining fields tune the individual
 strategies. Set the fields on the :attr:`FFSPoly.options` attribute, e.g.
@@ -491,7 +492,7 @@ For a dense Taylor model: see the first overload.
 
   // the enumeration of the relaxation strategies, registered with
   // FFDet.Options, whose set of strategies (RELAX_FFDET) is that of the
-  // operations of mc::FFMAP
+  // external operations
   py::object const relax_type =
       m.attr("FFDet").attr("Options").attr("RELAX_TYPE");
   pyOpt.attr("RELAX_TYPE") = relax_type;
@@ -504,6 +505,13 @@ For a dense Taylor model: see the first overload.
   pyOpt.attr("BOUNDER_TYPE") = bounder_type;
   for (char const* e : {"NAIVE", "LSB", "BERNSTEIN", "EIGEN"})
     pyOpt.attr(e) = bounder_type.attr(e);
+
+  // the enumeration of the products of basis functions, registered with
+  // SPolyBnd
+  py::object const product_type = m.attr("SPolyBnd").attr("PRODUCT_TYPE");
+  pyOpt.attr("PRODUCT_TYPE")    = product_type;
+  for (char const* e : {"BILINEAR", "MULTILINEAR"})
+    pyOpt.attr(e) = product_type.attr(e);
 
   pyOpt
       .def(py::init<>(), R"doc(
@@ -582,6 +590,18 @@ exponential in the number of variables of the polynomial.
                      "bounds contracts the operands through the expression of "
                      "the terms (otherwise it only intersects the bounds of "
                      "the results). Default is True.")
+      .def_readwrite("PRODUCT", &OPT::PRODUCT, R"doc(
+FFSPoly.Options.PRODUCT_TYPE: Relaxation AUX, how a monomial with three basis
+functions or more is relaxed. BILINEAR: a chain of binary products, each with
+its bilinear envelopes and an auxiliary variable; the monomials share the
+partial products that they have in common. MULTILINEAR: the envelopes of the
+multilinear term, without auxiliary variables for partial products and with a
+number of cuts that doubles with each basis function; they are used where the
+ranges of the basis functions are all centred at zero, as the Chebyshev
+polynomials of operands that range over [-1,1] are, and the chain otherwise.
+Over such a box the chain encloses a monomial as tightly as its envelopes do.
+Default is BILINEAR.
+)doc")
       .def_readwrite("POLDEF", &OPT::POLDEF,
                      "bool: Whether the polyhedral relaxation options default "
                      "to those of the parent polyhedral relaxation "

@@ -2362,8 +2362,11 @@ class PolImg
   //! @brief Append linear cuts for n-ary product
   void _add_cuts_PROD(PolVar<T> const* VarR, std::vector<FFVar*> const& vVar);
   //! @brief Append linear cuts for the product of the constant <a>scalR</a>
-  //! with the variables <a>vPolVar</a>, whose ranges are centred at zero if
-  //! <a>isCen</a>: the envelopes of the multilinear term
+  //! with the variables <a>vPolVar</a>: the envelopes of the multilinear
+  //! term where their ranges are centred at zero (<a>isCen</a>), and
+  //! otherwise the bilinear envelopes of a chain of binary products in the
+  //! order of the variables, with auxiliary variables for the partial
+  //! products
   void _add_cuts_PROD(PolVar<T> const* VarR,
                       std::vector<PolVar<T>> const& vPolVar, double const scalR,
                       bool const isCen, FFOp const* pOp);
@@ -2876,9 +2879,11 @@ class PolImg
                        FFOp* pOp = nullptr);
   //! @brief Append new relaxation cuts for multilinear term <a>VarR</a> =
   //! product of <a>vVar</a>, where each operand is a DAG variable, an
-  //! auxiliary variable or a constant: the envelopes of the term over the
-  //! ranges of the operands, which must be centred at zero (an operand whose
-  //! range is a point is taken as a constant)
+  //! auxiliary variable or a constant (an operand whose range is a point is
+  //! taken as a constant): the envelopes of the term where the ranges of the
+  //! operands are all centred at zero, and otherwise the bilinear envelopes
+  //! of a chain of binary products in the order of the operands, with
+  //! auxiliary variables for the partial products
   void append_cuts_PROD(PolVar<T> const& VarR,
                         std::vector<PolVar<T>> const& vVar,
                         FFOp* pOp = nullptr);
@@ -5251,8 +5256,27 @@ PolImg<T>::_add_cuts_PROD(PolVar<T> const* VarR,
     return;
   }
 
-  // Case: Non-centered multilinear term
-  if (!isCen) throw Exceptions(Exceptions::NOTALLOWED);
+  // Case: Non-centered multilinear term -- a chain of binary products in
+  // the order of the operands, with an auxiliary variable for each partial
+  // product: the envelopes below are those of a box centred at zero
+  if (!isCen)
+  {
+    FFOp* const pOpTimes = const_cast<FFOp*>(pOp);
+    PolVar<T> part       = vPolVar[0];
+    for (size_t i = 1; i < nVar; ++i)
+    {
+      if (i + 1 == nVar && isequal(scalR, 1.))
+      {
+        _add_cuts_TIMES(VarR, &part, &vPolVar[i], pOpTimes);
+        return;
+      }
+      PolVar<T> next(this, part._range * vPolVar[i]._range, true);
+      _add_cuts_TIMES(&next, &part, &vPolVar[i], pOpTimes);
+      part = next;
+    }
+    add_cut(pOp, PolCut<T>::EQ, 0., *VarR, 1., part, -scalR);
+    return;
+  }
 
   // Case: Centered multilinear term
   double radR = 1.;

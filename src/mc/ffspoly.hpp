@@ -33,12 +33,12 @@ place of the powers, products and sums of their terms:
 The operation knows that it is a polynomial. Its interval bounds come from
 the range bounders of mc::SPolyBnd (\ref page_SPOLYBND), its polyhedral
 relaxations from the polynomial in the Bernstein basis if so wished, and
-its derivatives are polynomials inserted as another such operation. It is
-mc::FFMAP on the map mc::SPolyMap, as mc::FFDet (\ref page_DET) is on
-mc::Det: its options are those of mc::SPolyMap::Options together with the
-relaxation options of mc::FFEXTERN_OPTIONS, they are shared with the
-operations that differentiation makes from it, and they can be changed after
-the insertion.
+its derivatives are polynomials inserted as another such operation. It
+derives from mc::FFEXTERN on the map mc::SPolyMap, as mc::FFDAGEXT does on
+an expression tree: its options are those of mc::SPolyMap::Options together
+with the relaxation options of mc::FFEXTERN_OPTIONS, they are shared with
+the operations that differentiation makes from it, and they can be changed
+after the insertion.
 
 \section sec_FFSPOLY_insert How do I insert polynomials in a DAG?
 
@@ -85,8 +85,13 @@ The polyhedral relaxations are those of mc::FFEXTERN, selected by
 options.RELAX:
 - MC (default): the McCormick relaxation of the polynomial, as cuts in its
   operands;
-- AUX: the polyhedral image of the expression of the terms, with an
-  auxiliary variable for each basis function and each product;
+- AUX: an auxiliary variable for each monomial, shared by the polynomials
+  of the operation: each polynomial is one equality, linear in its
+  monomials, and each monomial is relaxed as the product of the basis
+  functions of its operands -- a chain of bilinear terms, whose partial
+  products the monomials share, or the envelopes of the multilinear term
+  where the ranges of the basis functions are centred at zero
+  (options.PRODUCT, BILINEAR by default);
 - SCM: the polynomial itself in the Bernstein basis over the ranges of the
   operands, as cuts at the vertices of that box
   (mc::SPolyBnd::bernstein_cuts), without a remainder. The degree of the
@@ -159,12 +164,13 @@ The notebook <tt>notebook/tutorial_spoly.ipynb</tt> goes through both.
 #include <memory>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "ffextern.hpp"
 #include "ffhome.hpp"
-#include "ffmap.hpp"
 #include "interval.hpp"
 #include "sicmodel.hpp"
 #include "spolybnd.hpp"
@@ -184,12 +190,14 @@ class TVar;
 ////////////////////////////////////////////////////////////////////////
 //! mc::SPolyMap holds sparse polynomials (mc::SPoly) in the same operands,
 //! keyed by the position of the operand, each in the basis it was given in
-//! -- monomial or Chebyshev -- with the members that mc::FFMAP asks of a
-//! map: evaluation in the arithmetics of MC++, Jacobian, directional
-//! derivative and adjoint from the derivative polynomials, expression tree
-//! of the termwise expansion, backward propagation of interval bounds
-//! through that tree. Its interval bounds are the termwise ones intersected
-//! with those of the bounders of mc::SPolyBnd in Options::BOUNDER.
+//! -- monomial or Chebyshev -- with what the operation needs of them:
+//! evaluation in the arithmetics of MC++, Jacobian, directional derivative
+//! and adjoint from the derivative polynomials, expression tree of the
+//! termwise expansion and backward propagation of interval bounds through
+//! that tree, and the monomials of the polynomials as expressions of the
+//! operands (monomials), for the relaxation in auxiliary variables. Its
+//! interval bounds are the termwise ones intersected with those of the
+//! bounders of mc::SPolyBnd in Options::BOUNDER.
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class SPolyMap
@@ -210,23 +218,22 @@ class SPolyMap
     static constexpr BOUNDER_TYPE LSB       = t_bnd::Options::LSB;
     static constexpr BOUNDER_TYPE BERNSTEIN = t_bnd::Options::BERNSTEIN;
     static constexpr BOUNDER_TYPE EIGEN     = t_bnd::Options::EIGEN;
+    //! @brief Products of the basis functions of a monomial (see
+    //! mc::SPolyBnd::monomial)
+    typedef typename t_bnd::PRODUCT_TYPE PRODUCT_TYPE;
+    static constexpr PRODUCT_TYPE BILINEAR    = t_bnd::BILINEAR;
+    static constexpr PRODUCT_TYPE MULTILINEAR = t_bnd::MULTILINEAR;
     //! @brief Constructor
     Options() { reset(); }
     //! @brief Reset the options to their default values
     void
     reset()
     {
-      TANGENT         = false;
-      ADJOINT         = false;
       BOUNDER         = {LSB, EIGEN};
       BERNSTEIN_ORDER = 0;
       REVAL           = true;
+      PRODUCT         = BILINEAR;
     }
-    //! @brief Not used by mc::FFSPoly, whose differentiation inserts the
-    //! derivative polynomials as another such operation (asked by mc::FFMAP)
-    bool TANGENT;
-    //! @brief Not used by mc::FFSPoly (asked by mc::FFMAP)
-    bool ADJOINT;
     //! @brief Bounders whose interval bounds are intersected with the
     //! termwise bound of a polynomial; none if empty. Default: LSB and
     //! EIGEN. The Bernstein bounder forms a number of coefficients that is
@@ -239,6 +246,21 @@ class SPolyMap
     //! the operands through the termwise expansion (otherwise it only
     //! intersects the bounds of the results)
     bool REVAL;
+    //! @brief Relaxation AUX: how a monomial with three basis functions or
+    //! more is relaxed. BILINEAR: a chain of binary products in the order of
+    //! the operands, each with its bilinear envelopes and an auxiliary
+    //! variable; the monomials share the partial products that they have in
+    //! common. MULTILINEAR: the envelopes of the multilinear term, without
+    //! auxiliary variables for partial products and with a number of cuts
+    //! that doubles with each basis function. These envelopes are those of
+    //! a box centred at zero: they are used where the ranges of the basis
+    //! functions are all centred at zero -- as the Chebyshev polynomials of
+    //! operands that range over [-1,1] are, and the odd powers of operands
+    //! with ranges centred at zero -- and the chain otherwise. Over such a
+    //! box the chain encloses a monomial as tightly as its envelopes do,
+    //! and the partial products that the chains share relate the monomials
+    //! to one another, which the envelopes do not. Default: BILINEAR
+    PRODUCT_TYPE PRODUCT;
   };
 
  private:
@@ -281,6 +303,31 @@ class SPolyMap
   mutable std::vector<FFVar> _varoutx;
   mutable FFSubgraph _codelistx;
   mutable std::vector<PolVar<T>> _wkPOLx;
+
+ public:
+  //! @brief Monomial of the polynomials, and their order
+  typedef typename t_bnd::t_mon t_mon;
+  typedef typename t_bnd::lt_mon lt_mon;
+
+  //! @brief Monomials of the polynomials in one basis as expressions of the
+  //! operands, in the expression tree of the map (see monomials)
+  struct Monomials
+  {
+    //! @brief Expression of each monomial of order one or more, and of the
+    //! basis functions of the monomials in several operands: an operand
+    //! for a monomial of order one, an operation otherwise
+    std::map<t_mon, FFVar, lt_mon> mapmon;
+    //! @brief Monomials of order two or more, and their expressions
+    std::vector<t_mon> vmon;
+    std::vector<FFVar> vdep;
+    //! @brief Operations of the expressions in vdep
+    FFSubgraph codelist;
+  };
+
+ private:
+  //! @brief Monomials of the polynomials, made on demand: by basis, and
+  //! whether the Chebyshev polynomials are expanded
+  mutable std::unique_ptr<Monomials> _dict[4];
 
   //! @brief Passes and threshold of the backward propagation
   static constexpr unsigned _CPMAX = 5;
@@ -406,6 +453,7 @@ class SPolyMap
     _varoutx.clear();
     _codelistx.clear();
     _wkPOLx.clear();
+    for (auto& dict : _dict) dict.reset();
     return *this;
   }
 
@@ -418,14 +466,14 @@ class SPolyMap
     return _pol;
   }
 
-  //! @brief Number of operands of the map (mc::FFMAP)
+  //! @brief Number of operands of the map
   size_t
   nvar() const
   {
     return _nvar;
   }
 
-  //! @brief Number of results of the map (mc::FFMAP): the polynomials
+  //! @brief Number of results of the map: the polynomials
   size_t
   nout() const
   {
@@ -439,7 +487,7 @@ class SPolyMap
     return _uid;
   }
 
-  //! @brief Name of the external operations on the map (mc::FFMAP)
+  //! @brief Name of the external operations on the map
   static std::string
   tag()
   {
@@ -548,6 +596,70 @@ class SPolyMap
   {
     _set_dag();
     return _dag;
+  }
+
+  //! @brief Operands at a power above one in a polynomial in the Chebyshev
+  //! basis: a Chebyshev operation on one of them is relaxed for a range
+  //! [-1,1] of the operand
+  std::set<unsigned> const&
+  chebvar() const
+  {
+    _set_dag();
+    return _chebvar;
+  }
+
+  //! @brief Monomials of the polynomials that are in the basis
+  //! <a>basis</a>, as expressions of the operands varin() in the expression
+  //! tree of the map: chains of binary products of the basis functions of
+  //! the operands, in the order of the operands, with the Chebyshev
+  //! polynomials as Chebyshev operations, or expanded by their recurrence
+  //! if <a>expand</a> (see mc::SPolyBnd::monomials). The polynomials of the
+  //! map share the monomials, and the monomials their common partial
+  //! products. The basis functions of the monomials in several operands
+  //! come with them. Made on the first call for each set of arguments
+  Monomials const&
+  monomials(int const basis, bool const expand) const
+  {
+    _set_dag();
+    bool const cheb  = (basis == t_spoly::Options::CHEB);
+    size_t const pos = (cheb ? 1 : 0) + (cheb && expand ? 2 : 0);
+    std::lock_guard<std::mutex> lock(_mtx);
+    if (_dict[pos]) return *_dict[pos];
+
+    auto dict = std::make_unique<Monomials>();
+    std::map<unsigned, FFVar> var;
+    for (unsigned i = 0; i < _nvar; ++i) var.emplace(i, _varin[i]);
+    try
+    {
+      for (auto const& pol : _pol)
+      {
+        if (pol.basis() != basis) continue;
+        t_bnd::monomials(pol.mapmon(), basis, var, dict->mapmon, cheb && expand,
+                         Options::BILINEAR);
+        // the basis functions of the monomials in several operands
+        std::map<t_mon, double, lt_mon> factors;
+        for (auto const& [mon, coef] : pol.mapmon())
+          if (mon.expr.size() > 1)
+            for (auto const& [ivar, ord] : mon.expr)
+              factors.emplace(t_mon(ivar, ord), 1.);
+        t_bnd::monomials(factors, basis, var, dict->mapmon, cheb && expand,
+                         Options::BILINEAR);
+      }
+    }
+    catch (typename t_bnd::Exceptions const& e)
+    {
+      throw std::runtime_error("mc::SPolyMap::monomials ** " + e.what() + "\n");
+    }
+    for (auto const& [mon, expr] : dict->mapmon)
+    {
+      if (mon.tord < 2) continue;
+      dict->vmon.push_back(mon);
+      dict->vdep.push_back(expr);
+    }
+    if (!dict->vdep.empty())
+      dict->codelist = _dag->subgraph(dict->vdep.size(), dict->vdep.data());
+    _dict[pos] = std::move(dict);
+    return *_dict[pos];
   }
 };
 
@@ -708,9 +820,12 @@ struct ffhome_traits<SPolyMap<T>>
 //! @brief C++ class for sparse polynomials as an external DAG operation
 ////////////////////////////////////////////////////////////////////////
 //! mc::FFSPoly is one or several sparse polynomials (mc::SPoly) of DAG
-//! variables as an external operation: mc::FFMAP on an mc::SPolyMap, hence
-//! on mc::FFEXTERN for its relaxations and on mc::FFHOME for its options.
-//! The template parameter is the interval type.
+//! variables as an external operation. It derives from
+//! mc::FFEXTERN<T,mc::SPolyMap<T>>, as mc::FFDAGEXT does for an expression
+//! tree: mc::FFEXTERN gives the relaxations, and mc::FFHOME below it the
+//! options and one home of the polynomials per DAG; the evaluation, the
+//! differentiation and the relaxations that are specific to polynomials
+//! are its own. The template parameter is the interval type.
 //!
 //! <b>Insertion.</b> A polynomial is given either with DAG variables as its
 //! keys (mc::SPoly<FFVar const*,lt_FFVar>, FFPoly in Python), its variables
@@ -729,13 +844,18 @@ struct ffhome_traits<SPolyMap<T>>
 //! bounds within [-1,1].
 //!
 //! <b>Relaxations and propagation.</b> Those of mc::FFEXTERN, selected by
-//! options.RELAX. The relaxation AUX is the polyhedral image of the termwise
-//! expansion, with an auxiliary variable for each basis function and each
-//! product; in the Chebyshev basis the basis functions are Chebyshev
-//! operations where the operands at a power above one range over [-1,1],
-//! which their cuts are made for, and are expanded by their recurrence
-//! otherwise. The relaxation SCM takes the polynomials as they are, not a
-//! polynomial model of them: their coefficients in the Bernstein basis over
+//! options.RELAX. The relaxation AUX has an auxiliary variable for each
+//! monomial of the polynomials, shared by the polynomials of the operation:
+//! each polynomial is one equality, linear in its monomials, and each
+//! monomial is relaxed as the product of the basis functions of its
+//! operands, themselves auxiliary variables with the cuts of a power or of
+//! a Chebyshev polynomial. The product is a chain of bilinear terms or a
+//! multilinear term (options.PRODUCT). In the Chebyshev basis the basis
+//! functions are Chebyshev operations where the operands at a power above
+//! one range over [-1,1], which their cuts are made for, and are expanded
+//! by their recurrence otherwise. The relaxation SCM takes the polynomials
+//! as they are, not a polynomial model of them: their coefficients in the
+//! Bernstein basis over
 //! the ranges of the operands give the bounds of the results and the corner
 //! cuts (mc::SPolyBnd::bernstein_cuts), without a remainder. The Bernstein
 //! degree in each operand is the higher of options.SCMODORD and
@@ -759,11 +879,20 @@ struct ffhome_traits<SPolyMap<T>>
 template <typename T = mc::Interval>
 class FFSPoly
     ////////////////////////////////////////////////////////////////////////
-    : public FFMAP<T, SPolyMap<T>>
+    : public FFEXTERN<T, SPolyMap<T>>
 {
-  typedef FFMAP<T, SPolyMap<T>> t_Base;
+  typedef FFEXTERN<T, SPolyMap<T>> t_Base;
 
  public:
+  //! @brief How the DAG holds the map of an operation
+  enum POLICY_TYPE
+  {
+    SHALLOW  = 0,  //!< The DAG refers to the map given, which it does not own
+    COPY     = 1,  //!< The DAG holds a copy of the map: one per DAG
+    TRANSFER = -1  //!< The DAG refers to the map given, and deletes it in the
+                   //!< end
+  };
+
   //! @brief Sparse polynomial keyed by the positions of the operands
   typedef SPoly<unsigned> t_spoly;
   //! @brief Sparse polynomial keyed by DAG variables
@@ -778,15 +907,34 @@ class FFSPoly
   //! @brief Copy constructor
   FFSPoly(FFSPoly<T> const& other) : t_Base(other) {}
 
-  //! @brief How the DAG holds the map (mc::FFMAP)
-  using t_Base::COPY;
+  //! @brief Destructor
+  virtual ~FFSPoly() {}
+
+  //! @brief Map of the operation: after an insertion, the copy that the DAG
+  //! holds (policy COPY), or the map given
+  SPolyMap<T>&
+  map() const
+  {
+    return this->object();
+  }
 
  private:
   typedef typename t_Base::Home Home;
+  typedef typename SPolyMap<T>::t_mon t_mon;
+  typedef typename SPolyMap<T>::lt_mon lt_mon;
 
-  //! @brief Insert this operation -- not its base, whose evaluation and
-  //! differentiation it replaces in part -- for the map <a>pMap</a> on the
-  //! operands <a>vVar</a>
+  //! @brief Relaxation AUX: polyhedral variables, in the image of the
+  //! operation, of the expressions whose cuts are generated, and of all the
+  //! monomials of the polynomials in each basis
+  mutable std::vector<PolVar<T>> _AUXDep;
+  mutable std::map<t_mon, PolVar<T>, lt_mon> _AUXMon[2];
+  mutable std::vector<PolVar<T>> _AUXWk[2];
+  //! @brief Relaxation AUX: monomials with the envelopes of a multilinear
+  //! term, and their basis functions
+  mutable std::vector<std::pair<PolVar<T>, std::vector<PolVar<T>>>> _AUXProd;
+
+  //! @brief Insert this operation for the map <a>pMap</a> on the operands
+  //! <a>vVar</a>
   std::vector<FFVar>
   _insert(std::vector<FFVar> const& vVar, SPolyMap<T>* pMap, int const policy)
   {
@@ -794,7 +942,9 @@ class FFSPoly
       throw std::runtime_error("mc::FFSPoly ** " + std::to_string(vVar.size()) +
                                " operands where the polynomials take " +
                                std::to_string(pMap ? pMap->nvar() : 0) + "\n");
-    // home of the map in the DAG of the operands: see mc::FFMAP
+    // home of the map in the DAG of the operands: made on its first
+    // insertion there, with a copy of the map (policy > 0), found again
+    // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
     this->_attach(this->_dag_of(vVar.size(), vVar.data()), pMap, policy);
     FFVar** ppRes = this->insert_external_operation(
@@ -860,6 +1010,132 @@ class FFSPoly
   }
 
  protected:
+  //! @brief Relaxation AUX, forward: an auxiliary variable for each monomial
+  //! of the polynomials, as the product of the basis functions of its
+  //! operands (options.PRODUCT), and one for each polynomial, with the
+  //! termwise bound from the ranges of its monomials intersected with the
+  //! interval bound of the map
+  virtual void
+  _propagate_AUX() const
+  {
+    SPolyMap<T> const& map = *this->_ptrObj;
+    auto const& vPol       = map.polynomials();
+    size_t const nin       = map.nvar();
+    bool const hull        = (this->options.PRODUCT == Options::MULTILINEAR);
+
+    // Chebyshev operations are relaxed for operands that range over [-1,1]
+    bool expand = false;
+    for (auto const& var : map.chebvar())
+      if (Op<T>::l(this->_POLVar[var].range()) != -1. ||
+          Op<T>::u(this->_POLVar[var].range()) != 1.)
+      {
+        expand = true;
+        break;
+      }
+
+    _AUXDep.clear();
+    _AUXProd.clear();
+    for (int basis :
+         {(int)t_spoly::Options::MONOM, (int)t_spoly::Options::CHEB})
+    {
+      auto& mapmon = _AUXMon[basis];
+      mapmon.clear();
+      auto const& dict = map.monomials(basis, expand);
+      if (dict.mapmon.empty()) continue;
+
+      // Every monomial as its chain of products in the tree of the map
+      std::vector<PolVar<T>> vDep(dict.vdep.size());
+      if (!vDep.empty())
+        map.dag()->eval(const_cast<FFSubgraph&>(dict.codelist), _AUXWk[basis],
+                        dict.vdep.size(), dict.vdep.data(), vDep.data(), nin,
+                        map.varin().data(), this->_POLVar.data());
+      for (auto const& [mon, expr] : dict.mapmon)
+        if (mon.tord == 1)
+          mapmon.emplace(mon, this->_POLVar[mon.expr.begin()->first]);
+      for (size_t k = 0; k < vDep.size(); ++k)
+        mapmon.emplace(dict.vmon[k], vDep[k]);
+
+      // The monomials with the envelopes of a multilinear term: three basis
+      // functions or more that are not at a point, with ranges centred at
+      // zero. They are auxiliary variables, without their chain
+      for (size_t k = 0; k < vDep.size(); ++k)
+      {
+        t_mon const& mon = dict.vmon[k];
+        bool centred     = (hull && mon.expr.size() > 2);
+        std::vector<PolVar<T>> vFac;
+        if (centred)
+        {
+          unsigned nfac = 0;
+          for (auto const& [var, ord] : mon.expr)
+          {
+            vFac.push_back(mapmon.at(t_mon(var, ord)));
+            T const& rng = vFac.back().range();
+            if (isequal(Op<T>::diam(rng), 0.)) continue;
+            ++nfac;
+            if (!isequal(Op<T>::mid(rng), 0.)) centred = false;
+          }
+          if (nfac < 3) centred = false;
+        }
+        if (!centred)
+        {
+          _AUXDep.push_back(vDep[k]);
+          continue;
+        }
+        PolVar<T>& POLMon = mapmon.at(mon);
+        POLMon.set(this->_POLEnv, vDep[k].range(), true);
+        _AUXDep.insert(_AUXDep.end(), vFac.begin(), vFac.end());
+        _AUXProd.emplace_back(POLMon, std::move(vFac));
+      }
+    }
+
+    // Bounds of the polynomials: termwise from the ranges of the monomials,
+    // and those of the map where it has some
+    std::vector<T> IVar(nin), IRes(vPol.size());
+    bool bounded = true;
+    try
+    {
+      for (size_t i = 0; i < nin; ++i) IVar[i] = this->_POLVar[i].range();
+      map.eval(IVar.data(), IRes.data());
+    }
+    catch (...)
+    {
+      bounded = false;
+    }
+    for (size_t j = 0; j < vPol.size(); ++j)
+    {
+      auto const& mapmon = _AUXMon[vPol[j].basis()];
+      T bnd(0.);
+      for (auto const& [mon, coef] : vPol[j].mapmon())
+        bnd += (mon.tord ? coef * mapmon.at(mon).range() : T(coef));
+      if (bounded) Op<T>::inter(bnd, bnd, IRes[j]);
+      this->_POLRes[j].set(this->_POLEnv, bnd, true);
+    }
+  }
+
+  //! @brief Relaxation AUX, backward: the cuts of the monomials -- of the
+  //! basis functions and of their products, as chains or as multilinear
+  //! terms -- and one equality for each polynomial, linear in its monomials
+  virtual void
+  _cuts_AUX(FFOp* pOp) const
+  {
+    auto const& vPol = this->_ptrObj->polynomials();
+    if (!_AUXDep.empty())
+      this->_POLEnv->generate_cuts(_AUXDep.size(), _AUXDep.data());
+    for (auto const& [POLMon, vFac] : _AUXProd)
+      this->_POLEnv->append_cuts_PROD(POLMon, vFac, pOp);
+    try
+    {
+      for (size_t j = 0; j < vPol.size(); ++j)
+        SPolyBnd<T>::add_monomial_cuts(this->_POLEnv, pOp, this->_POLRes[j],
+                                       T(0.), vPol[j].mapmon(),
+                                       _AUXMon[vPol[j].basis()]);
+    }
+    catch (typename SPolyBnd<T>::Exceptions const& e)
+    {
+      throw std::runtime_error("mc::FFSPoly ** " + e.what() + "\n");
+    }
+  }
+
   //! @brief Relaxation SCM, forward: the polynomials themselves in the
   //! Bernstein basis over the ranges of the operands <a>vVar</a> -- at the
   //! higher of options.SCMODORD and options.SCBERNORD in each operand, as
@@ -1021,7 +1297,7 @@ class FFSPoly
 
   //! @brief Insert the polynomials of the map <a>pMap</a> on the operands
   //! <a>vVar</a>; the DAG holds a copy of the map, or the map itself with
-  //! the policy mc::FFMAP::SHALLOW
+  //! the policy SHALLOW
   std::vector<FFVar>
   operator()(std::vector<FFVar> const& vVar, SPolyMap<T>* pMap,
              int const policy = COPY)
@@ -1109,10 +1385,24 @@ class FFSPoly
     }
   }
 
-  //! @brief Evaluation: as mc::FFMAP, but for the forward symbolic
-  //! differentiation, above, and for the lifting arithmetic, where the
-  //! polynomials are expanded unless the factors are kept or the integer
-  //! powers lifted
+ private:
+  //! @brief Values of the polynomials in the arithmetic U, by the map
+  template <typename U>
+  void
+  _eval(void* vRes, void const* vVar) const
+  {
+    this->_ptrObj->eval(static_cast<U const*>(vVar), static_cast<U*>(vRes));
+  }
+
+ public:
+  //! @brief Forward evaluation in the arithmetics of MC++: the values of the
+  //! polynomials by the map, except in a DAG (the same operation on other
+  //! operands), in the forward symbolic differentiation (above), in the
+  //! reverse mode of AD (one node per result, with the Jacobian of the map),
+  //! in a polyhedral image (the relaxations of mc::FFEXTERN), for the
+  //! dependence and invertibility types (nonlinear, not invertible), in the
+  //! lifting arithmetic (the polynomials are expanded unless the factors
+  //! are kept or the integer powers lifted) and for the expressions
   virtual void
   feval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
@@ -1120,16 +1410,198 @@ class FFSPoly
 #ifdef MC__FFSPOLY_TRACE
     std::cerr << "FFSPoly::feval " << idU.name() << std::endl;
 #endif
-    if (mc::same_type(idU, typeid(FADType<FFVar>)))
+    if (mc::same_type(idU, typeid(FFVar)))
+      return eval(nRes, static_cast<FFVar*>(vRes), nVar,
+                  static_cast<FFVar const*>(vVar));
+    else if (mc::same_type(idU, typeid(FADType<FFVar>)))
       return eval(nRes, static_cast<FADType<FFVar>*>(vRes), nVar,
                   static_cast<FADType<FFVar> const*>(vVar));
-    if (nVar && mc::same_type(idU, typeid(SLiftVar)))
+    else if (mc::same_type(idU, typeid(FFDep)))
+      return eval(nRes, static_cast<FFDep*>(vRes), nVar,
+                  static_cast<FFDep const*>(vVar));
+    else if (mc::same_type(idU, typeid(FFInv)))
+      return eval(nRes, static_cast<FFInv*>(vRes), nVar,
+                  static_cast<FFInv const*>(vVar));
+    else if (mc::same_type(idU, typeid(double)))
+      return _eval<double>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(FADType<double>)))
+      return _eval<FADType<double>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(BADType<double>)))
+      return eval(nRes, static_cast<BADType<double>*>(vRes), nVar,
+                  static_cast<BADType<double> const*>(vVar));
+    else if (mc::same_type(idU, typeid(T)))
+      return _eval<T>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(Specbnd<T>)))
+      return _eval<Specbnd<T>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(SCVar<T>)))
+      return _eval<SCVar<T>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(McCormick<T>)))
+      return _eval<McCormick<T>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
+      return _eval<SupVar<PWCU>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
+      return _eval<SupVar<PWLU>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(PolVar<T>)))
+      return eval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
+                  static_cast<PolVar<T> const*>(vVar));
+    else if (mc::same_type(idU, typeid(OCVar<double>)))
+      return _eval<OCVar<double>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
+      return _eval<OCVar<FADType<double>>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
+      return _eval<OCVar<FFDep>>(vRes, vVar);
+    else if (mc::same_type(idU, typeid(SLiftVar)))
+      return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
+                  static_cast<SLiftVar const*>(vVar));
+    else if (mc::same_type(idU, typeid(FFExpr)))
+      return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
+                  static_cast<FFExpr const*>(vVar));
+
+    throw std::runtime_error(
+        "FFSPoly::feval: **ERROR** No evaluation method with type" +
+        std::string(idU.name()) + "\n");
+  }
+
+  //! @brief Evaluation in a DAG: the same operation on the operands
+  //! <a>vVar</a>
+  void
+  eval(unsigned const nRes, FFVar* vRes, unsigned const nVar,
+       FFVar const* vVar) const
+  {
+    FFVar** ppRes = this->_reinsert(*this, nRes, nVar, vVar);
+    for (unsigned k = 0; k < nRes; ++k) vRes[k] = *(ppRes[k]);
+  }
+
+  //! @brief Dependence types: every result depends nonlinearly on every
+  //! operand
+  void
+  eval(unsigned const nRes, FFDep* vRes, unsigned const nVar,
+       FFDep const* vVar) const
+  {
+    vRes[0] = 0;
+    for (unsigned i = 0; i < nVar; ++i) vRes[0] += vVar[i];
+    vRes[0].update(FFDep::TYPE::N);
+    for (unsigned k = 1; k < nRes; ++k) vRes[k] = vRes[0];
+  }
+
+  //! @brief Invertibility types: no result is a candidate for inversion
+  void
+  eval(unsigned const nRes, FFInv* vRes, unsigned const nVar,
+       FFInv const* vVar) const
+  {
+    vRes[0] = 0;
+    for (unsigned i = 0; i < nVar; ++i) vRes[0] += vVar[i];
+    vRes[0].update(FFInv::TYPE::U);
+    for (unsigned k = 1; k < nRes; ++k) vRes[k] = vRes[0];
+  }
+
+  //! @brief Evaluation in the reverse mode of AD: each result is a single
+  //! node whose partial derivatives are those of the derivative polynomials
+  //! at the values of the operands
+  void
+  eval(unsigned const nRes, BADType<double>* vRes, unsigned const nVar,
+       BADType<double> const* vVar) const
+  {
+    std::vector<double> x(nVar), y(nRes), J(nRes * nVar);
+    for (unsigned i = 0; i < nVar; ++i) x[i] = vVar[i].val();
+    this->_ptrObj->grad(x.data(), J.data(), y.data());
+    for (unsigned k = 0; k < nRes; ++k)
+      vRes[k] = bad_node(y[k], nVar, vVar, J.data() + k * nVar);
+  }
+
+  //! @brief Evaluation in the lifting arithmetic: the polynomials are
+  //! expanded, unless the environment keeps the factors or lifts the integer
+  //! powers, where the operation is lifted as a whole
+  void
+  eval(unsigned const nRes, SLiftVar* vRes, unsigned const nVar,
+       SLiftVar const* vVar) const
+  {
+    if (nVar && !vVar->env()->options.KEEPFACT &&
+        !vVar->env()->options.LIFTIPOW)
+      return this->_ptrObj->eval(vVar, vRes);
+    vVar->env()->lift(nRes, vRes, nVar, vVar);
+  }
+
+  //! @brief Evaluation as expressions: the name of the operation applied to
+  //! those of the operands
+  void
+  eval(unsigned const nRes, FFExpr* vRes, unsigned const nVar,
+       FFExpr const* vVar) const
+  {
+    switch (FFExpr::options.LANG)
     {
-      SLiftVar const* x = static_cast<SLiftVar const*>(vVar);
-      if (!x->env()->options.KEEPFACT && !x->env()->options.LIFTIPOW)
-        return this->map().eval(x, static_cast<SLiftVar*>(vRes));
+      case FFExpr::Options::DAG:
+        for (unsigned k = 0; k < nRes; ++k)
+        {
+          std::ostringstream os;
+          os << name() << "[" << k << "]";
+          vRes[k] = FFExpr::compose(os.str(), nVar, vVar);
+        }
+        break;
+      case FFExpr::Options::GAMS:
+      default:
+        throw typename FFExpr::Exceptions(FFExpr::Exceptions::UNDEF);
     }
-    return t_Base::feval(idU, nRes, vRes, nVar, vVar, mVar);
+  }
+
+  //! @brief Evaluation in a polyhedral image: the relaxations of
+  //! mc::FFEXTERN selected in options.RELAX
+  void
+  eval(unsigned const nRes, PolVar<T>* vRes, unsigned const nVar,
+       PolVar<T> const* vVar) const
+  {
+    // The image and the DAG from an operand that is not a constant
+    unsigned i = 0;
+    while (i < nVar && !vVar[i].image()) ++i;
+    if (i == nVar)
+      throw std::runtime_error(
+          "FFSPoly::eval ** No operand in a polyhedral image\n");
+    PolImg<T>* img = vVar[i].image();
+    FFBase* dag    = vVar[i].var().dag();
+    FFVar** ppRes  = dag->curOp()->varout.data();
+
+    // at each relaxation: the options may have changed
+    this->_resize_relax(img);
+    this->_propagate_relax(img, ppRes, vRes, vVar);
+  }
+
+  //! @brief Backward evaluation: propagation of interval bounds through the
+  //! map, and the cuts of the relaxations in a polyhedral image
+  virtual bool
+  reval(std::type_info const& idU, unsigned const nRes, void* vRes,
+        unsigned const nVar, void* vVar) const
+  {
+    if (mc::same_type(idU, typeid(T)))
+      return this->_ptrObj->reval(static_cast<T*>(vVar), static_cast<T*>(vRes));
+    else if (mc::same_type(idU, typeid(PolVar<T>)))
+    {
+      // The image and the operation from the result: an operand may be a
+      // constant
+      PolVar<T>* pRes = static_cast<PolVar<T>*>(vRes);
+      this->_backpropagate_relax(pRes[0].image(), pRes[0].var().opdef().first,
+                                 pRes, static_cast<PolVar<T>*>(vVar));
+      return true;
+    }
+
+    throw std::runtime_error(
+        "FFSPoly::reval: **ERROR** No evaluation method with type" +
+        std::string(idU.name()) + "\n");
+  }
+
+  //! @brief Name of the operation
+  std::string
+  name() const
+  {
+    std::ostringstream oss;
+    oss << this->data;
+    return SPolyMap<T>::tag() + "[" + oss.str() + "]";
+  }
+
+  //! @brief Whether the operation is commutative
+  bool
+  commutative() const
+  {
+    return false;
   }
 
   //! @brief Expansion of the polynomial <a>pol</a> of DAG variables into

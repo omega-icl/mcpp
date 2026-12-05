@@ -223,6 +223,14 @@ struct FFEXTERN_OPTIONS
 //! - grad(double const* x, double* J, double* y), the Jacobian (row-major)
 //!   and the values, for the cuts of the relaxation SB.
 //!
+//! <b>The relaxation AUX.</b> The object evaluates its expression tree in a
+//! polyhedral image of the operation, whose cuts and variables are then
+//! inserted in the image of the DAG, the variables as auxiliary variables.
+//! The two steps are virtual (_propagate_AUX, _cuts_AUX): an operation with
+//! a relaxation of its own in auxiliary variables writes its variables and
+//! cuts in that image instead (mc::FFSPoly, for the monomials of its
+//! polynomials).
+//!
 //! <b>The relaxation SCM.</b> The polynomial part of the sparse Chebyshev
 //! model of each result, converted to the Bernstein basis in its scaled
 //! operands, gives bounds and corner cuts (mc::SPolyBnd::bernstein_cuts,
@@ -339,6 +347,19 @@ class FFEXTERN
   //! @brief Append polyhedral image cuts for the object
   void _backpropagate_relax(PolImg<T>* img, FFOp* pOp, PolVar<T>* vRes,
                             PolVar<T>* vVar) const;
+
+  //! @brief Relaxation AUX, forward: the polyhedral variables _POLRes of the
+  //! results in the image _POLEnv of the operation, from those of the
+  //! operands in _POLVar. Here the object evaluates its expression tree; an
+  //! operation with a relaxation of its own in auxiliary variables overrides
+  //! this (mc::FFSPoly)
+  virtual void _propagate_AUX() const;
+
+  //! @brief Relaxation AUX, backward: the cuts in the image _POLEnv that
+  //! relate the results _POLRes to the operands _POLVar, for the operation
+  //! <a>pOp</a> of the DAG. They are inserted afterwards in the image of
+  //! the DAG, with the variables of _POLEnv as auxiliary variables there
+  virtual void _cuts_AUX(FFOp* pOp) const;
 
   //! @brief Relaxation SCM, forward: polynomial enclosures of the results
   //! over the ranges of the operands <a>vVar</a> and their bounds in
@@ -629,7 +650,7 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
             if (tree) tree->curOp() = nullptr;
             try
             {
-              _ptrObj->eval(_POLVar.data(), _POLRes.data());
+              _propagate_AUX();
             }
             catch (typename PolImg<T>::Exceptions& e)
             {
@@ -885,7 +906,7 @@ FFEXTERN<T, O>::_backpropagate_relax(PolImg<T>* img, FFOp* pOp, PolVar<T>* vRes,
 
       // Polyhedral relaxation with auxiliary variables
       case Options::AUX:
-        _POLEnv->generate_cuts(nout, _POLRes.data());
+        _cuts_AUX(pOp);
 #ifdef MC__FFEXTERN_DEBUG
         std::cerr << "_POLEnv:" << *_POLEnv << std::endl;
 #endif
@@ -1528,6 +1549,20 @@ FFEXTERN<T, O>::_propagate_SCM(PolVar<T> const* vVar, T* vBnd) const
 #endif
   }
   return true;
+}
+
+template <typename T, typename O>
+inline void
+FFEXTERN<T, O>::_propagate_AUX() const
+{
+  _ptrObj->eval(_POLVar.data(), _POLRes.data());
+}
+
+template <typename T, typename O>
+inline void
+FFEXTERN<T, O>::_cuts_AUX(FFOp* pOp) const
+{
+  _POLEnv->generate_cuts(varout.size(), _POLRes.data());
 }
 
 template <typename T, typename O>
