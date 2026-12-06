@@ -911,8 +911,9 @@ check_variables()
   }
 
   // Linearization cuts of the convex side of a univariate term with
-  // breakpoints: they take the place of those of the sandwich rule within
-  // SANDWICH_MAXCUT, or are added to them (SANDWICH_ADDBKPT)
+  // breakpoints: they are added to those of the sandwich rule
+  // (SANDWICH_ADDBKPT, the default), or take their place within
+  // SANDWICH_MAXCUT
   {
     I const rng(-1.5, 2.);
     // points of the tangents of x^2: cuts z - 2 x0 x >= -x0^2
@@ -962,12 +963,12 @@ check_variables()
                // a breakpoint where the sandwich rule has a cut already
         AD = tangents({0.25}, true, md);
     std::ostringstream what;
-    what << "tangents of a square with one and two breakpoints: " << R1.size()
-         << " and " << R2.size() << " by default, as without breakpoints ("
-         << T0.size() << "), which they displace; " << A1.size() << " and "
-         << A2.size()
-         << " with SANDWICH_ADDBKPT, those without breakpoints among them";
-    check(what.str(), !IMG().options.SANDWICH_ADDBKPT && T0.size() == 5 &&
+    what << "tangents of a square with one and two breakpoints: " << A1.size()
+         << " and " << A2.size()
+         << " (SANDWICH_ADDBKPT, the default), those without breakpoints ("
+         << T0.size() << ") among them; " << R1.size() << " and " << R2.size()
+         << " without the option, which they displace";
+    check(what.str(), IMG().options.SANDWICH_ADDBKPT && T0.size() == 5 &&
                           R1.size() == 5 && R2.size() == 5 && holds(R1, B1) &&
                           holds(R2, B2) && !holds(R1, T0) && !holds(R2, T0) &&
                           A1.size() == 6 && A2.size() == 7 && holds(A1, T0) &&

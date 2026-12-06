@@ -2538,7 +2538,7 @@ class PolImg
       SANDWICH_RTOL   = 1e-3;
       SANDWICH_MAXCUT = 5;
       SANDWICH_RULE   = MAXERR;
-      SANDWICH_ADDBKPT = false;
+      SANDWICH_ADDBKPT = true;
       FRACTIONAL_ATOL = FRACTIONAL_RTOL = DBL_EPSILON;
       BREAKPOINT_TYPE                   = BIN;
       BREAKPOINT_ATOL = BREAKPOINT_RTOL = 1e-5;
@@ -2625,12 +2625,12 @@ class PolImg
     bool ALLOW_QUAD;
     //! @brief Whether the linearization cuts at the breakpoints of a variable
     //! are added to those of the outer-approximation of a univariate term
-    //! over its range. Otherwise they come first and count in
-    //! SANDWICH_MAXCUT, so that breakpoints take the place of the points of
-    //! SANDWICH_RULE until they outnumber them: a relaxation refined with
-    //! more breakpoints then need not be tighter on the convex side of a
-    //! term. With this option the cuts only accumulate, at the price of up
-    //! to SANDWICH_MAXCUT-2 more cuts for each term - Default: false.
+    //! over its range, so that the cuts only accumulate as breakpoints are
+    //! added. Otherwise they come first and count in SANDWICH_MAXCUT:
+    //! breakpoints then take the place of the points of SANDWICH_RULE until
+    //! they outnumber them, which saves up to SANDWICH_MAXCUT-2 cuts for
+    //! each term, and a relaxation refined with more breakpoints need not be
+    //! tighter on the convex side of a term - Default: true.
     //! (Declared here, where it does not move the other options)
     bool SANDWICH_ADDBKPT;
     //! @brief Whether or not to retain nonlinear terms in polyhedral relaxation
