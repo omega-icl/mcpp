@@ -557,6 +557,48 @@ mixed-integer programming, which stays there in `mc::SQuadOpt`, derived from it:
   reductions of CANON) and `SCM-QUAD-2D.cpp`; `src/pymcpp/check_squad.py`, 74 checks.  The quadratic forms are those
   of CANON before the move: its checks of `SQuad`, run on `SQuadOpt`, print what they printed.
 
+### FFSPoly: the polynomials as quadratic forms in the relaxation AUX
+
+`options.AUXFORM`, a set of `MONOM` and `QUAD` (`{MONOM}` by default, and if empty): the forms of the polynomials
+whose cuts the relaxation AUX of `FFSPoly` appends.  `MONOM` is the relaxation as it was: one equality per polynomial,
+linear in its monomials, each monomial the product of the basis functions of its operands (`options.PRODUCT`).
+With `QUAD`, the polynomials of the operation in a basis are quadratic forms in a vector of monomials, built by
+`mc::SQuad` for all of them (`SPolyMap::quadratic`, kept with the map and rebuilt when its options change): one
+equality per polynomial and one per auxiliary monomial of the vector, quadratic in the monomials
+(`SPolyBnd::add_quadratic_cuts`).  Every product of two monomials is an auxiliary variable with the cuts of a
+bilinear term or of a square, or stays a quadratic term of the cuts in an image that keeps them (`ALLOW_QUAD` and
+`AGGREG_LQ`).  With both forms, the cuts are on the same variables for the monomials that the forms have in
+common.
+
+* **`options.SQUAD`**: the options of `mc::SQuad` (`ORDER`, `PREPROC`, `REDUC`, ...); the basis is that of the
+  polynomials.  The member is not named `QUAD`, which is the enumerator of the form in the same scope.
+* **`options.DCCUTS`** (0, 1 or 2): the products of two monomials separately; each separable part of a form
+  decomposed into squares of linear terms in the monomials (difference of convex terms) in place of its products;
+  or both -- by two calls of `add_quadratic_cuts`, whose `QuadOptions::DCCUTS` stays a flag.  `options.DCTOL` and
+  `options.DCMAXRATIO` are those of `SPolyBnd::QuadOptions`.
+* **`options.PSDCUTS`** (0, 1 or 2): the positive semi-definite conditions of `SQuad::tighten` on pairs of
+  monomials, and on triplets too.
+* **Measured**, by linear programming over the cuts.  The six-hump camel function over [-2,2]x[-1,1] (range
+  [-1.03, 5.73]): [-38.68, 42.41] with `MONOM` (35 cuts, 6 auxiliary variables), [-11.80, 7.40] with `QUAD` (36, 9),
+  [-11.11, 7.15] with `PSDCUTS = 1` (46, 9).  (x²-y)²+(x-1)² expanded, over [-1.5,1.5]x[-0.5,2]: lower bound -3.88
+  with `MONOM`, -2.80 with `QUAD`, -0.73 with `DCCUTS = 1`, 0 with `PSDCUTS = 1`.  Neither form is the tighter in
+  general (x²y-xy²+x²y²-xy over [-1,1]²: -2 with `MONOM`, -3 with `QUAD`), and both together are at least as tight
+  as each: on two polynomials of degree four in four operands, [-2.55, 0.60] with `MONOM`, [-2.30, 0.68] with
+  `QUAD`, [-2.30, 0.60] with both.  The cuts of every setting have a solution at every sampled point of the graph
+  of the polynomials, in both bases, over boxes within and beyond [-1,1]^n.
+* **Python.**  `FFSPoly.Options.AUXFORM` (the set `AUXFORM_FFSPOLY` of `FFSPoly.Options.AUXFORM_TYPE`, with
+  `FFSPoly.Options.MONOM` and `QUAD`; any iterable may be assigned), `SQUAD` (`SQuad.Options`), `DCCUTS`, `DCTOL`,
+  `DCMAXRATIO`, `PSDCUTS`.
+* **Fixed: `SQuad::tighten` under `NDEBUG`.**  The terms of the positive semi-definite conditions were inserted
+  inside `assert`: compiled with `-DNDEBUG`, `MatPSD` held as many forms as without, all empty (6 forms and 0 terms
+  for 18 on two polynomials in two variables).  The builds of MC++ and CANON do not define `NDEBUG`; a program
+  including the headers may.
+
+`test/POLYSYMB/FFSPOLY-CHECK.cpp`: 91 checks, the bounds over the cuts by bisection on the feasibility of a small
+simplex method, in agreement with SciPy's; `SQUAD-CHECK.cpp`: 46.  `check_ffspoly.py`: 182 checks.  The notebook
+`notebook/tutorial_spoly.ipynb` is renamed `notebook/ffspoly.ipynb`, with a section on the quadratic forms.
+`FFSPoly<I>` changes size (1408 to 1600 bytes); the ABI record for 5.2 on linux-x86_64 is updated.
+
 ### Taylor and Chebyshev models: the move constructor of a variable
 
 The move constructor of `mc::PolyVar`, the base of the variables of the dense Taylor and Chebyshev models (`TVar`,

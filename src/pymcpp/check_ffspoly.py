@@ -327,15 +327,20 @@ section("FFSPoly: the relaxation AUX -- shared monomials, chains of bilinear ter
 CHEB = mc.SPoly.Options.CHEB
 
 
-def aux_image(pols, box, product, relax="AUX"):
-    """Polyhedral image of one FFSPoly operation on the polynomials over a box."""
+def aux_image(pols, box, product, relax="AUX", keepquad=False, reduc=False, **options):
+    """Polyhedral image of one FFSPoly operation on the polynomials over a box, with options of the operation."""
     G = mc.FFGraph()
     X = G.add_vars(len(box), "x")
     Op = mc.FFSPoly()
     F = Op(pols, X)
     Op.options.RELAX = {getattr(Op.Options, relax)}
     Op.options.PRODUCT = product
+    for name, val in options.items():
+        setattr(Op.options, name, val)
+    Op.options.SQUAD.REDUC = reduc
     img = mc.PolImg()
+    if keepquad:
+        img.options.ALLOW_QUAD = img.options.AGGREG_LQ = True
     PX = [mc.PolVar(img, x, mc.Interval(*b)) for x, b in zip(X, box)]
     PF = G.eval(F, X, PX)
     img.generate_cuts(PF)
@@ -358,7 +363,7 @@ def lp_data(im):
 
 
 def lp_solve(im, objective=None, fix=None, tol=0.):
-    """Minimum of a variable of the image over its cuts (None if infeasible); feasibility alone without objective."""
+    """Minimum of a variable of the image, or of a combination [(variable, weight), ...], over its cuts (None if infeasible); feasibility alone without objective."""
     import numpy
     from scipy.optimize import linprog
     key = lambda v: (str(v.id[0]), v.id[1])
@@ -386,7 +391,8 @@ def lp_solve(im, objective=None, fix=None, tol=0.):
             bub.append(-rhs + tol * (1. + abs(rhs)))
     c = numpy.zeros(len(names))
     if objective is not None:
-        c[pos[key(objective[0])]] = objective[1]
+        for var, weight in ([objective] if isinstance(objective, tuple) else objective):
+            c[pos[key(var)]] += weight
     res = linprog(c, A_ub=numpy.array(Aub) if Aub else None, b_ub=bub if Aub else None, bounds=bounds, method="highs")
     return res.fun if res.status == 0 else None
 
@@ -454,6 +460,105 @@ if have_lp:
     print("  one monomial in four operands over [-1,1]^4, mean width at 20 points: chain %.6f, envelopes %.6f" % tuple(widths))
     check("over a box centred at zero the chain encloses one monomial as tightly as its multilinear envelopes",
           abs(widths[0] - widths[1]) < 1e-7 and abs(rc[0] - rh[0]) < 1e-7 and abs(rc[1] - rh[1]) < 1e-7, True)
+
+section("FFSPoly: the relaxation AUX -- polynomials as quadratic forms in their monomials")
+OPT = mc.FFSPoly.Options
+MONOM, QUAD = OPT.MONOM, OPT.QUAD
+Op = mc.FFSPoly()
+check("default: the form MONOM, products of two monomials separately, no positive semi-definite cuts",
+      (repr(Op.options.AUXFORM), Op.options.DCCUTS, Op.options.PSDCUTS, Op.options.DCTOL, Op.options.DCMAXRATIO), ("{MONOM}", 0, 0, 1e-12, 10.))
+check("AUXFORM is a set of FFSPoly.Options.AUXFORM_TYPE", type(Op.options.AUXFORM).__name__, "AUXFORM_FFSPOLY")
+Op.options.AUXFORM = [QUAD]
+Op.options.AUXFORM.add(MONOM)
+check("assigned from a list, then added to in place", (repr(Op.options.AUXFORM), len(Op.options.AUXFORM), QUAD in Op.options.AUXFORM), ("{MONOM, QUAD}", 2, True))
+Op.options.AUXFORM.discard(MONOM)
+check("discard", [f for f in Op.options.AUXFORM], [QUAD])
+check("a form that is not an AUXFORM_TYPE is refused", raises(lambda: setattr(Op.options, "AUXFORM", [1.5]), (TypeError, RuntimeError)), True)
+check("SQUAD holds the options of the decomposition (SQuad.Options)", (type(Op.options.SQUAD).__qualname__, Op.options.SQUAD.REDUC), ("SQuad.Options", False))
+Op.options.SQUAD.REDUC = True
+check("  its fields are set in place", Op.options.SQUAD.REDUC, True)
+Op.options.reset()
+check("reset", (repr(Op.options.AUXFORM), Op.options.SQUAD.REDUC), ("{MONOM}", False))
+
+SETTINGS = (("MONOM", {}), ("QUAD", dict(AUXFORM=[QUAD])), ("QUAD, DCCUTS 1", dict(AUXFORM=[QUAD], DCCUTS=1)),
+            ("QUAD, DCCUTS 2", dict(AUXFORM=[QUAD], DCCUTS=2)), ("QUAD, PSDCUTS 1", dict(AUXFORM=[QUAD], PSDCUTS=1)),
+            ("QUAD, PSDCUTS 2", dict(AUXFORM=[QUAD], PSDCUTS=2)), ("QUAD, SQUAD.REDUC", dict(AUXFORM=[QUAD], reduc=True)),
+            ("MONOM and QUAD", dict(AUXFORM=[MONOM, QUAD])), ("MONOM and QUAD, DCCUTS 2, PSDCUTS 2", dict(AUXFORM=[MONOM, QUAD], DCCUTS=2, PSDCUTS=2)))
+W4 = [(-2., 1.), (-0.5, 1.5), (-1., 3.), (0.5, 2.)]
+for basis, bname in ((mc.SPoly.Options.MONOM, "monomial basis"), (CHEB, "Chebyshev basis")):
+    w = [mc.SPoly(i, basis=basis) for i in range(4)]
+    quartic = [w[0] * w[1] * w[2] * w[3] + w[0] * w[0] * w[1] * w[2] - w[3], w[0] * w[1] * w[2] * w[3] - 2. * w[1] * w[2] * w[3] + w[2] * w[2]]
+    counts = {name: (len(im["img"].cuts), len(im["img"].aux)) for name, im in ((name, aux_image(quartic, B4, BIL, **kw)) for name, kw in SETTINGS)}
+    print("  %s, (cuts, auxiliary variables):" % bname, counts)
+    check("%s: the decomposition into squares, the positive semi-definite conditions and the reduction constraints each add cuts" % bname,
+          all(counts[name][0] > counts["QUAD"][0] for name, _ in SETTINGS[2:7]), True)
+    check("  both forms: their cuts on common monomial variables, fewer auxiliary variables than the two apart",
+          counts["MONOM and QUAD"][0] == counts["MONOM"][0] + counts["QUAD"][0] and counts["MONOM and QUAD"][1] <= counts["MONOM"][1] + counts["QUAD"][1], True)
+    kept = aux_image(quartic, B4, BIL, keepquad=True, AUXFORM=[QUAD])
+    nq = sum(cut.nqvar for cut in kept["img"].cuts)
+    check("  an image that keeps quadratic terms has the products of two monomials in its cuts, with fewer auxiliary variables",
+          nq > 0 and len(kept["img"].aux) < counts["QUAD"][1], True)
+    if not have_lp:
+        continue
+    rng = random.Random(11)
+    for tag, box in (("a box within [-1,1]^4", B4), ("a box beyond [-1,1]^4", W4)):
+        pts = [[rng.uniform(*b) for b in box] for _ in range(15)] + [[b[k % 2] for k, b in enumerate(box)]]
+        vals = [[p.eval(dict(enumerate(x))) for p in quartic] for x in pts]
+        infeasible, ranges = 0, {}
+        for name, kw in SETTINGS:
+            im = aux_image(quartic, box, BIL, **kw)
+            for x, f in zip(pts, vals):
+                if lp_solve(im, fix=list(zip(im["PX"], x)) + list(zip(im["PF"], f)), tol=1e-9) is None:
+                    infeasible += 1
+            ranges[name] = [lp_range(im, j) for j in range(2)]
+        check("%s, %s: the cuts of the %d settings have a solution at every point of the graph of the polynomials" % (bname, tag, len(SETTINGS)), infeasible, 0)
+        inside = lambda a, b: all(ra[0] >= rb[0] - 1e-7 and ra[1] <= rb[1] + 1e-7 for ra, rb in zip(a, b))
+        check("  both forms bound the polynomials at least as tightly as each of them",
+              inside(ranges["MONOM and QUAD"], ranges["MONOM"]) and inside(ranges["MONOM and QUAD"], ranges["QUAD"]), True)
+        check("  and the cuts added to the form QUAD never loosen its bounds", all(inside(ranges[name], ranges["QUAD"]) for name, _ in SETTINGS[2:7]), True)
+    x, y = w[0], w[1]
+    box = [(-1., 1.)] * 2
+    square = [x * x + x * y, x * y + y * y]                         # their sum is (x + y)^2
+    lows = []
+    for kw in ({}, dict(AUXFORM=[QUAD]), dict(AUXFORM=[QUAD], PSDCUTS=1)):
+        im = aux_image(square, box, BIL, **kw)
+        lows.append(lp_solve(im, [(im["PF"][0], 1.), (im["PF"][1], 1.)]))
+    print("  %s, lower bound of x^2+xy + xy+y^2 over [-1,1]^2: MONOM %.6f, QUAD %.6f, with PSDCUTS %.6f" % (bname, *lows))
+    check("%s: the positive semi-definite cuts see that the sum of x^2+xy and xy+y^2 is a square" % bname,
+          lows[0] < -0.5 and lows[1] < -0.5 and abs(lows[2]) < 1e-7, True)
+    mixed = [x * x * y * y - 2. * x * y + x * x * x * y]
+    box = [(-1., 2.), (0., 1.5)]
+    rngs = [lp_range(aux_image(mixed, box, BIL, AUXFORM=[QUAD], DCCUTS=dc), 0) for dc in (0, 1, 2)]
+    print("  %s, x^2 y^2 - 2 x y + x^3 y over [-1,2]x[0,1.5]: DCCUTS 0 [%.4f, %.4f], 1 [%.4f, %.4f], 2 [%.4f, %.4f]" % (bname, *rngs[0], *rngs[1], *rngs[2]))
+    check("%s: with DCCUTS 2 the bounds are within those of DCCUTS 0 and 1" % bname,
+          all(rngs[2][0] >= r[0] - 1e-7 and rngs[2][1] <= r[1] + 1e-7 for r in rngs[:2]), True)
+    if basis == CHEB:
+        check("  the squares raise the lower bound from %.4f to %.4f" % (rngs[0][0], rngs[1][0]), rngs[1][0] > rngs[0][0] + 1., True)
+
+G = mc.FFGraph()
+X = G.add_vars(2, "x")
+Op = mc.FFSPoly()
+x, y = mc.SPoly(0), mc.SPoly(1)
+F = Op(x * x * y * y - 2. * x * y + x * x * x * y, X)
+Op.options.RELAX = {OPT.AUX}
+
+
+def ncuts():
+    img = mc.PolImg()
+    PX = [mc.PolVar(img, X[0], mc.Interval(-1., 2.)), mc.PolVar(img, X[1], mc.Interval(0., 1.5))]
+    img.generate_cuts(G.eval([F], X, PX))
+    return len(img.cuts)
+
+
+n = [ncuts()]
+Op.options.AUXFORM = [QUAD]
+n.append(ncuts())
+Op.options.PSDCUTS = 1
+n.append(ncuts())
+Op.options.AUXFORM = []
+Op.options.PSDCUTS = 0
+n.append(ncuts())
+check("options changed between two relaxations of an operation are those of the next one; no form is MONOM", n[1] != n[0] and n[2] > n[1] and n[3] == n[0], True)
 
 section("FFSPoly: backward propagation of bounds")
 G = mc.FFGraph()

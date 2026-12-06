@@ -91,7 +91,8 @@ options.RELAX:
   functions of its operands -- a chain of bilinear terms, whose partial
   products the monomials share, or the envelopes of the multilinear term
   where the ranges of the basis functions are centred at zero
-  (options.PRODUCT, BILINEAR by default);
+  (options.PRODUCT, BILINEAR by default). This is the form MONOM of
+  options.AUXFORM; the form QUAD, in its place or with it, is below;
 - SCM: the polynomial itself in the Bernstein basis over the ranges of the
   operands, as cuts at the vertices of that box
   (mc::SPolyBnd::bernstein_cuts), without a remainder. The degree of the
@@ -103,6 +104,54 @@ options.RELAX:
 
 The backward propagation of interval bounds contracts the operands through
 the expression of the terms (options.REVAL).
+
+\section sec_FFSPOLY_quad How do I relax the polynomials as quadratic forms?
+
+With QUAD in options.AUXFORM, the relaxation AUX takes the polynomials of
+the operation in a basis as quadratic forms in a vector of monomials, which
+mc::SQuad builds for all of them (\ref page_SQUAD): one equality per
+polynomial, quadratic in the monomials, and one for each auxiliary monomial
+of the vector, the product of two others. Every product of two monomials in
+these equalities is an auxiliary variable with the cuts of a bilinear term
+or of a square -- or stays a quadratic term of the cuts in a polyhedral
+image that keeps them (both ALLOW_QUAD and AGGREG_LQ of its options). The
+monomials are variables with the ranges of their basis functions; with both
+MONOM and QUAD in options.AUXFORM, the cuts of the two forms are on the same
+variables for the monomials they have in common, and the relaxation is at
+least as tight as each.
+\code
+      mc::FFSPoly<I> Op;
+      mc::FFVar F = Op( P, X );
+      Op.options.RELAX   = { Op.options.AUX };
+      Op.options.AUXFORM = { Op.options.QUAD };  // or { MONOM, QUAD }
+      Op.options.DCCUTS  = 2;
+      Op.options.PSDCUTS = 1;
+\endcode
+The options of this form:
+- options.SQUAD, those of mc::SQuad: the order in which the monomials are
+  processed (ORDER), and the reduction constraints (REDUC), further
+  equalities between products of the monomials of the vector;
+- options.DCCUTS: with 1, each separable part of a form that has several
+  terms is decomposed, by the eigenvalues of its matrix, into a combination
+  of squares of linear terms in the monomials, each with the cuts of a
+  square, in place of the separate products; with 2, both are appended.
+  options.DCTOL and options.DCMAXRATIO are the eigenvalue below which a
+  square is left out and the width beyond which a part is not decomposed
+  (mc::SPolyBnd::QuadOptions);
+- options.PSDCUTS: with 1, the cuts of the positive semi-definite conditions
+  on pairs of monomials, that the squares of their sum and of their
+  difference are not negative; with 2, those on triplets too
+  (mc::SQuad::tighten).
+
+The quadratic forms relate products of monomials that the form MONOM
+relaxes apart. The six-hump camel function over [-2,2]x[-1,1], whose range
+is [-1.03,5.73], is bounded by [-38.7,42.4] with MONOM and by [-11.8,7.4]
+with QUAD, through <tt>x^4 = (x^2)^2</tt> and <tt>x^6 = x^2 x^4</tt>. The
+polynomial <tt>(x^2-y)^2 + (x-1)^2</tt>, expanded, over [-1.5,1.5]x[-0.5,2]
+is bounded from below by -3.88 with MONOM, -2.80 with QUAD, -0.73 with
+DCCUTS and 0 with PSDCUTS. Neither form is the tighter in general:
+<tt>x^2 y - x y^2 + x^2 y^2 - x y</tt> over [-1,1]^2 is bounded from below
+by -2 with MONOM and by -3 with QUAD.
 
 \section sec_FFSPOLY_diff How are the polynomials differentiated?
 
@@ -153,7 +202,7 @@ dictionary -- and lists of polynomials, and has the same options;
 <tt>FFSPoly.polynomial</tt> and <tt>FFSPoly.scaled</tt> are there for the
 polynomial models; <tt>SPolyBnd</tt> bounds an <tt>SPoly</tt> or an
 <tt>FFPoly</tt> over a box.
-The notebook <tt>notebook/tutorial_spoly.ipynb</tt> goes through both.
+The notebook <tt>notebook/ffspoly.ipynb</tt> goes through both.
 */
 
 #ifndef MC__FFSPOLY_HPP
@@ -174,6 +223,7 @@ The notebook <tt>notebook/tutorial_spoly.ipynb</tt> goes through both.
 #include "interval.hpp"
 #include "sicmodel.hpp"
 #include "spolybnd.hpp"
+#include "squad.hpp"
 
 namespace mc
 {
@@ -223,6 +273,16 @@ class SPolyMap
     typedef typename t_bnd::PRODUCT_TYPE PRODUCT_TYPE;
     static constexpr PRODUCT_TYPE BILINEAR    = t_bnd::BILINEAR;
     static constexpr PRODUCT_TYPE MULTILINEAR = t_bnd::MULTILINEAR;
+    //! @brief Forms of the polynomials in the relaxation AUX
+    enum AUXFORM_TYPE
+    {
+      MONOM = 0,  //!< Each polynomial is linear in its monomials, which are
+                  //!< relaxed as products of the basis functions of the
+                  //!< operands
+      QUAD        //!< Each polynomial is a quadratic form in a vector of
+                  //!< monomials (mc::SQuad), whose auxiliary monomials are
+                  //!< defined by quadratic equalities
+    };
     //! @brief Constructor
     Options() { reset(); }
     //! @brief Reset the options to their default values
@@ -232,7 +292,13 @@ class SPolyMap
       BOUNDER         = {LSB, EIGEN};
       BERNSTEIN_ORDER = 0;
       REVAL           = true;
+      AUXFORM         = {MONOM};
       PRODUCT         = BILINEAR;
+      SQUAD.reset();
+      DCCUTS     = 0;
+      DCTOL      = 1e-12;
+      DCMAXRATIO = 10.;
+      PSDCUTS    = 0;
     }
     //! @brief Bounders whose interval bounds are intersected with the
     //! termwise bound of a polynomial; none if empty. Default: LSB and
@@ -261,6 +327,42 @@ class SPolyMap
     //! and the partial products that the chains share relate the monomials
     //! to one another, which the envelopes do not. Default: BILINEAR
     PRODUCT_TYPE PRODUCT;
+    //! @brief Relaxation AUX: forms of the polynomials whose cuts are
+    //! appended, on the same variables for the monomials that the forms have
+    //! in common. MONOM: one equality per polynomial, linear in its
+    //! monomials, each monomial with the cuts of the product of the basis
+    //! functions of its operands (see PRODUCT). QUAD: one equality per
+    //! polynomial, quadratic in a vector of monomials that mc::SQuad builds
+    //! for all the polynomials of the operation in a basis, together with
+    //! the quadratic equalities that define its auxiliary monomials; every
+    //! product of two monomials is an auxiliary variable with the cuts of a
+    //! bilinear term or of a square -- or stays a quadratic term of the cuts
+    //! where the image keeps such terms (both ALLOW_QUAD and AGGREG_LQ of
+    //! its options). MONOM if empty. Default: MONOM
+    std::set<AUXFORM_TYPE> AUXFORM;
+    //! @brief Relaxation AUX, form QUAD: options of the decomposition into
+    //! quadratic forms (mc::SQuad::Options: ORDER, PREPROC, REDUC, ...); the
+    //! basis is that of the polynomials, whatever SQUAD.BASIS
+    SQuad<unsigned>::Options SQUAD;
+    //! @brief Relaxation AUX, form QUAD: cuts of the quadratic forms. 0: the
+    //! products of two monomials separately; 1: each separable part of a
+    //! form with several terms decomposed, by the eigenvalues of its matrix,
+    //! into a combination of squares of linear terms in the monomials
+    //! (difference of convex terms), in place of its separate products; 2:
+    //! both. Default: 0
+    unsigned DCCUTS;
+    //! @brief Eigenvalue below which, relative to the largest one in
+    //! magnitude, a square of the DC cuts gets no variable (see
+    //! mc::SPolyBnd::QuadOptions). Default: 1e-12
+    double DCTOL;
+    //! @brief Width of a square of the DC cuts above which, relative to the
+    //! width of the part, the part is not decomposed (see
+    //! mc::SPolyBnd::QuadOptions). Default: 10
+    double DCMAXRATIO;
+    //! @brief Relaxation AUX, form QUAD: positive semi-definite conditions
+    //! on the vector of monomials, as cuts. 0: none; 1: on pairs of
+    //! monomials; 2: on triplets too (mc::SQuad::tighten). Default: 0
+    unsigned PSDCUTS;
   };
 
  private:
@@ -324,10 +426,28 @@ class SPolyMap
     FFSubgraph codelist;
   };
 
+  //! @brief Decomposition into quadratic forms
+  typedef SQuad<unsigned> t_quad;
+
+  //! @brief Quadratic forms of the polynomials in one basis (see quadratic)
+  struct Quadratic
+  {
+    //! @brief Monomials and quadratic forms (mc::SQuad)
+    t_quad env;
+    //! @brief Polynomial of each quadratic form in env.MatFct()
+    std::vector<unsigned> pol;
+    //! @brief Options that the forms were made with
+    int order;
+    bool preproc, reduc;
+    unsigned psd;
+  };
+
  private:
   //! @brief Monomials of the polynomials, made on demand: by basis, and
   //! whether the Chebyshev polynomials are expanded
   mutable std::unique_ptr<Monomials> _dict[4];
+  //! @brief Quadratic forms of the polynomials in each basis, made on demand
+  mutable std::unique_ptr<Quadratic> _quad[2];
 
   //! @brief Passes and threshold of the backward propagation
   static constexpr unsigned _CPMAX = 5;
@@ -454,6 +574,7 @@ class SPolyMap
     _codelistx.clear();
     _wkPOLx.clear();
     for (auto& dict : _dict) dict.reset();
+    for (auto& quad : _quad) quad.reset();
     return *this;
   }
 
@@ -661,6 +782,50 @@ class SPolyMap
     _dict[pos] = std::move(dict);
     return *_dict[pos];
   }
+
+  //! @brief Quadratic forms of the polynomials that are in the basis
+  //! <a>basis</a>: a vector of monomials for all of them, one quadratic form
+  //! per polynomial, the quadratic equalities that define the auxiliary
+  //! monomials and, with Options::PSDCUTS, positive semi-definite conditions
+  //! (mc::SQuad with the options Options::SQUAD). Made on the first call,
+  //! and again after a change of these options
+  Quadratic const&
+  quadratic(int const basis) const
+  {
+    std::lock_guard<std::mutex> lock(_mtx);
+    auto& quad = _quad[basis == t_spoly::Options::CHEB ? 1 : 0];
+    if (quad && quad->order == options.SQUAD.ORDER &&
+        quad->preproc == options.SQUAD.PREPROC &&
+        quad->reduc == options.SQUAD.REDUC && quad->psd == options.PSDCUTS)
+      return *quad;
+
+    quad                    = std::make_unique<Quadratic>();
+    quad->order             = options.SQUAD.ORDER;
+    quad->preproc           = options.SQUAD.PREPROC;
+    quad->reduc             = options.SQUAD.REDUC;
+    quad->psd               = options.PSDCUTS;
+    quad->env.options       = options.SQUAD;
+    quad->env.options.BASIS = basis;
+    std::vector<t_spoly> vPol;
+    for (unsigned k = 0; k < _pol.size(); ++k)
+    {
+      if (_pol[k].basis() != basis) continue;
+      vPol.push_back(_pol[k]);
+      quad->pol.push_back(k);
+    }
+    if (vPol.empty()) return *quad;
+    try
+    {
+      quad->env.process(vPol.size(), vPol.data(), &t_spoly::mapmon, basis);
+      if (options.PSDCUTS) quad->env.tighten(options.PSDCUTS > 1);
+    }
+    catch (typename t_quad::Exceptions& e)
+    {
+      quad.reset();
+      throw std::runtime_error("mc::SPolyMap::quadratic ** " + e.what() + "\n");
+    }
+    return *quad;
+  }
 };
 
 template <typename T>
@@ -850,7 +1015,14 @@ struct ffhome_traits<SPolyMap<T>>
 //! monomial is relaxed as the product of the basis functions of its
 //! operands, themselves auxiliary variables with the cuts of a power or of
 //! a Chebyshev polynomial. The product is a chain of bilinear terms or a
-//! multilinear term (options.PRODUCT). In the Chebyshev basis the basis
+//! multilinear term (options.PRODUCT). This is the form MONOM of
+//! options.AUXFORM. With the form QUAD, in its place or with it, the
+//! polynomials in a basis are quadratic forms in a vector of monomials
+//! (mc::SQuad, options.SQUAD): one equality per polynomial and per
+//! auxiliary monomial, quadratic in the monomials, with the products of two
+//! monomials as auxiliary variables, parts of the forms decomposed into
+//! squares (options.DCCUTS) and positive semi-definite conditions
+//! (options.PSDCUTS). In the Chebyshev basis the basis
 //! functions are Chebyshev operations where the operands at a power above
 //! one range over [-1,1], which their cuts are made for, and are expanded
 //! by their recurrence otherwise. The relaxation SCM takes the polynomials
@@ -932,6 +1104,14 @@ class FFSPoly
   //! @brief Relaxation AUX: monomials with the envelopes of a multilinear
   //! term, and their basis functions
   mutable std::vector<std::pair<PolVar<T>, std::vector<PolVar<T>>>> _AUXProd;
+  //! @brief Relaxation AUX, quadratic forms: polyhedral variables of the
+  //! monomials of the forms in each basis, and of the products of two
+  //! monomials
+  typedef typename SPolyMap<T>::t_quad t_quad;
+  mutable std::map<t_mon, PolVar<T>, lt_mon> _AUXQMon[2];
+  mutable std::map<typename t_quad::key_SQuad, PolVar<T>,
+                   typename t_quad::map_SQuad::key_compare>
+      _AUXQProd[2];
 
   //! @brief Insert this operation for the map <a>pMap</a> on the operands
   //! <a>vVar</a>
@@ -1010,17 +1190,21 @@ class FFSPoly
   }
 
  protected:
-  //! @brief Relaxation AUX, forward: an auxiliary variable for each monomial
-  //! of the polynomials, as the product of the basis functions of its
-  //! operands (options.PRODUCT), and one for each polynomial, with the
-  //! termwise bound from the ranges of its monomials intersected with the
-  //! interval bound of the map
+  //! @brief Relaxation AUX, forward: the auxiliary variables of the forms in
+  //! options.AUXFORM. MONOM: one for each monomial of the polynomials, as
+  //! the product of the basis functions of its operands (options.PRODUCT).
+  //! QUAD: one for each monomial of the quadratic forms (mc::SQuad), the
+  //! same as for MONOM where both have it. And one for each polynomial, with
+  //! the termwise bound from the ranges of its monomials intersected with
+  //! the interval bound of the map
   virtual void
   _propagate_AUX() const
   {
     SPolyMap<T> const& map = *this->_ptrObj;
     auto const& vPol       = map.polynomials();
     size_t const nin       = map.nvar();
+    bool const quad        = this->options.AUXFORM.count(Options::QUAD);
+    bool const monom = !quad || this->options.AUXFORM.count(Options::MONOM);
     bool const hull        = (this->options.PRODUCT == Options::MULTILINEAR);
 
     // Chebyshev operations are relaxed for operands that range over [-1,1]
@@ -1040,6 +1224,7 @@ class FFSPoly
     {
       auto& mapmon = _AUXMon[basis];
       mapmon.clear();
+      if (!monom) continue;
       auto const& dict = map.monomials(basis, expand);
       if (dict.mapmon.empty()) continue;
 
@@ -1088,14 +1273,54 @@ class FFSPoly
       }
     }
 
+    // Range of a monomial from those of the operands: the Chebyshev
+    // polynomials by their recurrence where an operand is not within [-1,1]
+    std::map<unsigned, T> IVar;
+    for (unsigned i = 0; i < nin; ++i)
+      IVar.emplace(i, this->_POLVar[i].range());
+    auto const range = [&IVar](t_mon const& mon, int const basis) -> T
+    {
+      bool recur = false;
+      if (basis == t_spoly::Options::CHEB)
+        for (auto const& [var, ord] : mon.expr)
+          if (ord > 1 &&
+              (Op<T>::l(IVar.at(var)) < -1. || Op<T>::u(IVar.at(var)) > 1.))
+            recur = true;
+      return SPolyBnd<T>::monomial(mon, basis, IVar, recur);
+    };
+
+    // The monomials of the quadratic forms: those above where they are among
+    // them, auxiliary variables with their ranges otherwise
+    for (int basis :
+         {(int)t_spoly::Options::MONOM, (int)t_spoly::Options::CHEB})
+    {
+      auto& mapmon = _AUXQMon[basis];
+      mapmon.clear();
+      _AUXQProd[basis].clear();
+      if (!quad) continue;
+      auto const& forms = map.quadratic(basis);
+      for (auto const& mon : forms.env.SetMon())
+      {
+        if (!mon.tord) continue;
+        auto const it = _AUXMon[basis].find(mon);
+        if (it != _AUXMon[basis].end())
+          mapmon.emplace(mon, it->second);
+        else if (mon.tord == 1)
+          mapmon.emplace(mon, this->_POLVar[mon.expr.begin()->first]);
+        else
+          mapmon.emplace(mon,
+                         PolVar<T>(this->_POLEnv, range(mon, basis), true));
+      }
+    }
+
     // Bounds of the polynomials: termwise from the ranges of the monomials,
     // and those of the map where it has some
-    std::vector<T> IVar(nin), IRes(vPol.size());
+    std::vector<T> IOpd(nin), IRes(vPol.size());
     bool bounded = true;
     try
     {
-      for (size_t i = 0; i < nin; ++i) IVar[i] = this->_POLVar[i].range();
-      map.eval(IVar.data(), IRes.data());
+      for (size_t i = 0; i < nin; ++i) IOpd[i] = this->_POLVar[i].range();
+      map.eval(IOpd.data(), IRes.data());
     }
     catch (...)
     {
@@ -1103,32 +1328,90 @@ class FFSPoly
     }
     for (size_t j = 0; j < vPol.size(); ++j)
     {
-      auto const& mapmon = _AUXMon[vPol[j].basis()];
+      int const basis    = vPol[j].basis();
+      auto const& mapmon = _AUXMon[basis];
       T bnd(0.);
       for (auto const& [mon, coef] : vPol[j].mapmon())
-        bnd += (mon.tord ? coef * mapmon.at(mon).range() : T(coef));
+      {
+        if (!mon.tord)
+          bnd += coef;
+        else if (monom)
+          bnd += coef * mapmon.at(mon).range();
+        else
+          bnd += coef * range(mon, basis);
+      }
       if (bounded) Op<T>::inter(bnd, bnd, IRes[j]);
       this->_POLRes[j].set(this->_POLEnv, bnd, true);
     }
   }
 
-  //! @brief Relaxation AUX, backward: the cuts of the monomials -- of the
-  //! basis functions and of their products, as chains or as multilinear
-  //! terms -- and one equality for each polynomial, linear in its monomials
+  //! @brief Relaxation AUX, backward: the cuts of the forms in
+  //! options.AUXFORM. MONOM: the cuts of the monomials -- of the basis
+  //! functions and of their products, as chains or as multilinear terms --
+  //! and one equality for each polynomial, linear in its monomials. QUAD:
+  //! one equality for each polynomial and for each auxiliary monomial,
+  //! quadratic in the monomials, with the products of two monomials
+  //! separately, the parts of the forms decomposed into squares, or both
+  //! (options.DCCUTS), and the positive semi-definite conditions
+  //! (options.PSDCUTS)
   virtual void
   _cuts_AUX(FFOp* pOp) const
   {
-    auto const& vPol = this->_ptrObj->polynomials();
-    if (!_AUXDep.empty())
-      this->_POLEnv->generate_cuts(_AUXDep.size(), _AUXDep.data());
-    for (auto const& [POLMon, vFac] : _AUXProd)
-      this->_POLEnv->append_cuts_PROD(POLMon, vFac, pOp);
+    SPolyMap<T> const& map = *this->_ptrObj;
+    auto const& vPol       = map.polynomials();
+    bool const quad        = this->options.AUXFORM.count(Options::QUAD);
+    bool const monom = !quad || this->options.AUXFORM.count(Options::MONOM);
+    typedef SPolyBnd<T> t_bnd;
     try
     {
-      for (size_t j = 0; j < vPol.size(); ++j)
-        SPolyBnd<T>::add_monomial_cuts(this->_POLEnv, pOp, this->_POLRes[j],
-                                       T(0.), vPol[j].mapmon(),
-                                       _AUXMon[vPol[j].basis()]);
+      if (monom)
+      {
+        if (!_AUXDep.empty())
+          this->_POLEnv->generate_cuts(_AUXDep.size(), _AUXDep.data());
+        for (auto const& [POLMon, vFac] : _AUXProd)
+          this->_POLEnv->append_cuts_PROD(POLMon, vFac, pOp);
+        for (size_t j = 0; j < vPol.size(); ++j)
+          t_bnd::add_monomial_cuts(this->_POLEnv, pOp, this->_POLRes[j], T(0.),
+                                   vPol[j].mapmon(), _AUXMon[vPol[j].basis()]);
+      }
+      if (!quad) return;
+
+      // Products separately (DCCUTS 0 or 2) and parts decomposed into
+      // squares (DCCUTS 1 or 2)
+      std::vector<typename t_bnd::QuadOptions> vOpt;
+      for (bool const dc : {false, true})
+      {
+        if (dc ? !this->options.DCCUTS : this->options.DCCUTS == 1) continue;
+        typename t_bnd::QuadOptions opt;
+        opt.DCCUTS     = dc;
+        opt.DCTOL      = this->options.DCTOL;
+        opt.DCMAXRATIO = this->options.DCMAXRATIO;
+        vOpt.push_back(opt);
+      }
+      for (int basis :
+           {(int)t_spoly::Options::MONOM, (int)t_spoly::Options::CHEB})
+      {
+        auto const& forms = map.quadratic(basis);
+        if (forms.pol.empty()) continue;
+        auto const& mapmon = _AUXQMon[basis];
+        auto& mapprod      = _AUXQProd[basis];
+        for (auto const& opt : vOpt)
+        {
+          for (size_t k = 0; k < forms.pol.size(); ++k)
+            t_bnd::add_quadratic_cuts(
+                this->_POLEnv, pOp, this->_POLRes[forms.pol[k]], T(0.),
+                forms.env.MatFct()[k], mapmon, mapprod, opt);
+          for (auto const& mat : forms.env.MatRed())
+            t_bnd::add_quadratic_cuts(this->_POLEnv, pOp, PolCut<T>::EQ, mat,
+                                      mapmon, mapprod, opt);
+        }
+        if (!this->options.PSDCUTS) continue;
+        typename t_bnd::QuadOptions opt;
+        opt.DCCUTS = false;
+        for (auto const& mat : forms.env.MatPSD())
+          t_bnd::add_quadratic_cuts(this->_POLEnv, pOp, PolCut<T>::GE, mat,
+                                    mapmon, mapprod, opt);
+      }
     }
     catch (typename SPolyBnd<T>::Exceptions const& e)
     {

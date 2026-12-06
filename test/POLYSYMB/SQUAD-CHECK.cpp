@@ -453,6 +453,52 @@ main()
     }
   }
 
+  // Positive semi-definite conditions: the squares of sums and differences
+  // of monomials of the vector
+  {
+    std::vector<t_SPoly> X(2);
+    for (unsigned i = 0; i < 2; ++i) X[i].var(i);
+    std::vector<t_SPoly> const PS(
+        {sqr(X[0]) + X[0] * X[1], X[0] * X[1] + sqr(X[1])});
+    auto const value = [](t_SQuad::map_SQuad const& mat, double const* x)
+    {
+      double v = 0.;
+      for (auto const& [ijmon, coef] : mat)
+      {
+        double term = coef;
+        for (auto const* mon : {ijmon.first, ijmon.second})
+          for (auto const& [var, ord] : mon->expr)
+            term *= std::pow(x[var], (int)ord);
+        v += term;
+      }
+      return v;
+    };
+    size_t npsd[2];
+    bool terms = true;
+    double low = 0.;
+    for (int three : {0, 1})
+    {
+      t_SQuad SQF;
+      SQF.process(PS.size(), PS.data(), &t_SPoly::mapmon);
+      SQF.tighten(three);
+      npsd[three] = SQF.MatPSD().size();
+      for (auto const& mat : SQF.MatPSD())
+      {
+        terms = terms && mat.size() >= 3;
+        for (unsigned s = 0; s < 50; ++s)
+        {
+          double const x[2] = {std::cos(1. + 3. * s), std::sin(2. + 5. * s)};
+          low               = std::min(low, value(mat, x));
+        }
+      }
+    }
+    CHECK(npsd[0] > 0 && npsd[1] > npsd[0] && terms && low > -1e-12,
+          "positive semi-definite conditions: "
+              << npsd[0] << " on pairs of monomials, " << npsd[1]
+              << " with triplets, of three terms or more, not negative at 50 "
+                 "points");
+  }
+
   std::cout << "\n" << nok << " passed, " << nfail << " failed" << std::endl;
   return nfail ? 1 : 0;
 }

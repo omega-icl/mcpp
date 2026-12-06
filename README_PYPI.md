@@ -111,7 +111,7 @@ folder, one per module:
 * [polimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/polimage.ipynb),
   [ellimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ellimage.ipynb) -- polyhedral
   relaxations, ellipsoidal enclosures;
-* [tutorial_spoly](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_spoly.ipynb) -- sparse
+* [ffspoly](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffspoly.ipynb) -- sparse
   polynomials: building them, bounding their range, inserting them in a graph as one operation;
 * [ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ann.ipynb),
   [tutorial_ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_ann.ipynb),

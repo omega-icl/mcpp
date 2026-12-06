@@ -1031,17 +1031,21 @@ SQuad<KEY, COMP>::tighten(bool const threevar)
       unsigned pos = _MatPSD.size();
       _MatPSD.push_back(map_SQuad());
       auto& mat1 = _MatPSD.back();
-      assert(_insert(mat1, &*itmon1, &*itmon1, 1.) &&
-             _insert(mat1, &*itmon2, &*itmon2, 1.) &&
-             _insert(mat1, &*itmon1, &*itmon2, -2.));
+      [[maybe_unused]] bool const ins1 =
+          _insert(mat1, &*itmon1, &*itmon1, 1.) &&
+          _insert(mat1, &*itmon2, &*itmon2, 1.) &&
+          _insert(mat1, &*itmon1, &*itmon2, -2.);
+      assert(ins1);
       if (!threevar && options.BASIS == Options::MONOM &&
           !itmon1->gcexp() % 2 && !itmon2->gcexp() % 2)
         continue;
       _MatPSD.push_back(map_SQuad());
       auto& mat2 = _MatPSD.back();
-      assert(_insert(mat2, &*itmon1, &*itmon1, 1.) &&
-             _insert(mat2, &*itmon2, &*itmon2, 1.) &&
-             _insert(mat2, &*itmon1, &*itmon2, 2.));
+      [[maybe_unused]] bool const ins2 =
+          _insert(mat2, &*itmon1, &*itmon1, 1.) &&
+          _insert(mat2, &*itmon2, &*itmon2, 1.) &&
+          _insert(mat2, &*itmon1, &*itmon2, 2.);
+      assert(ins2);
 
       if (!threevar) continue;
       auto itmon3 = itmon2;
@@ -1056,27 +1060,35 @@ SQuad<KEY, COMP>::tighten(bool const threevar)
         // add positive-definite cuts
         _MatPSD.push_back(_MatPSD[pos]);
         auto& mat3 = _MatPSD.back();
-        assert(_insert(mat3, &*itmon3, &*itmon3, 1.) &&
-               _insert(mat3, &*itmon1, &*itmon3, -2.) &&
-               _insert(mat3, &*itmon2, &*itmon3, 2.));
+        [[maybe_unused]] bool const ins3 =
+            _insert(mat3, &*itmon3, &*itmon3, 1.) &&
+            _insert(mat3, &*itmon1, &*itmon3, -2.) &&
+            _insert(mat3, &*itmon2, &*itmon3, 2.);
+        assert(ins3);
         _MatPSD.push_back(_MatPSD[pos]);
         auto& mat4 = _MatPSD.back();
-        assert(_insert(mat4, &*itmon3, &*itmon3, 1.) &&
-               _insert(mat4, &*itmon1, &*itmon3, 2.) &&
-               _insert(mat4, &*itmon2, &*itmon3, -2.));
+        [[maybe_unused]] bool const ins4 =
+            _insert(mat4, &*itmon3, &*itmon3, 1.) &&
+            _insert(mat4, &*itmon1, &*itmon3, 2.) &&
+            _insert(mat4, &*itmon2, &*itmon3, -2.);
+        assert(ins4);
         _MatPSD.push_back(_MatPSD[pos + 1]);
         auto& mat5 = _MatPSD.back();
-        assert(_insert(mat5, &*itmon3, &*itmon3, 1.) &&
-               _insert(mat5, &*itmon1, &*itmon3, -2.) &&
-               _insert(mat5, &*itmon2, &*itmon3, -2.));
+        [[maybe_unused]] bool const ins5 =
+            _insert(mat5, &*itmon3, &*itmon3, 1.) &&
+            _insert(mat5, &*itmon1, &*itmon3, -2.) &&
+            _insert(mat5, &*itmon2, &*itmon3, -2.);
+        assert(ins5);
         if (options.BASIS == Options::MONOM && !itmon1->gcexp() % 2 &&
             !itmon2->gcexp() % 2 && !itmon3->gcexp() % 2)
           continue;
         _MatPSD.push_back(_MatPSD[pos + 1]);
         auto& mat6 = _MatPSD.back();
-        assert(_insert(mat6, &*itmon3, &*itmon3, 1.) &&
-               _insert(mat6, &*itmon1, &*itmon3, 2.) &&
-               _insert(mat6, &*itmon2, &*itmon3, 2.));
+        [[maybe_unused]] bool const ins6 =
+            _insert(mat6, &*itmon3, &*itmon3, 1.) &&
+            _insert(mat6, &*itmon1, &*itmon3, 2.) &&
+            _insert(mat6, &*itmon2, &*itmon3, 2.);
+        assert(ins6);
       }
     }
   }

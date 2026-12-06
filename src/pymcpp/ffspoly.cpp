@@ -42,6 +42,8 @@ namespace py = pybind11;
 // relaxation strategies as in ffdet.cpp, the range bounders as in spolybnd.cpp
 PYBIND11_MAKE_OPAQUE(std::set<mc::FFSPoly<I>::Options::RELAX_TYPE>);
 PYBIND11_MAKE_OPAQUE(std::set<mc::SPolyBnd<I>::Options::BOUNDER_TYPE>);
+// and the forms of the polynomials in the relaxation AUX
+PYBIND11_MAKE_OPAQUE(std::set<mc::FFSPoly<I>::Options::AUXFORM_TYPE>);
 
 namespace
 {
@@ -100,6 +102,7 @@ mc_ffspoly(py::module_& m)
   typedef OP::Options OPT;
   typedef OPT::RELAX_TYPE RELAX;
   typedef mc::SPolyBnd<I>::Options::BOUNDER_TYPE BOUNDER;
+  typedef OPT::AUXFORM_TYPE AUXFORM;
   typedef OP::t_spoly SP;
   typedef OP::t_ffpoly FFP;
 
@@ -130,7 +133,11 @@ polyhedral relaxations are those in ``options.RELAX``: McCormick's by
 default; AUX through the expression of the terms, with an auxiliary
 variable for each of them; SCM from the polynomials themselves in the
 Bernstein basis over the ranges of the operands, as cuts at the vertices of
-that box.
+that box. With AUX, ``options.AUXFORM`` selects the forms of the polynomials
+that are relaxed: linear in their monomials (MONOM, the default), or
+quadratic in a vector of monomials (QUAD, see SQuad), with cuts from the
+decomposition of the forms into squares (``DCCUTS``) and from positive
+semi-definite conditions (``PSDCUTS``).
 
 Examples
 --------
@@ -152,11 +159,11 @@ Examples
 
   py::class_<OPT, std::shared_ptr<OPT>> pyOpt(pyFFSPoly, "Options", R"doc(
 Options of an FFSPoly operation: those of the polynomials (``BOUNDER``,
-``BERNSTEIN_ORDER``, ``REVAL``, ``PRODUCT``) and those of its relaxations. The
-field
-``RELAX`` selects one or more relaxation strategies used when building
-polyhedral cuts for the node; the remaining fields tune the individual
-strategies. Set the fields on the :attr:`FFSPoly.options` attribute, e.g.
+``BERNSTEIN_ORDER``, ``REVAL``, and for the relaxation AUX ``AUXFORM``,
+``PRODUCT``, ``SQUAD``, ``DCCUTS``, ``DCTOL``, ``DCMAXRATIO``, ``PSDCUTS``)
+and those of its relaxations. The field ``RELAX`` selects one or more
+relaxation strategies used when building polyhedral cuts for the node; the
+remaining fields tune the individual strategies. Set the fields on the :attr:`FFSPoly.options` attribute, e.g.
 ``Op.options.BOUNDER = [Op.Options.BERNSTEIN]`` or
 ``Op.options.RELAX = {Op.Options.SCM}``, before or after the operation is
 inserted in a DAG.
@@ -513,6 +520,78 @@ For a dense Taylor model: see the first overload.
   for (char const* e : {"BILINEAR", "MULTILINEAR"})
     pyOpt.attr(e) = product_type.attr(e);
 
+  // the forms of the polynomials in the relaxation AUX, and their set
+  py::enum_<AUXFORM>(pyOpt, "AUXFORM_TYPE",
+                     "Forms of the polynomials in the relaxation AUX")
+      .value("MONOM", OPT::MONOM,
+             "Each polynomial linear in its monomials, relaxed as products "
+             "of the basis functions of the operands")
+      .value("QUAD", OPT::QUAD,
+             "Each polynomial a quadratic form in a vector of monomials "
+             "(SQuad)")
+      .export_values();
+
+  py::class_<std::set<AUXFORM>>(m, "AUXFORM_FFSPOLY", py::module_local(),
+                                R"doc(
+Set of forms of the polynomials in the relaxation AUX of FFSPoly.
+
+A mutable, set-like container of :class:`FFSPoly.Options.AUXFORM_TYPE`
+values backing the ``AUXFORM`` field of :class:`FFSPoly.Options`. Supports
+``add``, ``remove``, ``discard``, ``clear``, membership tests, iteration and
+``len``. The ``AUXFORM`` field can also be assigned directly from a Python
+set, list or tuple of AUXFORM_TYPE values.
+)doc")
+      .def(py::init<>(), R"doc(
+Construct an empty set of forms.
+)doc")
+      .def(
+          "add", [](std::set<AUXFORM>& s, AUXFORM const& k) { s.insert(k); },
+          py::arg("value"), R"doc(
+Add a form to the set; no effect if already present.
+)doc")
+      .def(
+          "remove",
+          [](std::set<AUXFORM>& s, AUXFORM const& k)
+          {
+            if (s.find(k) == s.end()) throw py::key_error();
+            s.erase(k);
+          },
+          py::arg("value"), R"doc(
+Remove a form from the set; raises KeyError if absent.
+)doc")
+      .def(
+          "discard", [](std::set<AUXFORM>& s, AUXFORM const& k) { s.erase(k); },
+          py::arg("value"), R"doc(
+Remove a form from the set if present.
+)doc")
+      .def(
+          "clear", [](std::set<AUXFORM>& s) { s.clear(); }, R"doc(
+Remove all the forms from the set.
+)doc")
+      .def("__contains__", [](std::set<AUXFORM>& s, AUXFORM const& k)
+           { return s.find(k) != s.end(); })
+      .def("__len__", [](std::set<AUXFORM>& s) { return s.size(); })
+      .def(
+          "__iter__", [](std::set<AUXFORM>& s)
+          { return py::make_iterator(s.begin(), s.end()); },
+          py::keep_alive<0, 1>())
+      .def("__repr__",
+           [](std::set<AUXFORM>& s)
+           {
+             static char const* const names[] = {"MONOM", "QUAD"};
+             std::ostringstream oss;
+             oss << "{";
+             bool first = true;
+             for (auto const& v : s)
+             {
+               if (!first) oss << ", ";
+               oss << names[static_cast<int>(v)];
+               first = false;
+             }
+             oss << "}";
+             return oss.str();
+           });
+
   pyOpt
       .def(py::init<>(), R"doc(
 Construct an option set initialized with the default values.
@@ -601,6 +680,66 @@ ranges of the basis functions are all centred at zero, as the Chebyshev
 polynomials of operands that range over [-1,1] are, and the chain otherwise.
 Over such a box the chain encloses a monomial as tightly as its envelopes do.
 Default is BILINEAR.
+)doc")
+      .def_property(
+          "AUXFORM",
+          [](OPT& self) -> std::set<AUXFORM>& { return self.AUXFORM; },
+          [](OPT& self, py::object const& val)
+          {
+            if (py::isinstance<std::set<AUXFORM>>(val))
+            {
+              self.AUXFORM = val.cast<std::set<AUXFORM> const&>();
+              return;
+            }
+            else if (py::isinstance<py::iterable>(val))
+            {
+              std::set<AUXFORM> forms;
+              for (auto item : val) forms.insert(item.cast<AUXFORM>());
+              self.AUXFORM = forms;
+              return;
+            }
+            throw py::type_error(
+                "Cannot assign to AUXFORM: Expected AUXFORM_FFSPOLY or "
+                "iterable of AUXFORM_TYPE enums");
+          },
+          R"doc(
+AUXFORM_FFSPOLY: Relaxation AUX, forms of the polynomials whose cuts are
+appended, on the same variables for the monomials that the forms have in
+common; any iterable of FFSPoly.Options.AUXFORM_TYPE values may be assigned.
+MONOM: one equality per polynomial, linear in its monomials, each monomial
+with the cuts of the product of the basis functions of its operands (see
+PRODUCT). QUAD: one equality per polynomial, quadratic in a vector of
+monomials that SQuad builds for all the polynomials of the operation in a
+basis, together with the quadratic equalities that define its auxiliary
+monomials; every product of two monomials is an auxiliary variable with the
+cuts of a bilinear term or of a square, or stays a quadratic term of the
+cuts where the image keeps such terms (both ALLOW_QUAD and AGGREG_LQ of its
+options). MONOM if empty. Default is {MONOM}.
+)doc")
+      .def_readwrite("SQUAD", &OPT::SQUAD, R"doc(
+SQuad.Options: Relaxation AUX, form QUAD: options of the decomposition into
+quadratic forms (ORDER, PREPROC, REDUC, ...). The basis is that of the
+polynomials, whatever SQUAD.BASIS.
+)doc")
+      .def_readwrite("DCCUTS", &OPT::DCCUTS, R"doc(
+int: Relaxation AUX, form QUAD: cuts of the quadratic forms. 0: the products
+of two monomials separately; 1: each separable part of a form with several
+terms decomposed, by the eigenvalues of its matrix, into a combination of
+squares of linear terms in the monomials (difference of convex terms), in
+place of its separate products; 2: both. Default is 0.
+)doc")
+      .def_readwrite("DCTOL", &OPT::DCTOL,
+                     "float: Eigenvalue below which, relative to the largest "
+                     "one in magnitude, a square of the DC cuts gets no "
+                     "variable. Default is 1e-12.")
+      .def_readwrite("DCMAXRATIO", &OPT::DCMAXRATIO,
+                     "float: Width of a square of the DC cuts above which, "
+                     "relative to the width of the part, the part is not "
+                     "decomposed. Default is 10.")
+      .def_readwrite("PSDCUTS", &OPT::PSDCUTS, R"doc(
+int: Relaxation AUX, form QUAD: positive semi-definite conditions on the
+vector of monomials, as cuts. 0: none; 1: on pairs of monomials; 2: on
+triplets too (SQuad.tighten). Default is 0.
 )doc")
       .def_readwrite("POLDEF", &OPT::POLDEF,
                      "bool: Whether the polyhedral relaxation options default "

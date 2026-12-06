@@ -24,8 +24,10 @@
 // =============================================================================
 
 #include <cmath>
+#include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <random>
 #include <sstream>
@@ -516,10 +518,21 @@ struct AuxImage
   std::vector<mc::FFVar> X, F;
   std::vector<POLV> PX, PF;
   bool thrown = false;
+  typedef std::pair<int, unsigned> t_key;
+  typedef std::function<void(FFSP&)> t_setup;
 
-  // relaxation AUX of one operation per group of polynomials
+  static t_key
+  key(POLV const& v)
+  {
+    return t_key((int)v.id().first, v.id().second);
+  }
+
+  // relaxation AUX of one operation per group of polynomials, with the
+  // options set by <a>setup</a> if any; products of two variables kept in
+  // the cuts with <a>keepquad</a>
   AuxImage(std::vector<std::vector<SP>> const& groups,
-           std::vector<I> const& box, int const product)
+           std::vector<I> const& box, int const product,
+           t_setup const& setup = nullptr, bool const keepquad = false)
   {
     X = DAG.add_vars(box.size());
     for (auto const& pols : groups)
@@ -528,7 +541,9 @@ struct AuxImage
       for (auto const& Fj : Op(pols, X)) F.push_back(Fj);
       Op.options.RELAX   = {Op.options.AUX};
       Op.options.PRODUCT = (FFSP::Options::PRODUCT_TYPE)product;
+      if (setup) setup(Op);
     }
+    if (keepquad) IMG.options.AGGREG_LQ = IMG.options.ALLOW_QUAD = true;
     for (unsigned i = 0; i < box.size(); i++)
       PX.push_back(POLV(&IMG, X[i], box[i]));
     try
@@ -542,6 +557,63 @@ struct AuxImage
     }
   }
 
+  // The cuts as A y <= b, 0 <= y <= w in the variables without a value in
+  // <a>val</a>, shifted to their lower bounds; false if a cut is not linear
+  bool
+  system(std::map<t_key, double> const& val,
+         std::vector<std::vector<double>>& A, std::vector<double>& b,
+         std::map<t_key, unsigned>& pos, std::vector<double>& low) const
+  {
+    std::vector<double> wid;
+    for (auto const* cut : IMG.Cuts())
+      for (unsigned k = 0; k < cut->nvar(); k++)
+      {
+        POLV const& v = cut->var()[k];
+        if (val.count(key(v)) || pos.count(key(v))) continue;
+        pos[key(v)] = low.size();
+        low.push_back(v.range().l());
+        wid.push_back(v.range().u() - v.range().l());
+      }
+    for (auto const* cut : IMG.Cuts())
+    {
+      if (cut->type() > mc::PolCut<I>::GE || cut->nqvar()) return false;
+      std::vector<double> row(low.size(), 0.);
+      double rhs = cut->rhs(), scale = 1. + std::fabs(cut->rhs());
+      for (unsigned k = 0; k < cut->nvar(); k++)
+      {
+        POLV const& v  = cut->var()[k];
+        double const a = cut->coef()[k];
+        auto it        = val.find(key(v));
+        if (it != val.end())
+          rhs -= a * it->second;
+        else
+        {
+          row[pos[key(v)]] += a;
+          rhs -= a * low[pos[key(v)]];
+        }
+      }
+      if (cut->type() != mc::PolCut<I>::GE)
+      {
+        A.push_back(row);
+        b.push_back(rhs + 1e-9 * scale);
+      }
+      if (cut->type() != mc::PolCut<I>::LE)
+      {
+        for (double& a : row) a = -a;
+        A.push_back(row);
+        b.push_back(-rhs + 1e-9 * scale);
+      }
+    }
+    for (unsigned k = 0; k < low.size(); k++)
+    {
+      std::vector<double> row(low.size(), 0.);
+      row[k] = 1.;
+      A.push_back(row);
+      b.push_back(wid[k]);
+    }
+    return true;
+  }
+
   // Whether the cuts have a solution in the auxiliary variables, within
   // their ranges, at points of the graph of the polynomials, and the ranges
   // of the results hold there
@@ -549,9 +621,6 @@ struct AuxImage
   holds(std::vector<SP> const& pols, std::vector<I> const& box) const
   {
     if (thrown) return false;
-    typedef std::pair<int, unsigned> t_key;
-    auto key = [](POLV const& v)
-    { return t_key((int)v.id().first, v.id().second); };
     for (auto const& x : points(box, 40))
     {
       std::map<t_key, double> val;
@@ -563,60 +632,79 @@ struct AuxImage
         if (PF[j].range().l() > v + 1e-9 || PF[j].range().u() < v - 1e-9)
           return false;
       }
-      // the auxiliary variables, shifted to their lower bounds
       std::map<t_key, unsigned> pos;
-      std::vector<double> low, wid;
-      for (auto const* cut : IMG.Cuts())
-        for (unsigned k = 0; k < cut->nvar(); k++)
-        {
-          POLV const& v = cut->var()[k];
-          if (val.count(key(v)) || pos.count(key(v))) continue;
-          pos[key(v)] = low.size();
-          low.push_back(v.range().l());
-          wid.push_back(v.range().u() - v.range().l());
-        }
       std::vector<std::vector<double>> A;
-      std::vector<double> b;
-      for (auto const* cut : IMG.Cuts())
-      {
-        if (cut->type() > mc::PolCut<I>::GE || cut->nqvar()) return false;
-        std::vector<double> row(low.size(), 0.);
-        double rhs = cut->rhs(), scale = 1. + std::fabs(cut->rhs());
-        for (unsigned k = 0; k < cut->nvar(); k++)
-        {
-          POLV const& v  = cut->var()[k];
-          double const a = cut->coef()[k];
-          auto it        = val.find(key(v));
-          if (it != val.end())
-            rhs -= a * it->second;
-          else
-          {
-            row[pos[key(v)]] += a;
-            rhs -= a * low[pos[key(v)]];
-          }
-        }
-        if (cut->type() != mc::PolCut<I>::GE)
-        {
-          A.push_back(row);
-          b.push_back(rhs + 1e-9 * scale);
-        }
-        if (cut->type() != mc::PolCut<I>::LE)
-        {
-          for (double& a : row) a = -a;
-          A.push_back(row);
-          b.push_back(-rhs + 1e-9 * scale);
-        }
-      }
-      for (unsigned k = 0; k < low.size(); k++)
-      {
-        std::vector<double> row(low.size(), 0.);
-        row[k] = 1.;
-        A.push_back(row);
-        b.push_back(wid[k]);
-      }
-      if (!feasible(A, b)) return false;
+      std::vector<double> b, low;
+      if (!system(val, A, b, pos, low) || !feasible(A, b)) return false;
     }
     return true;
+  }
+
+  // Bounds of a combination of the results over the relaxation: the least
+  // and greatest values for which the cuts have a solution, by bisection
+  I
+  bound(std::vector<double> const& w) const
+  {
+    std::map<t_key, unsigned> pos;
+    std::vector<std::vector<double>> A;
+    std::vector<double> b, low;
+    double const nan = std::numeric_limits<double>::quiet_NaN();
+    if (thrown || !system({}, A, b, pos, low) || !feasible(A, b)) return I(nan);
+    // the combination, of weights that are not negative, in the shifted
+    // variables, and the width of its range
+    std::vector<double> row(low.size(), 0.);
+    double shift = 0., wid = 0.;
+    for (unsigned j = 0; j < w.size(); j++)
+    {
+      if (w[j] == 0.) continue;
+      auto const it = pos.find(key(PF[j]));
+      if (w[j] < 0. || it == pos.end()) return I(nan);
+      row[it->second] += w[j];
+      shift += w[j] * low[it->second];
+      wid += w[j] * (PF[j].range().u() - PF[j].range().l());
+    }
+    double side[2];
+    for (int upper : {0, 1})
+    {
+      // combination >= t for the upper bound, <= t for the lower one
+      std::vector<double> ctr(row);
+      if (upper)
+        for (double& a : ctr) a = -a;
+      A.push_back(ctr);
+      double in = (upper ? 0. : wid), out = (upper ? wid : 0.);
+      b.push_back(upper ? -out : out);
+      if (feasible(A, b))
+        in = out;
+      else
+        for (unsigned iter = 0; iter < 26; iter++)
+        {
+          double const t              = 0.5 * (in + out);
+          b.back()                    = (upper ? -t : t);
+          (feasible(A, b) ? in : out) = t;
+        }
+      side[upper] = shift + in;
+      A.pop_back();
+      b.pop_back();
+    }
+    return I(side[0], side[1]);
+  }
+
+  // Bounds of result <a>j</a> over the relaxation
+  I
+  bound(unsigned const j) const
+  {
+    std::vector<double> w(PF.size(), 0.);
+    w[j] = 1.;
+    return bound(w);
+  }
+
+  // Number of products of two variables in the cuts
+  unsigned
+  nquad() const
+  {
+    unsigned n = 0;
+    for (auto const* cut : IMG.Cuts()) n += cut->nqvar();
+    return n;
   }
 };
 
@@ -733,6 +821,210 @@ check_products()
               std::to_string(mul.IMG.Cuts().size()) +
               " cuts, with a solution on the graph",
           bil.holds(P, box) && mul.holds(P, box));
+  }
+}
+
+// 3c. Relaxation AUX: polynomials as quadratic forms in their monomials
+static void
+check_quadratic()
+{
+  std::cout << "\n--- Relaxation AUX: quadratic forms" << std::endl;
+  typedef FFSP::Options OPT;
+  {
+    FFSP Op;
+    check(
+        "default form of the polynomials: MONOM, products of two "
+        "monomials separately, without positive semi-definite cuts",
+        Op.options.AUXFORM == std::set<OPT::AUXFORM_TYPE>{OPT::MONOM} &&
+            Op.options.DCCUTS == 0 && Op.options.PSDCUTS == 0 &&
+            Op.options.DCTOL == 1e-12 && Op.options.DCMAXRATIO == 10. &&
+            !Op.options.SQUAD.REDUC);
+  }
+
+  int const BIL = OPT::BILINEAR;
+  struct Config
+  {
+    std::string tag;
+    bool monom, quad;
+    unsigned dc, psd;
+    bool reduc;
+  };
+  auto const setup = [](Config const& cfg)
+  {
+    return [cfg](FFSP& Op)
+    {
+      Op.options.AUXFORM.clear();
+      if (cfg.monom) Op.options.AUXFORM.insert(OPT::MONOM);
+      if (cfg.quad) Op.options.AUXFORM.insert(OPT::QUAD);
+      Op.options.DCCUTS      = cfg.dc;
+      Op.options.PSDCUTS     = cfg.psd;
+      Op.options.SQUAD.REDUC = cfg.reduc;
+    };
+  };
+  Config const MONOM{"MONOM", true, false, 0, 0, false},
+      QUAD{"QUAD", false, true, 0, 0, false},
+      DC1{"QUAD, DCCUTS 1", false, true, 1, 0, false},
+      DC2{"QUAD, DCCUTS 2", false, true, 2, 0, false},
+      PSD1{"QUAD, PSDCUTS 1", false, true, 0, 1, false},
+      PSD2{"QUAD, PSDCUTS 2", false, true, 0, 2, false},
+      REDUC{"QUAD, SQUAD.REDUC", false, true, 0, 0, true},
+      ALLQ{"QUAD, DCCUTS 2, PSDCUTS 2", false, true, 2, 2, false},
+      BOTH{"MONOM and QUAD", true, true, 0, 0, false},
+      ALL{"MONOM and QUAD, DCCUTS 2, PSDCUTS 1", true, true, 2, 1, false};
+  std::vector<Config> const configs{MONOM, QUAD,  DC1,  DC2,  PSD1,
+                                    PSD2,  REDUC, ALLQ, BOTH, ALL};
+  auto const within = [](I const& A, I const& B, double const tol = 1e-5)
+  { return A.l() >= B.l() - tol && A.u() <= B.u() + tol; };
+
+  for (int basis : {0, 1})
+  {
+    SP const X = var<SP, unsigned>(0u, basis), Y = var<SP, unsigned>(1u, basis);
+
+    // Two polynomials whose sum is a square: the positive semi-definite
+    // conditions on the pairs of monomials see it
+    {
+      std::vector<SP> const P{sqr(X) + X * Y, X * Y + sqr(Y)};
+      std::vector<I> const box(2, I(-1., 1.));
+      AuxImage const monom({P}, box, BIL, setup(MONOM)),
+          quad({P}, box, BIL, setup(QUAD)), psd({P}, box, BIL, setup(PSD1));
+      I const Bm = monom.bound({1., 1.}), Bq = quad.bound({1., 1.}),
+              Bp = psd.bound({1., 1.});
+      check(std::string(name(basis)) +
+                ", x^2+xy and xy+y^2 over [-1,1]^2, bounds of their sum "
+                "(x+y)^2: " +
+                str(Bm) + " with MONOM, " + str(Bq) + " with QUAD, " + str(Bp) +
+                " with PSDCUTS",
+            monom.holds(P, box) && quad.holds(P, box) && psd.holds(P, box) &&
+                Bm.l() < -0.5 && Bq.l() < -0.5 && std::fabs(Bp.l()) < 1e-5 &&
+                psd.IMG.Cuts().size() > quad.IMG.Cuts().size() &&
+                psd.IMG.Aux().size() == quad.IMG.Aux().size());
+    }
+
+    // A polynomial with a part that decomposes into squares
+    {
+      std::vector<SP> const P{sqr(X) * sqr(Y) - 2. * X * Y + sqr(X) * X * Y};
+      std::vector<I> const box{I(-1., 2.), I(0., 1.5)};
+      AuxImage const quad({P}, box, BIL, setup(QUAD)),
+          dc1({P}, box, BIL, setup(DC1)), dc2({P}, box, BIL, setup(DC2));
+      I const Bq = quad.bound(0), B1 = dc1.bound(0), B2 = dc2.bound(0);
+      check(std::string(name(basis)) +
+                ", x^2 y^2 - 2 x y + x^3 y over [-1,2]x[0,1.5]: " + str(Bq) +
+                " with QUAD (" + std::to_string(quad.IMG.Cuts().size()) +
+                " cuts), " + str(B1) + " with DCCUTS 1 (" +
+                std::to_string(dc1.IMG.Cuts().size()) + "), " + str(B2) +
+                " with DCCUTS 2 (" + std::to_string(dc2.IMG.Cuts().size()) +
+                ")",
+            quad.holds(P, box) && dc1.holds(P, box) && dc2.holds(P, box) &&
+                within(B2, Bq) && within(B2, B1) &&
+                dc1.IMG.Cuts().size() > quad.IMG.Cuts().size() &&
+                dc2.IMG.Cuts().size() > dc1.IMG.Cuts().size() &&
+                (basis == 0 || B1.l() > Bq.l() + 1.));
+    }
+  }
+
+  // Polynomials of degree four in four operands
+  std::vector<I> const U4(4, I(-1., 1.)),
+      B4{I(-1., 0.8), I(-0.6, 1.), I(-0.9, 0.7), I(0.2, 1.)},
+      W4{I(-2., 1.), I(-0.5, 1.5), I(-1., 3.), I(0.5, 2.)};
+  for (int basis : {0, 1})
+  {
+    std::vector<SP> V;
+    for (unsigned i = 0; i < 4; i++) V.push_back(var<SP, unsigned>(i, basis));
+    std::vector<SP> const P{
+        V[0] * V[1] * V[2] * V[3] + sqr(V[0]) * V[1] * V[2] - V[3],
+        V[0] * V[1] * V[2] * V[3] - 2. * V[1] * V[2] * V[3] + sqr(V[2])};
+    for (auto const& [box, tag] :
+         std::vector<std::pair<std::vector<I>, char const*>>{
+             {U4, "[-1,1]^4"},
+             {B4, "a box within [-1,1]^4"},
+             {W4, "a box beyond [-1,1]^4"}})
+    {
+      bool ok = true;
+      for (auto const& cfg : configs)
+      {
+        AuxImage const img({P}, box, BIL, setup(cfg));
+        bool const okc = img.holds(P, box);
+        ok             = ok && okc;
+        std::cout << "        " << cfg.tag << ": " << img.IMG.Aux().size()
+                  << " auxiliaries, " << img.IMG.Cuts().size() << " cuts"
+                  << (okc ? "" : " -- FAILED") << std::endl;
+      }
+      check(std::string(name(basis)) + ", two polynomials of degree four, " +
+                tag + ": the cuts of " + std::to_string(configs.size()) +
+                " settings have a solution on the graph",
+            ok);
+    }
+
+    // Both forms together enclose the polynomials at least as tightly as
+    // each of them
+    AuxImage const monom({P}, B4, BIL, setup(MONOM)),
+        quad({P}, B4, BIL, setup(QUAD)), both({P}, B4, BIL, setup(BOTH)),
+        reduc({P}, B4, BIL, setup(REDUC));
+    bool ok = true, tighter = false;
+    std::ostringstream what;
+    what << "  box within [-1,1]^4, bounds of the first polynomial: ";
+    for (unsigned j = 0; j < P.size(); j++)
+    {
+      I const Bm = monom.bound(j), Bq = quad.bound(j), Bb = both.bound(j),
+              Br = reduc.bound(j);
+      if (!j)
+        what << str(Bm) << " with MONOM, " << str(Bq) << " with QUAD, "
+             << str(Bb) << " with both";
+      ok      = ok && within(Bb, Bm) && within(Bb, Bq) && within(Br, Bq);
+      tighter = tighter || Bb.l() > Bm.l() + 1e-3 || Bb.u() < Bm.u() - 1e-3;
+    }
+    check(what.str(), ok && tighter);
+    check(
+        "  the reduction constraints of mc::SQuad add cuts: " +
+            std::to_string(reduc.IMG.Cuts().size()) + " for " +
+            std::to_string(quad.IMG.Cuts().size()),
+        reduc.IMG.Cuts().size() > quad.IMG.Cuts().size() && reduc.holds(P, B4));
+
+    // Products of two monomials kept in the cuts where the image has them
+    AuxImage const kept({P}, B4, BIL, setup(QUAD), true);
+    check("  an image that keeps quadratic terms: " +
+              std::to_string(kept.nquad()) + " products in " +
+              std::to_string(kept.IMG.Cuts().size()) + " cuts, " +
+              std::to_string(kept.IMG.Aux().size()) + " auxiliaries for " +
+              std::to_string(quad.IMG.Aux().size()),
+          !kept.thrown && kept.nquad() > 0 && !quad.nquad() &&
+              kept.IMG.Aux().size() < quad.IMG.Aux().size());
+  }
+
+  // The options of an operation in a DAG are those of its next relaxation
+  {
+    mc::FFGraph DAG;
+    auto X = DAG.add_vars(2);
+    FFSP Op;
+    SP const x(0u), y(1u);
+    mc::FFVar F      = Op(sqr(x) * sqr(y) - 2. * x * y + sqr(x) * x * y, X);
+    Op.options.RELAX = {Op.options.AUX};
+    auto const ncuts = [&]()
+    {
+      mc::PolImg<I> IMG;
+      std::vector<POLV> PX{POLV(&IMG, X[0], I(-1., 2.)),
+                           POLV(&IMG, X[1], I(0., 1.5))},
+          PF;
+      DAG.eval(std::vector<mc::FFVar>{F}, PF, X, PX);
+      IMG.generate_cuts(PF);
+      return IMG.Cuts().size();
+    };
+    size_t const n0        = ncuts();
+    Op.options.AUXFORM     = {OPT::QUAD};
+    size_t const n1        = ncuts();
+    Op.options.PSDCUTS     = 1;
+    size_t const n2        = ncuts();
+    Op.options.SQUAD.ORDER = mc::SQuad<>::Options::INC;
+    size_t const n3        = ncuts();
+    Op.options.AUXFORM     = {};
+    Op.options.PSDCUTS     = 0;
+    size_t const n4        = ncuts();
+    check("options changed between two relaxations of an operation: " +
+              std::to_string(n0) + " cuts with MONOM, " + std::to_string(n1) +
+              " with QUAD, " + std::to_string(n2) + " with PSDCUTS, " +
+              std::to_string(n3) + " in increasing order, " +
+              std::to_string(n4) + " with no form (MONOM)",
+          n1 != n0 && n2 > n1 && n4 == n0 && n3 > 0);
   }
 }
 
@@ -1026,6 +1318,7 @@ main()
   check_bounds();
   check_relaxations();
   check_products();
+  check_quadratic();
   check_reval();
   check_lift();
   check_models();
