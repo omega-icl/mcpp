@@ -580,7 +580,7 @@ common.
   monomials, and on triplets too.
 * **Measured**, by linear programming over the cuts.  The six-hump camel function over [-2,2]x[-1,1] (range
   [-1.03, 5.73]): [-38.68, 42.41] with `MONOM` (35 cuts, 6 auxiliary variables), [-11.80, 7.40] with `QUAD` (36, 9),
-  [-11.11, 7.15] with `PSDCUTS = 1` (46, 9).  (x²-y)²+(x-1)² expanded, over [-1.5,1.5]x[-0.5,2]: lower bound -3.88
+  [-11.11, 7.15] with `PSDCUTS = 1` (44, 9).  (x²-y)²+(x-1)² expanded, over [-1.5,1.5]x[-0.5,2]: lower bound -3.88
   with `MONOM`, -2.80 with `QUAD`, -0.73 with `DCCUTS = 1`, 0 with `PSDCUTS = 1`.  Neither form is the tighter in
   general (x²y-xy²+x²y²-xy over [-1,1]²: -2 with `MONOM`, -3 with `QUAD`), and both together are at least as tight
   as each: on two polynomials of degree four in four operands, [-2.55, 0.60] with `MONOM`, [-2.30, 0.68] with
@@ -593,6 +593,20 @@ common.
   inside `assert`: compiled with `-DNDEBUG`, `MatPSD` held as many forms as without, all empty (6 forms and 0 terms
   for 18 on two polynomials in two variables).  The builds of MC++ and CANON do not define `NDEBUG`; a program
   including the headers may.
+* **Fixed: `SQuad::tighten` left out none of the conditions it meant to.**  In the monomial basis, a monomial
+  whose exponents are all even is not negative, and the square of a sum of such monomials says nothing that their
+  signs do not: it was meant to be left out.  The test read `!mon.gcexp() % 2`, which is `(!mon.gcexp()) % 2` --
+  true for the constant monomial alone, never for two monomials -- so that every such condition was kept.  It is
+  now `mon.gcexp() % 2 == 0`; and the squares of the sums of two such monomials are left out with triplets too,
+  where they were kept only because the conditions on triplets were built on them.  The conditions of the six-hump
+  camel function go from 10 to 8 (`(1 + x²)²` and `(1 + y²)²` are gone), those of a form in x², y² and z² with
+  triplets from 34 to 24; none changes in the Chebyshev basis.  The relaxations are the same with fewer cuts: on
+  70 relaxations of `FFSPoly` with `PSDCUTS` (7 sets of polynomials, both bases, 5 settings), the 2340 bounds
+  compared by linear programming are equal to 2e-15, with 1 to 10 fewer cuts in 25 of the 35 in the monomial basis;
+  the bounds of CANON's `MINLPBND` with `PSDQUADCUTS` on 4 models are equal to 9 digits, with fewer cuts in the
+  quadratisations in the monomial basis.  This holds for a relaxation whose variables for such monomials have
+  ranges that are not negative, as those of `FFSPoly` and `MINLPBND` do.  `SQUAD-CHECK.cpp`: 50 checks;
+  `check_squad.py`: 78.
 
 `test/POLYSYMB/FFSPOLY-CHECK.cpp`: 91 checks, the bounds over the cuts by bisection on the feasibility of a small
 simplex method, in agreement with SciPy's; `SQUAD-CHECK.cpp`: 46.  `check_ffspoly.py`: 182 checks.  The notebook

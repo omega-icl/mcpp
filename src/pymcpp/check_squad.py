@@ -125,6 +125,26 @@ def test( QUAD, POLY, kind ):
     low = min( [ low ] + [ SQ.poly( f ).eval( at ) for f in psd ] )
   check( len( psd ) > 0 and low > -1e-9, "%d positive semi-definite cuts, non-negative at random points" % len( psd ) )
 
+  # Monomial basis: the square of a sum of monomials whose exponents are all even is left out, their products
+  # being non-negative; Chebyshev basis: every square is kept
+  evensum = lambda f: all( c > 0 and m1.gcexp() % 2 == 0 and m2.gcexp() % 2 == 0 for ( m1, m2 ), c in f.items() )
+  PT = [ X[0]**4 + X[1]**4 + X[2]**4 + (X[0]*X[1])**2 - (X[1]*X[2])**2 + 2*(X[0]*X[2])**2 ]
+  counts = {}
+  for basis in ( "MONOM", "CHEB" ):
+    PB = [ POLY( p ) for p in PT ]
+    for p in PB: p.convert( getattr( POLY.options, basis ) )
+    for three in ( False, True ):
+      ST = QUAD(); ST.options.BASIS = getattr( ST.options, basis )
+      ST.process( PB, BASIS=ST.options.BASIS )
+      ST.tighten( three )
+      counts[basis,three] = ( len( ST.MatPSD ), sum( evensum( f ) for f in ST.MatPSD ) )
+  check( counts["MONOM",False][1] == 0 and counts["MONOM",True][1] == 0 and 0 < counts["MONOM",False][0] < counts["MONOM",True][0],
+         "monomial basis: %d cuts on pairs and %d with triplets, none the square of a sum of even monomials"
+         % ( counts["MONOM",False][0], counts["MONOM",True][0] ) )
+  check( counts["CHEB",False][0] > counts["MONOM",False][0] and counts["CHEB",True][0] > counts["MONOM",True][0],
+         "Chebyshev basis: %d cuts on pairs and %d with triplets, every square kept"
+         % ( counts["CHEB",False][0], counts["CHEB",True][0] ) )
+
   # Chebyshev basis: polynomials built in that basis in the MC++ module
   POLY.options.BASIS = POLY.options.CHEB
   XC = [ POLY( k ) for k in key ]

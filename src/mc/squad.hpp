@@ -717,7 +717,14 @@ class SQuad
   std::multimap<double, map_SPoly> factorize(map_SQuad const& mat) const;
 
   //! @brief Generate positive semi-definite cuts to tighten the quadratic
-  //! reformulation
+  //! reformulation: for two monomials of the vector whose squares and
+  //! product are in the forms, the squares of their difference and of their
+  //! sum are not negative; with <a>threevar</a>, likewise the squares of the
+  //! four signed sums of three such monomials. In the monomial basis, the
+  //! square of a sum of monomials whose exponents are all even is left out:
+  //! these monomials and their products are not negative, and neither is
+  //! the sum of the products, provided that the variables that stand for
+  //! such monomials in a relaxation have ranges that are not negative
   void tighten(bool const threevar = false);
 
   //! @brief Check quadratic form expressions by comparing with the polynomials
@@ -1013,6 +1020,14 @@ inline void
 SQuad<KEY, COMP>::tighten(bool const threevar)
 {
   _MatPSD.clear();
+
+  // A monomial that is not negative whatever its variables: in the monomial
+  // basis, one whose exponents are all even -- the constant monomial too.
+  // The square of a sum of such monomials is left out: the monomials and
+  // their products are not negative, and neither is the sum of the products
+  auto const nonneg = [this](t_SMon const& mon)
+  { return options.BASIS == Options::MONOM && mon.gcexp() % 2 == 0; };
+
   auto itmon1 = _SetMon.cbegin();
   for (; itmon1 != _SetMon.cend(); ++itmon1)
   {
@@ -1027,62 +1042,58 @@ SQuad<KEY, COMP>::tighten(bool const threevar)
           !_find(&*itmon2, &*itmon2))
         continue;
 
-      // add positive-definite cuts
-      unsigned pos = _MatPSD.size();
-      _MatPSD.push_back(map_SQuad());
-      auto& mat1 = _MatPSD.back();
+      // squares of the difference and of the sum of the two monomials
+      map_SQuad diff12, sum12;
       [[maybe_unused]] bool const ins1 =
-          _insert(mat1, &*itmon1, &*itmon1, 1.) &&
-          _insert(mat1, &*itmon2, &*itmon2, 1.) &&
-          _insert(mat1, &*itmon1, &*itmon2, -2.);
+          _insert(diff12, &*itmon1, &*itmon1, 1.) &&
+          _insert(diff12, &*itmon2, &*itmon2, 1.) &&
+          _insert(diff12, &*itmon1, &*itmon2, -2.);
       assert(ins1);
-      if (!threevar && options.BASIS == Options::MONOM &&
-          !itmon1->gcexp() % 2 && !itmon2->gcexp() % 2)
-        continue;
-      _MatPSD.push_back(map_SQuad());
-      auto& mat2 = _MatPSD.back();
       [[maybe_unused]] bool const ins2 =
-          _insert(mat2, &*itmon1, &*itmon1, 1.) &&
-          _insert(mat2, &*itmon2, &*itmon2, 1.) &&
-          _insert(mat2, &*itmon1, &*itmon2, 2.);
+          _insert(sum12, &*itmon1, &*itmon1, 1.) &&
+          _insert(sum12, &*itmon2, &*itmon2, 1.) &&
+          _insert(sum12, &*itmon1, &*itmon2, 2.);
       assert(ins2);
+
+      // add positive-definite cuts
+      bool const nonneg12 = nonneg(*itmon1) && nonneg(*itmon2);
+      _MatPSD.push_back(diff12);
+      if (!nonneg12) _MatPSD.push_back(sum12);
 
       if (!threevar) continue;
       auto itmon3 = itmon2;
       for (++itmon3; itmon3 != _SetMon.cend(); ++itmon3)
       {
-        // check square monomial *itmon2 and cross-term *itmon1.*itmon2
-        // participating
+        // check square monomial *itmon3 and cross-terms *itmon1.*itmon3 and
+        // *itmon2.*itmon3 participating
         if ((itmon1->tord && !_find(&*itmon1, &*itmon3)) ||
             !_find(&*itmon2, &*itmon3) || !_find(&*itmon3, &*itmon3))
           continue;
 
-        // add positive-definite cuts
-        _MatPSD.push_back(_MatPSD[pos]);
+        // add positive-definite cuts: squares of the four signed sums
+        _MatPSD.push_back(diff12);
         auto& mat3 = _MatPSD.back();
         [[maybe_unused]] bool const ins3 =
             _insert(mat3, &*itmon3, &*itmon3, 1.) &&
             _insert(mat3, &*itmon1, &*itmon3, -2.) &&
             _insert(mat3, &*itmon2, &*itmon3, 2.);
         assert(ins3);
-        _MatPSD.push_back(_MatPSD[pos]);
+        _MatPSD.push_back(diff12);
         auto& mat4 = _MatPSD.back();
         [[maybe_unused]] bool const ins4 =
             _insert(mat4, &*itmon3, &*itmon3, 1.) &&
             _insert(mat4, &*itmon1, &*itmon3, 2.) &&
             _insert(mat4, &*itmon2, &*itmon3, -2.);
         assert(ins4);
-        _MatPSD.push_back(_MatPSD[pos + 1]);
+        _MatPSD.push_back(sum12);
         auto& mat5 = _MatPSD.back();
         [[maybe_unused]] bool const ins5 =
             _insert(mat5, &*itmon3, &*itmon3, 1.) &&
             _insert(mat5, &*itmon1, &*itmon3, -2.) &&
             _insert(mat5, &*itmon2, &*itmon3, -2.);
         assert(ins5);
-        if (options.BASIS == Options::MONOM && !itmon1->gcexp() % 2 &&
-            !itmon2->gcexp() % 2 && !itmon3->gcexp() % 2)
-          continue;
-        _MatPSD.push_back(_MatPSD[pos + 1]);
+        if (nonneg12 && nonneg(*itmon3)) continue;
+        _MatPSD.push_back(sum12);
         auto& mat6 = _MatPSD.back();
         [[maybe_unused]] bool const ins6 =
             _insert(mat6, &*itmon3, &*itmon3, 1.) &&

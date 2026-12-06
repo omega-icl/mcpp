@@ -193,7 +193,9 @@ bind_squad(py::module_& m, char const* name, char const* poly, char const* doc)
           "tighten", [](SQ& self, bool const threevar)
           { self.tighten(threevar); }, py::arg("threevar") = false,
           "generate positive semi-definite cuts (MatPSD), on pairs of "
-          "monomials, or triplets if threevar")
+          "monomials, or triplets if threevar; in the monomial basis, "
+          "without the square of a sum of monomials whose exponents are all "
+          "even, which their signs imply")
       .def(
           "reset", [](SQ& self) { self.reset(); },
           "erase the quadratic forms and monomials")

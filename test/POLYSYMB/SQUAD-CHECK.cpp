@@ -499,6 +499,68 @@ main()
                  "points");
   }
 
+  // Positive semi-definite conditions of monomials that are not negative: in
+  // the monomial basis the square of a sum of monomials with even exponents
+  // only is implied by their signs, and left out; in the Chebyshev basis
+  // every square is kept
+  {
+    std::vector<t_SPoly> X(3);
+    for (unsigned i = 0; i < 3; ++i) X[i].var(i);
+    // the six-hump camel function: monomials 1, x, y, x^2, y^2, x^4
+    std::vector<t_SPoly> const PC({4. * sqr(X[0]) - 2.1 * pow(X[0], 4) +
+                                   pow(X[0], 6) / 3. + X[0] * X[1] -
+                                   4. * sqr(X[1]) + 4. * pow(X[1], 4)});
+    // a quadratic form in x^2, y^2 and z^2
+    std::vector<t_SPoly> const PT({pow(X[0], 4) + pow(X[1], 4) + pow(X[2], 4) +
+                                   sqr(X[0] * X[1]) - sqr(X[1] * X[2]) +
+                                   2. * sqr(X[0] * X[2])});
+    // numbers of conditions, of squares of a sum of two monomials whose
+    // exponents are all even, and of three
+    struct Count
+    {
+      size_t all = 0, sum2 = 0, sum3 = 0;
+    };
+    auto const count =
+        [](std::vector<t_SPoly> P, int const basis, bool const three)
+    {
+      for (auto& p : P) p.convert(basis);
+      t_SQuad SQF;
+      SQF.options.BASIS = basis;
+      SQF.process(P.size(), P.data(), &t_SPoly::mapmon, basis);
+      SQF.tighten(three);
+      Count n;
+      n.all = SQF.MatPSD().size();
+      for (auto const& mat : SQF.MatPSD())
+      {
+        bool sum = true;
+        for (auto const& [ijmon, coef] : mat)
+          if (coef < 0. || ijmon.first->gcexp() % 2 ||
+              ijmon.second->gcexp() % 2)
+            sum = false;
+        if (sum) ++(mat.size() > 3 ? n.sum3 : n.sum2);
+      }
+      return n;
+    };
+    int const MONOM = t_SQuad::Options::MONOM, CHEB = t_SQuad::Options::CHEB;
+    Count const m2 = count(PC, MONOM, false), c2 = count(PC, CHEB, false),
+                m3 = count(PT, MONOM, true), c3 = count(PT, CHEB, true);
+    CHECK(m2.all > 0 && m2.sum2 == 0,
+          "monomial basis, pairs: "
+              << m2.all << " conditions, " << m2.sum2
+              << " the square of a sum of two monomials with even exponents "
+                 "only");
+    CHECK(c2.all > m2.all && c2.all % 2 == 0,
+          "Chebyshev basis, pairs: " << c2.all
+                                     << " conditions, both squares of every "
+                                        "pair");
+    CHECK(m3.all > 0 && m3.sum3 == 0 && m3.sum2 == 0,
+          "monomial basis, triplets: "
+              << m3.all << " conditions, " << m3.sum2 + m3.sum3
+              << " the square of a sum of two or three such monomials");
+    CHECK(c3.all > m3.all,
+          "Chebyshev basis, triplets: " << c3.all << " conditions");
+  }
+
   std::cout << "\n" << nok << " passed, " << nfail << " failed" << std::endl;
   return nfail ? 1 : 0;
 }
