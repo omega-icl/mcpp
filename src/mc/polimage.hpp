@@ -2538,6 +2538,7 @@ class PolImg
       SANDWICH_RTOL   = 1e-3;
       SANDWICH_MAXCUT = 5;
       SANDWICH_RULE   = MAXERR;
+      SANDWICH_ADDBKPT = false;
       FRACTIONAL_ATOL = FRACTIONAL_RTOL = DBL_EPSILON;
       BREAKPOINT_TYPE                   = BIN;
       BREAKPOINT_ATOL = BREAKPOINT_RTOL = 1e-5;
@@ -2558,6 +2559,7 @@ class PolImg
       SANDWICH_RTOL   = options.SANDWICH_RTOL;
       SANDWICH_MAXCUT = options.SANDWICH_MAXCUT;
       SANDWICH_RULE   = options.SANDWICH_RULE;
+      SANDWICH_ADDBKPT = options.SANDWICH_ADDBKPT;
       FRACTIONAL_ATOL = options.FRACTIONAL_ATOL;
       FRACTIONAL_RTOL = options.FRACTIONAL_RTOL;
       BREAKPOINT_TYPE = options.BREAKPOINT_TYPE;
@@ -2621,6 +2623,16 @@ class PolImg
     //! @brief Whether or not to retain quadratic terms (i.e. square, bilinear)
     //! in polyhedral relaxation - Default: false
     bool ALLOW_QUAD;
+    //! @brief Whether the linearization cuts at the breakpoints of a variable
+    //! are added to those of the outer-approximation of a univariate term
+    //! over its range. Otherwise they come first and count in
+    //! SANDWICH_MAXCUT, so that breakpoints take the place of the points of
+    //! SANDWICH_RULE until they outnumber them: a relaxation refined with
+    //! more breakpoints then need not be tighter on the convex side of a
+    //! term. With this option the cuts only accumulate, at the price of up
+    //! to SANDWICH_MAXCUT-2 more cuts for each term - Default: false.
+    //! (Declared here, where it does not move the other options)
+    bool SANDWICH_ADDBKPT;
     //! @brief Whether or not to retain nonlinear terms in polyhedral relaxation
     //! - Default: {}
     std::set<FFOp::TYPE> ALLOW_NLIN;
@@ -4049,6 +4061,9 @@ PolImg<T>::add_sandwich_cuts(FFOp* pOp, const PolVar<T>& X, const double& XL,
 {
   t_OA OA;
   unsigned NBCUTS = 0;
+  // Breakpoints of X in the range, and points of the linearization cuts
+  // (options.SANDWICH_ADDBKPT)
+  std::vector<double> XBKPT, XLIN;
 
   switch (options.BREAKPOINT_TYPE)
   {
@@ -4067,7 +4082,11 @@ PolImg<T>::add_sandwich_cuts(FFOp* pOp, const PolVar<T>& X, const double& XL,
         XKNOT.push_back(*it);
       XKNOT.push_back(XU);
       const unsigned NKNOTS = XKNOT.size();
-      if (NKNOTS > 2)
+      // Cuts at the breakpoints after those over the range, which are made
+      // as without breakpoints
+      if (NKNOTS > 2 && options.SANDWICH_ADDBKPT)
+        XBKPT.assign(XKNOT.begin() + 1, XKNOT.end() - 1);
+      else if (NKNOTS > 2)
       {
         for (; NBCUTS < NKNOTS; NBCUTS++)
         {
@@ -4096,6 +4115,7 @@ PolImg<T>::add_sandwich_cuts(FFOp* pOp, const PolVar<T>& X, const double& XL,
       add_linearization_cut(pOp, XU, X, XL, XU, Y, YL, YU, sense, f, rpar,
                             ipar);
       NBCUTS += 2;
+      if (!XBKPT.empty()) XLIN = {XL, XU};
       std::pair<double, double> worst = _distmax(f, XL, XU, rpar, ipar);
       OA.push(OAsub(XL, XU, worst.first, worst.second));
 #ifdef MC__POLIMG_DEBUG_SANDWICH
@@ -4121,6 +4141,7 @@ PolImg<T>::add_sandwich_cuts(FFOp* pOp, const PolVar<T>& X, const double& XL,
     add_linearization_cut(pOp, OA.top().xM(), X, OA.top().xL(), OA.top().xU(),
                           Y, YL, YU, sense, f, rpar, ipar);
     NBCUTS++;
+    if (!XBKPT.empty()) XLIN.push_back(OA.top().xM());
     std::pair<double, double> worst =
         _distmax(f, OA.top().xL(), OA.top().xM(), rpar, ipar);
     OA.push(OAsub(OA.top().xL(), OA.top().xM(), worst.first, worst.second));
@@ -4146,6 +4167,22 @@ PolImg<T>::add_sandwich_cuts(FFOp* pOp, const PolVar<T>& X, const double& XL,
 #ifdef MC__POLIMG_DEBUG_SANDWICH
   std::cerr << "NBCUTS: " << NBCUTS << std::endl;
 #endif
+
+  // OA cuts @breakpoints, where there is none yet
+  for (double const xbkpt : XBKPT)
+  {
+    bool isnew = true;
+    for (double const xlin : XLIN)
+      if (mc::isequal(xbkpt, xlin, options.BREAKPOINT_ATOL,
+                      options.BREAKPOINT_RTOL))
+      {
+        isnew = false;
+        break;
+      }
+    if (isnew)
+      add_linearization_cut(pOp, xbkpt, X, XL, XU, Y, YL, YU, sense, f, rpar,
+                            ipar);
+  }
 }
 
 template <typename T>

@@ -910,6 +910,73 @@ check_variables()
     }
   }
 
+  // Linearization cuts of the convex side of a univariate term with
+  // breakpoints: they take the place of those of the sandwich rule within
+  // SANDWICH_MAXCUT, or are added to them (SANDWICH_ADDBKPT)
+  {
+    I const rng(-1.5, 2.);
+    // points of the tangents of x^2: cuts z - 2 x0 x >= -x0^2
+    auto const tangents =
+        [&](std::vector<double> const& bkpts, bool const add, size_t& ncut)
+    {
+      mc::FFGraph DAG;
+      std::vector<FV> X = DAG.add_vars(1), F{mc::sqr(X[0])};
+      IMG img;
+      img.options.SANDWICH_ADDBKPT = add;
+      std::vector<POLV> PX{POLV(&img, X[0], rng)}, PF;
+      for (double const b : bkpts) PX[0].add_breakpt(b);
+      DAG.eval(F, PF, X, PX);
+      img.generate_cuts(PF);
+      ncut = img.Cuts().size();
+      std::set<double> pts;
+      for (auto const* cut : img.Cuts())
+      {
+        if (cut->type() != CUT::GE || cut->nvar() != 2) continue;
+        for (int k : {0, 1})
+        {
+          double const az = cut->coef()[k], ax = cut->coef()[1 - k];
+          if (key(cut->var()[k]) != key(PF[0]) || az <= 0.) continue;
+          double const x0 = -ax / (2. * az);
+          if (std::fabs(cut->rhs() / az + x0 * x0) < 1e-9 * (1. + x0 * x0))
+            pts.insert(x0);
+        }
+      }
+      return pts;
+    };
+    auto const holds = [](std::set<double> const& A, std::set<double> const& B)
+    {
+      for (double const b : B)
+      {
+        bool found = false;
+        for (double const a : A) found = found || std::fabs(a - b) < 1e-9;
+        if (!found) return false;
+      }
+      return true;
+    };
+    size_t n0, n1, n2, m1, m2, md;
+    std::set<double> const B1{-1.25}, B2{-1.25, -1.075};
+    auto const T0 = tangents({}, false, n0), R1 = tangents({-1.25}, false, n1),
+               R2 = tangents({-1.25, -1.075}, false, n2),
+               A1 = tangents({-1.25}, true, m1),
+               A2 = tangents({-1.25, -1.075}, true, m2),
+               // a breakpoint where the sandwich rule has a cut already
+        AD = tangents({0.25}, true, md);
+    std::ostringstream what;
+    what << "tangents of a square with one and two breakpoints: " << R1.size()
+         << " and " << R2.size() << " by default, as without breakpoints ("
+         << T0.size() << "), which they displace; " << A1.size() << " and "
+         << A2.size()
+         << " with SANDWICH_ADDBKPT, those without breakpoints among them";
+    check(what.str(), !IMG().options.SANDWICH_ADDBKPT && T0.size() == 5 &&
+                          R1.size() == 5 && R2.size() == 5 && holds(R1, B1) &&
+                          holds(R2, B2) && !holds(R1, T0) && !holds(R2, T0) &&
+                          A1.size() == 6 && A2.size() == 7 && holds(A1, T0) &&
+                          holds(A1, B1) && holds(A2, A1) && holds(A2, B2) &&
+                          m1 == n1 + 1 && m2 == n2 + 2);
+    check("  a breakpoint at a point of the sandwich rule adds no cut",
+          AD.size() == T0.size() && holds(AD, T0));
+  }
+
   // Variables of the monomials made by the program: variables of a DAG,
   // which keep their breakpoints from an image to the next
   {

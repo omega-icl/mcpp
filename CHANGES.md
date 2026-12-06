@@ -696,6 +696,27 @@ an expression tree of its map in an image of its own; CANON inserts the monomial
 `test/POLYSYMB/SPOLYREL-CHECK.cpp`: 98 checks (31 new).  `FFSPoly<I>` changes size (1600 to 1216 bytes); the ABI
 record for 5.2 on linux-x86_64 is updated.
 
+### PolImg: the cuts at breakpoints can be added to those of the sandwich rule
+
+The outer approximation of the convex side of a univariate term has at most `SANDWICH_MAXCUT` linearization cuts.
+With breakpoints on the operand, the cuts at the ends and at the breakpoints come first and count in that number:
+the points of `SANDWICH_RULE` only fill what is left, so that up to `SANDWICH_MAXCUT`-2 breakpoints displace them
+without adding a cut.  A relaxation refined with more breakpoints can then be looser on that side -- the piecewise
+cuts of the other side and of the products only tighten.  Seen in CANON on `x^2*y^2 - x^2 - y^2 + (x^4+y^4)/2`: the
+bound went from -0.9375 to -1.0078 at the second refinement, below the bound without breakpoints (-1), the
+tangents of `x^2` over [-1.5,2] having moved from {-1.5, -0.625, 0.25, 1.125, 2} to {-1.5, -1.25, -1.075, 0.4625,
+2}.  The relaxations are valid throughout.
+
+* **`PolImg::Options::SANDWICH_ADDBKPT`** (off by default: nothing changes without it): the cuts over the range are
+  made as without breakpoints, then one is added at each breakpoint where there is none yet.  The cuts only
+  accumulate from a refinement to the next, at the price of up to `SANDWICH_MAXCUT`-2 more cuts for each term --
+  rows in two variables of the image, no variable and no binary.  In Python, `PolImg.Options.SANDWICH_ADDBKPT`.
+  With it the sequence above is -1, -1, -0.625, -0.625, -0.547, -0.531, -0.531, with 252 cuts after six
+  refinements for 240.  The option is declared where `PolImg::Options` had room: the size of the class and the
+  offsets of its other options are unchanged.
+
+`test/POLYSYMB/SPOLYREL-CHECK.cpp`: 100 checks (2 new).
+
 ### Taylor and Chebyshev models: the move constructor of a variable
 
 The move constructor of `mc::PolyVar`, the base of the variables of the dense Taylor and Chebyshev models (`TVar`,

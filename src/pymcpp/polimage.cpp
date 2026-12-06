@@ -1117,6 +1117,17 @@ points in the sandwich algorithm: BISECT (interval bisection) or
 MAXERR (subdivide at the maximum-error point).
 Default is SANDWICH_TYPE.MAXERR.
 )doc")
+      .def_readwrite("SANDWICH_ADDBKPT", &PI::Options::SANDWICH_ADDBKPT,
+                     R"doc(
+bool: Whether the linearization cuts at the breakpoints of a variable
+are added to those of the sandwich algorithm over its range. Otherwise
+they come first and count in SANDWICH_MAXCUT, so that breakpoints take
+the place of the points of SANDWICH_RULE until they outnumber them, and
+a relaxation refined with more breakpoints need not be tighter on the
+convex side of a term. With this option the cuts only accumulate, at
+the price of up to SANDWICH_MAXCUT-2 more cuts for each term.
+Default is False.
+)doc")
       .def_readwrite("FRACTIONAL_ATOL", &PI::Options::FRACTIONAL_ATOL, R"doc(
 float: Absolute tolerance to prevent division by zero when relaxing
 fractional terms. Default is machine epsilon (about 2.2e-16).
