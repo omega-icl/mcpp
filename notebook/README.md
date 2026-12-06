@@ -35,10 +35,6 @@ of its own -- introduce one operation or one family each:
 | `ffspoly` | sparse polynomials: built with `SPoly`, their range bounded with `SPolyBnd`, inserted in a DAG as one operation with `FFSPoly` and relaxed through their monomials, as quadratic forms or from their Bernstein form |
 | `ffann` | a multilayer perceptron with ReLU activations read from ONNX as an `ANNFit`, trained with Adam on the loss and gradient of the DAG (`FFANNFit`), then used as an `ANN` in a DAG (`FFANN`): values, derivatives, bounds and relaxations |
 | `ffkan` | the same steps for a Kolmogorov-Arnold network with piecewise-linear edges: `KANFit`, `FFKANFit`, `KAN`, `FFKAN` |
-| `ocbase` | partial derivatives and integrals as symbolic operations with `FFPartial` and `FFIntegral` |
-
-`joss_paper` reproduces the listings, the numbers and the figure of the paper describing the library, and runs in
-Colab with no installation; `MCpp_JOSS_3D_notebook_v2` is an earlier version of it for pymcpp 5.1.0.
 
 `ffann` and `ffkan` need PyTorch, for its Adam optimizer; `ffann` also needs the `onnx` and `onnxscript`
 packages, with which PyTorch exports the network, and writes the file `peaks_mlp.onnx` in this folder. Both, and
