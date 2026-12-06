@@ -54,7 +54,7 @@ The bounding arithmetics, each a header that can be used on its own or through t
 | Polyhedral relaxations | linear relaxations for use in LP/MILP solvers |
 | Superposition relaxations | relaxation via separable estimators |
 
-A range of Python scripts and notebooks in `notebook/` illustrate these capabilities.  The companion notebook
+A range of Jupyter notebooks in `notebook/` illustrate these capabilities.  The companion notebook
 [`notebook/joss_paper.ipynb`](notebook/joss_paper.ipynb) reproduces every listing in the JOSS paper and runs in
 the browser with no installation: [open it in Colab](https://colab.research.google.com/github/omega-icl/mcpp/blob/version-5/notebook/joss_paper.ipynb).
 
@@ -76,7 +76,7 @@ src/mc/              the MC++ headers (header-only library)
 src/3rdparty/        bundled third-party headers (FADBAD++, used only with MC__USE_FADBAD)
 src/pymcpp/          the Python binders (PyMC++, module `pymcpp`)
 test/                C++ test and example programs
-notebook/            Python scripts and Jupyter notebooks
+notebook/            Jupyter notebooks
 ```
 
 ## Contacts

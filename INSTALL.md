@@ -95,7 +95,7 @@ cmake --install build --prefix <prefix>
 ```
 
 installs the headers in `<prefix>/include`, the `pymcpp` module and its `.pyi` stub in `<prefix>/lib`, and the
-notebooks and scripts in `<prefix>/notebook`.  Then, with `<prefix>/lib` on the Python path:
+notebooks in `<prefix>/notebook`.  Then, with `<prefix>/lib` on the Python path:
 
 ```python
 import pymcpp

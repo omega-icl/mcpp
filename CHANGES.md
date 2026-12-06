@@ -599,6 +599,33 @@ simplex method, in agreement with SciPy's; `SQUAD-CHECK.cpp`: 46.  `check_ffspol
 `notebook/tutorial_spoly.ipynb` is renamed `notebook/ffspoly.ipynb`, with a section on the quadratic forms.
 `FFSPoly<I>` changes size (1408 to 1600 bytes); the ABI record for 5.2 on linux-x86_64 is updated.
 
+### Notebooks: `ffann`, `ffkan`, the scripts as notebooks, `polimage` with SciPy
+
+* **`notebook/ffann.ipynb`** replaces `ann.ipynb`, `tutorial_ann.ipynb` and `tutorial_nn.ipynb`.  It is
+  `tutorial_ann` -- data, an `ANNFit` read from ONNX in a DAG, Adam on the loss and gradient of the DAG, an `ANN`
+  from the trained weights, `FFANN` in a DAG -- for a network with ReLU activations.  The ONNX file is written by
+  PyTorch's current exporter (`dynamo=True`), with the weights kept in the file (`external_data=False`:
+  `ANNFit.read_data` does not read weights stored beside the file, the default of that exporter); the TorchScript
+  exporter, deprecated since PyTorch 2.9, is no longer called.  The exporter needs the `onnxscript` package, added
+  to `notebook/pyproject.toml`; without it the notebook writes the graph with the `onnx` package.
+* **`notebook/ffkan.ipynb`** (new): the same five steps for a Kolmogorov-Arnold network with piecewise-linear
+  edges -- a `KANFit` 2-8-8-1 with 7 ReLU terms an edge (2024 parameters) started from `KANFit.initial`, in a DAG
+  with `FFKANFit` and its adjoint; the loss and gradient checked against the same network written in PyTorch
+  (4e-16); Adam; a `KAN` from the trained parameters, its edges drawn; `FFKAN` in a DAG, with derivatives, interval
+  bounds and McCormick relaxations.
+* **`notebook/polimage.ipynb`**: the linear programs over the cuts are solved with `scipy.optimize.linprog` in
+  place of Gurobi; the relaxation is drawn from above as well as from below.
+* **The scripts of `notebook/` are notebooks**: `ffcustom`, `fflin`, `slift` and `dag_incidence` (the last without
+  its command line), with the code of the scripts and a few lines of text.  `ffunc.py` and `tutorial_ann.py` were
+  exports of notebooks, and `generate_relaxations_3d.py` and `generate_relaxations_3d2.py` drew the figure of
+  `joss_paper.ipynb` (and saved it for the paper): removed.
+* **Removed**: `ann.ipynb`, `tutorial_nn.ipynb`, `tutorial_ann.ipynb`, the eight scripts, `peak_ReLU_20L2.pt`
+  (read by `ann.ipynb`; `test/ML` has its own) and `polimage.lp` (written by Gurobi).  The networks
+  `test/ML/ackley2d_*.pt` that `tutorial_nn.ipynb` read stay, for `test/ML/sim_NN.cpp`.
+* `notebook/README.md` lists the notebooks, what each shows and what it needs; `docs/tutorials.rst`,
+  `README_PYPI.md` (which linked a `sim_NN.ipynb` that does not exist), `README.md`, `INSTALL.md` and the
+  installation of the notebooks in `CMakeLists.txt` follow.
+
 ### Taylor and Chebyshev models: the move constructor of a variable
 
 The move constructor of `mc::PolyVar`, the base of the variables of the dense Taylor and Chebyshev models (`TVar`,

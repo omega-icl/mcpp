@@ -19,5 +19,6 @@ repository.
    notebooks/supmodel
    notebooks/polimage
    notebooks/ellimage
-   notebooks/ann
    notebooks/ffspoly
+   notebooks/ffann
+   notebooks/ffkan

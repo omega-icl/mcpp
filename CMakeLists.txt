@@ -566,7 +566,7 @@ endif()
 
 # Direct CMake installs default to: ${CMAKE_INSTALL_PREFIX}/include   for MC++
 # headers ${CMAKE_INSTALL_PREFIX}/lib       for the compiled pymcpp extension
-# module ${CMAKE_INSTALL_PREFIX}/notebook  for notebooks and Python scripts
+# module ${CMAKE_INSTALL_PREFIX}/notebook  for notebooks
 #
 # For wheel builds with scikit-build-core, override PYMCPP_INSTALL_DIR with
 # -DPYMCPP_INSTALL_DIR=. and select only the python_modules component.
@@ -575,7 +575,7 @@ set(PYMCPP_INSTALL_DIR
     CACHE STRING "Installation directory for pymcpp module")
 set(MCPP_NOTEBOOK_INSTALL_DIR
     "notebook"
-    CACHE STRING "Installation directory for notebooks and Python scripts")
+    CACHE STRING "Installation directory for notebooks")
 
 # Display the computed installation path for user confirmation
 message(STATUS "--------------------------------------------------------")
@@ -674,16 +674,14 @@ if(_pymcpp_stubs_ok)
     COMPONENT python_modules)
 endif()
 
-# Install notebooks and Python scripts, if the notebook/ directory exists.
+# Install notebooks, if the notebook/ directory exists.
 install(
   DIRECTORY notebook/
   DESTINATION ${MCPP_NOTEBOOK_INSTALL_DIR}
   COMPONENT notebooks
   OPTIONAL FILES_MATCHING
   PATTERN "*.ipynb"
-  PATTERN "*.py"
   PATTERN "*.md"
-  PATTERN "*.pt"
   PATTERN "*.toml"
   PATTERN "*.lock"
   PATTERN "*.python-version")
@@ -714,7 +712,7 @@ endif()
 #      INSTALL.md's "Releasing" states: a class shared with dependent modules may not change within a minor;
 #   3. the Python checks (src/pymcpp/check_*.py) pass against the built pymcpp;
 #   4. Doxygen produces the pages with no warning (WARN_AS_ERROR), when Doxygen is installed.
-# The example scripts in notebook/ are not part of the gate: they print rather than assert, so a reviewer of the
+# The notebooks in notebook/ are not part of the gate: they print rather than assert, so a reviewer of the
 # output, not the exit status, is what they need.  (2026-10-29)
 # A script exits non-zero when one of its checks fails, which stops the target.  (2026-10-26)
 find_package(Doxygen QUIET)

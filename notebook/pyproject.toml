@@ -8,6 +8,7 @@ dependencies = [
     "graphviz>=0.21",
     "matplotlib>=3.11.0",
     "onnx>=1.23.2",
+    "onnxscript>=0.5",
     "scipy>=1.17.1",
     "torch>=2.11",
     "torchaudio>=2.11.0",

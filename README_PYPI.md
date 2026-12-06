@@ -113,11 +113,10 @@ folder, one per module:
   relaxations, ellipsoidal enclosures;
 * [ffspoly](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffspoly.ipynb) -- sparse
   polynomials: building them, bounding their range, inserting them in a graph as one operation;
-* [ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ann.ipynb),
-  [tutorial_ann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/tutorial_ann.ipynb),
-  [sim_NN](https://github.com/omega-icl/mcpp/blob/version-5/notebook/sim_NN.ipynb) -- neural networks in a
-  graph: a multilayer perceptron as an operation, training one on the graph, and simulating Kolmogorov-Arnold
-  and dense surrogates of a test function.
+* [ffann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffann.ipynb),
+  [ffkan](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffkan.ipynb) -- neural networks in a
+  graph: a multilayer perceptron and a Kolmogorov-Arnold network trained on the graph, then used as an operation
+  with values, derivatives, bounds and relaxations.
 
 [joss_paper](https://github.com/omega-icl/mcpp/blob/version-5/notebook/joss_paper.ipynb) gathers the listings of
 the paper describing the library, and
