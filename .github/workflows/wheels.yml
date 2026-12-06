@@ -79,6 +79,13 @@ jobs:
           # CPython does not search PATH for extension-module dependencies,
           # and both the post-build stubgen and the wheel test import the
           # module before delvewheel has vendored the DLL.
+          # SKBUILD_BUILD_DIR keeps the CMake build tree in build/<wheel tag>
+          # of the checkout. By default scikit-build-core builds in a
+          # temporary directory that it deletes once the wheel is made, and
+          # on the runner a process started by the build can still hold that
+          # directory: the deletion then fails the wheel (PermissionError,
+          # WinError 32 on <tmp>\build) although the module was compiled,
+          # stubbed and installed. A build tree that is kept is never deleted.
           CIBW_BEFORE_ALL_WINDOWS: >
             vcpkg install --triplet x64-windows boost-interval &&
             curl -sSL -o C:/openblas.zip https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.28/OpenBLAS-0.3.28-x64.zip &&
@@ -88,6 +95,7 @@ jobs:
             mkdir C:\armadillo && tar -xf C:/arma.tar.xz -C C:/armadillo --strip-components=1
           CIBW_ENVIRONMENT_WINDOWS: >
             CMAKE_ARGS="-T ClangCL -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows -DARMADILLO_INCLUDE_DIR=C:/armadillo/include -DBLAS_LIBRARIES=C:/openblas/libopenblas.lib -DLAPACK_LIBRARIES=C:/openblas/libopenblas.lib"
+            SKBUILD_BUILD_DIR="build/{wheel_tag}"
           CIBW_BEFORE_BUILD_WINDOWS: pip install delvewheel
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: >
             delvewheel repair --add-path C:/openblas/bin -w {dest_dir} {wheel}
