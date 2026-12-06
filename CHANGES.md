@@ -640,6 +640,62 @@ simplex method, in agreement with SciPy's; `SQUAD-CHECK.cpp`: 46.  `check_ffspol
   `README_PYPI.md` (which linked a `sim_NN.ipynb` that does not exist), `README.md`, `INSTALL.md` and the
   installation of the notebooks in `CMakeLists.txt` follow.
 
+### SPolyBnd, PolImg: the variables of monomials in an image without a DAG
+
+The relaxation of a polynomial through its monomials needed a DAG for one step: the variables of the monomials,
+with the cuts of the powers or Chebyshev polynomials of the variables and of their products.  `FFSPoly` evaluated
+an expression tree of its map in an image of its own; CANON inserts the monomials in the DAG of the model.
+
+* **`PolImg::append_cuts_IPOW`, `append_cuts_CHEB`**: the cuts of `x^k` and `T_k(x)` for a variable of the image
+  -- of a DAG, auxiliary, or a constant -- beside `append_cuts_TIMES`, `append_cuts_SQR` and `append_cuts_PROD`.
+  They are the cuts of the DAG operations (`_add_cuts_IPOW` and `_add_cuts_CHEB` are split as those of a product
+  and of a square already were): identical on 25 cases, 181 cuts.  They are linear whatever `options.ALLOW_NLIN`,
+  which leaves an operation of a DAG to a solver: without an operation, nothing names the function.
+* **`SPolyBnd::add_monomial_variables`** (static; for a coefficient map or a set of monomials): appends to an image
+  the variables of the monomials, from the polyhedral variables of the variables, and fills the map that
+  `add_monomial_cuts` and `add_quadratic_cuts` take.  A basis function is a power, or a Chebyshev polynomial: with
+  the cuts of `append_cuts_CHEB` for a variable that ranges over [-1,1], by the recurrence for another -- variable
+  by variable.  Products are chains with an auxiliary variable for each partial product, or multilinear terms where
+  the ranges are centred (`product`).  Basis functions and partial products are entered in the map under their own
+  monomials, so that polynomials given one after the other share them.  With `relax` off, the monomials of order
+  two or more are auxiliary variables with their ranges and no cut, for the equalities of quadratic forms to
+  define.  `SPolyBnd::monomial_range` is that range: the product of the ranges of the basis functions, a Chebyshev
+  polynomial of a variable within [-1,1] with its own range rather than the bound of the recurrence.
+* **The program can make the variables of the monomials**: a last argument `newvar(mon, range)` of
+  `add_monomial_variables` returns the variable of a monomial of order two or more -- basis functions and partial
+  products included -- in place of an auxiliary variable.  An auxiliary variable lasts as long as the cuts of the
+  image and holds no breakpoints (`PolVar::add_breakpt` needs a variable of a DAG); a program that refines its
+  relaxation with breakpoints on the monomials gives them free variables of a DAG this way, which keep their
+  breakpoints from an image to the next.  Same cuts as with auxiliary variables; a variable made in another image
+  is refused (`Exceptions::IMAGE`).  By MIP on three polynomials with products of squares, five refinements at the
+  point of the relaxation: the bounds stay valid, and rise further with the breakpoints on the monomials than on
+  the variables alone (-0.99 to -0.18 for one of minimum -0.001; no change for a polynomial without such products).
+* **`FFSPoly`: the relaxation AUX is these calls.**  `_cuts_AUX` calls `add_monomial_variables`, then
+  `add_monomial_cuts` and `add_quadratic_cuts`; no expression tree is evaluated for it (the tree stays for the
+  backward propagation).  `SPolyMap::monomials` and its dictionary are removed.  Three things change with it.  The
+  Chebyshev polynomials were expanded for all the operands as soon as one at a power above one did not range over
+  [-1,1]; the choice is now made operand by operand.  An expanded polynomial of an operand within [-1,1] has the
+  range of the Chebyshev polynomial.  And with both forms of `AUXFORM`, the vector of monomials of the quadratic
+  forms takes the basis functions and the partial products of the form MONOM, with their cuts, where it only took
+  its monomials.  By LP on 196 relaxations (14 sets of polynomials and boxes, both bases, 7 settings of the forms),
+  6048 bounds of the results over the box and with the operands at a point: none looser (1.4e-14), 362 tighter, by
+  up to 3.0; the form QUAD alone and the form MONOM in the monomial basis are unchanged; all the pointwise bounds
+  hold the values of the polynomials.  The images are smaller: over the 112 relaxations with the form MONOM,
+  10656 cuts become 10528 and 2415 auxiliary variables 2181.
+* **Fixed: the cuts of a Chebyshev operation were wrong for an operand range with one end at -1 or 1.**
+  `PolImg::_add_cuts_CHEB` makes the cuts of `T_k` over [-1,1] and refuses another range, but its test threw only
+  when both ends differed (`&&` for `||`): over [-1,0.8], [-0.5,1] or [0,1] it went on with the secant between the
+  ends of the range, which does not bound the polynomial.  `T_4` over [-1,0.8]: cuts violated at 184 of 401 points
+  of the graph, by up to 1.9; over [-0.5,1], at 400.  Such a range is now refused (`Exceptions::CHEB`), for the
+  operation of a DAG and for `append_cuts_CHEB`; a check of `SPOLYREL-CHECK.cpp` relaxed Chebyshev operations over
+  [-0.5,1]^4 without looking at the cuts, and now expects the refusal.  `add_monomial_variables` and `FFSPoly` only
+  ask for these cuts over [-1,1].
+* **Fixed on the way**: `PolImg::_add_cuts_CHEB` with a constant operand appended the cut and went on to look the
+  constant up among the variables of the image (no return); by inspection, a DAG folds such an operation.
+
+`test/POLYSYMB/SPOLYREL-CHECK.cpp`: 98 checks (31 new).  `FFSPoly<I>` changes size (1600 to 1216 bytes); the ABI
+record for 5.2 on linux-x86_64 is updated.
+
 ### Taylor and Chebyshev models: the move constructor of a variable
 
 The move constructor of `mc::PolyVar`, the base of the variables of the dense Taylor and Chebyshev models (`TVar`,

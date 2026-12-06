@@ -33,6 +33,7 @@
 //       (with the libraries of ffunc.hpp: armadillo, lapack, blas)
 // =============================================================================
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iomanip>
@@ -42,6 +43,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "ffdagext.hpp"
@@ -672,6 +674,396 @@ zrange(IMG const& img, std::map<t_key, double> val, POLV const& Z)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Variables of monomials appended to an image without a DAG operation
+
+// Cuts of an image in the operand X and one other variable, sorted: type,
+// right-hand side, coefficients of the two, number of quadratic terms
+static std::vector<std::vector<double>>
+cuts_of(IMG const& img, POLV const& X)
+{
+  std::vector<std::vector<double>> C;
+  for (auto const* cut : img.Cuts())
+  {
+    double ax = 0., ar = 0.;
+    for (unsigned j = 0; j < cut->nvar(); j++)
+      (key(cut->var()[j]) == key(X) ? ax : ar) += cut->coef()[j];
+    C.push_back(
+        {(double)cut->type(), cut->rhs(), ax, ar, (double)cut->nqvar()});
+  }
+  std::sort(C.begin(), C.end());
+  return C;
+}
+
+static void
+check_variables()
+{
+  std::cout << "\nVariables of monomials without a DAG operation\n";
+
+  // Powers and Chebyshev polynomials: the cuts of the DAG operations, and
+  // linear cuts whatever the nonlinear operations that the image allows
+  {
+    bool same = true, linear = true;
+    unsigned ncase = 0, ncut = 0;
+    for (auto const& rng : {I(-1., 1.), I(-0.5, 2.), I(0.5, 2.), I(-2., -0.5)})
+      for (int cheb : {0, 1})
+        for (unsigned k = 2; k <= 6; k++)
+        {
+          if (cheb && (rng.l() != -1. || rng.u() != 1.)) continue;
+          mc::FFGraph DAG;
+          std::vector<FV> X = DAG.add_vars(1),
+                          F{cheb ? mc::cheb(X[0], k) : mc::pow(X[0], (int)k)};
+          IMG A;
+          std::vector<POLV> AX{POLV(&A, X[0], rng)}, AF;
+          DAG.eval(F, AF, X, AX);
+          A.generate_cuts(AF);
+          I const R =
+              (cheb ? mc::Op<I>::cheb(rng, k) : mc::Op<I>::pow(rng, (int)k));
+          std::vector<std::vector<double>> cutsB[2];
+          for (int nlin : {0, 1})
+          {
+            IMG B;
+            if (nlin) B.options.ALLOW_NLIN = {mc::FFOp::IPOW, mc::FFOp::CHEB};
+            POLV BX(&B, X[0], rng), BR(&B, R, true);
+            if (cheb)
+              B.append_cuts_CHEB(BR, BX, k);
+            else
+              B.append_cuts_IPOW(BR, BX, (int)k);
+            cutsB[nlin] = cuts_of(B, BX);
+          }
+          same   = same && !cutsB[0].empty() && cutsB[0] == cuts_of(A, AX[0]);
+          linear = linear && cutsB[1] == cutsB[0];
+          ++ncase;
+          ncut += cutsB[0].size();
+        }
+    check(
+        "powers and Chebyshev polynomials of orders 2 to 6 appended "
+        "without an operation, " +
+            std::to_string(ncase) + " cases: the " + std::to_string(ncut) +
+            " cuts of the DAG operations",
+        same);
+    check(
+        "  the same linear cuts in an image that allows the power and "
+        "Chebyshev operations as nonlinear",
+        linear);
+  }
+
+  // The cuts of a Chebyshev polynomial are those over [-1,1]: an operand
+  // with another range is refused, as an operation of a DAG and without one
+  {
+    unsigned ncase = 0, nthrown = 0;
+    for (unsigned k : {3u, 4u})
+      for (auto const& rng :
+           {I(-1., 0.8), I(-0.5, 1.), I(0., 1.), I(-0.3, 0.6)})
+        for (bool dagop : {true, false})
+        {
+          ++ncase;
+          mc::FFGraph DAG;
+          std::vector<FV> X = DAG.add_vars(1), F{mc::cheb(X[0], k)};
+          IMG img;
+          std::vector<POLV> PX{POLV(&img, X[0], rng)}, PF;
+          try
+          {
+            if (dagop)
+            {
+              DAG.eval(F, PF, X, PX);
+              img.generate_cuts(PF);
+            }
+            else
+            {
+              POLV R(&img, I(-1., 1.), true);
+              img.append_cuts_CHEB(R, PX[0], k);
+            }
+          }
+          catch (IMG::Exceptions& e)
+          {
+            if (e.ierr() == IMG::Exceptions::CHEB) ++nthrown;
+          }
+        }
+    check(
+        "Chebyshev polynomials of an operand that does not range over "
+        "[-1,1], with one end at -1 or 1 or none: refused in " +
+            std::to_string(nthrown) + " cases of " + std::to_string(ncase),
+        nthrown == ncase);
+  }
+
+  // Monomials of polynomials: variables for all of them, cuts that hold on
+  // the graph, basis functions and partial products shared
+  std::vector<I> const U3(3, I(-1., 1.)),
+      B3{I(-1., 0.8), I(-0.6, 1.), I(0.2, 1.)},
+      W3{I(-2., 1.), I(-0.5, 1.5), I(0.5, 2.)},
+      M3{I(-1., 1.), I(-0.6, 1.), I(0.5, 2.)};
+  for (int basis : {0, 1})
+  {
+    auto const W = vars(3, basis);
+    SP const P   = 3. + sqr(W[0]) - 2. * W[0] * W[1] + W[1] +
+                 W[2] * W[2] * W[2] * W[0] + sqr(W[1]) * sqr(W[1]) * W[2] +
+                 W[0] * W[1] * W[2] * W[2];
+    SP const Q = sqr(W[0]) + W[0] * W[1] * W[2] - W[1] * sqr(W[2]);
+    for (auto const& [box, tag] :
+         std::vector<std::pair<std::vector<I>, char const*>>{
+             {U3, "[-1,1]^3"},
+             {B3, "a box within [-1,1]^3"},
+             {W3, "a box beyond [-1,1]^3"},
+             {M3, "a box with one side [-1,1]"}})
+    {
+      auto const pts = points(box, 20);
+      // values of the variables of a map of monomials at a point; whether
+      // they are within the ranges
+      auto const values = [&](std::map<unsigned, POLV> const& PX,
+                              std::map<SM, POLV, mc::lt_SMon<>> const& mon,
+                              std::vector<double> const& x, bool& inrange)
+      {
+        std::map<unsigned, double> xm;
+        std::map<t_key, double> val;
+        for (unsigned i = 0; i < 3; i++)
+        {
+          xm[i]              = x[i];
+          val[key(PX.at(i))] = x[i];
+        }
+        for (auto const& [m, V] : mon)
+        {
+          double const v = SPB::monomial(m, basis, xm);
+          val[key(V)]    = v;
+          double const t = 1e-9 * (1. + std::fabs(v));
+          if (V.range().l() > v + t || V.range().u() < v - t) inrange = false;
+        }
+        return val;
+      };
+      for (int product : {(int)SPB::BILINEAR, (int)SPB::MULTILINEAR})
+      {
+        mc::FFGraph DAG;
+        auto const X = DAG.add_vars(3);
+        size_t naux[3], ncut = 0;
+        bool all = true, inrange = true;
+        unsigned nviol = 0, nopen = 0;
+        // 0: P then Q in one map; 1: P alone; 2: Q alone
+        for (int run : {0, 1, 2})
+        {
+          IMG img;
+          std::map<unsigned, POLV> PX;
+          for (unsigned i = 0; i < 3; i++)
+            PX.emplace(i, POLV(&img, X[i], box[i]));
+          std::map<SM, POLV, mc::lt_SMon<>> mon;
+          if (run != 2)
+            SPB::add_monomial_variables(&img, P.mapmon(), basis, PX, mon,
+                                        product);
+          if (run != 1)
+            SPB::add_monomial_variables(&img, Q.mapmon(), basis, PX, mon,
+                                        product);
+          naux[run] = img.Aux().size();
+          if (run) continue;
+          ncut = img.Cuts().size();
+          for (auto const* pol : {&P, &Q})
+            for (auto const& [m, coef] : pol->mapmon())
+              all = all && (!m.tord || mon.count(m));
+          for (auto const& x : pts)
+          {
+            Tally const t = tally(img, values(PX, mon, x, inrange));
+            nviol += t.nviol;
+            nopen += t.nopen;
+          }
+        }
+        std::ostringstream what;
+        what << (basis ? "Chebyshev" : "monomial") << " basis, " << tag << ", "
+             << (product == SPB::BILINEAR ? "chains" : "multilinear terms")
+             << ": " << naux[0] << " auxiliaries and " << ncut
+             << " cuts for two polynomials (" << naux[1] << " and " << naux[2]
+             << " apart), which hold at " << pts.size()
+             << " points of the graph";
+        check(what.str(), all && inrange && !nviol && !nopen && ncut > 0 &&
+                              naux[0] < naux[1] + naux[2]);
+      }
+
+      // Without cuts: the monomials of order one are the variables, the
+      // others auxiliary variables with their ranges
+      {
+        mc::FFGraph DAG;
+        auto const X = DAG.add_vars(3);
+        IMG img;
+        std::map<unsigned, POLV> PX;
+        for (unsigned i = 0; i < 3; i++)
+          PX.emplace(i, POLV(&img, X[i], box[i]));
+        std::map<SM, POLV, mc::lt_SMon<>> mon;
+        SPB::add_monomial_variables(&img, P.mapmon(), basis, PX, mon,
+                                    SPB::BILINEAR, false);
+        bool ok = img.Cuts().empty() && mon.size() == P.mapmon().size() - 1,
+             inrange = true;
+        size_t nvar  = 0;
+        std::map<unsigned, I> rng;
+        for (unsigned i = 0; i < 3; i++) rng[i] = box[i];
+        for (auto const& [m, V] : mon)
+        {
+          I const R = SPB::monomial_range(m, basis, rng);
+          ok        = ok && V.range().l() == R.l() && V.range().u() == R.u();
+          if (m.tord != 1) continue;
+          ok = ok && key(V) == key(PX.at(m.expr.begin()->first));
+          ++nvar;
+        }
+        for (auto const& x : pts) values(PX, mon, x, inrange);
+        check(std::string("  without cuts: ") +
+                  std::to_string(img.Aux().size()) +
+                  " auxiliary variables with the ranges of the monomials, "
+                  "which hold them, " +
+                  std::to_string(nvar) + " monomials that are the variables",
+              ok && inrange && img.Aux().size() == mon.size() - nvar);
+      }
+    }
+  }
+
+  // Variables of the monomials made by the program: variables of a DAG,
+  // which keep their breakpoints from an image to the next
+  {
+    auto const W = vars(3, 0);
+    SP const P =
+        sqr(W[0]) * W[1] + W[0] * W[1] * W[2] + sqr(W[1]) * sqr(W[2]) - W[2];
+    std::vector<I> const& box = B3;
+    auto const pts            = points(box, 20);
+    mc::FFGraph DAG;
+    auto const X = DAG.add_vars(3);
+    typedef std::map<SM, POLV, mc::lt_SMon<>> t_monvar;
+    IMG img;
+    std::map<SM, FV, mc::lt_SMon<>> dagmon;
+    unsigned ncall    = 0;
+    auto const newvar = [&](SM const& m, I const& rng)
+    {
+      ++ncall;
+      auto it = dagmon.find(m);
+      if (it == dagmon.end()) it = dagmon.emplace(m, FV(&DAG)).first;
+      return POLV(&img, it->second, rng);
+    };
+    // the image of the monomials, with auxiliary variables or with those of
+    // the DAG; whether its cuts hold on the graph
+    auto const build = [&](bool const dagvar, t_monvar& mon, bool& holds)
+    {
+      img.reset_cuts();
+      mon.clear();
+      std::map<unsigned, POLV> PX;
+      for (unsigned i = 0; i < 3; i++) PX.emplace(i, POLV(&img, X[i], box[i]));
+      if (dagvar)
+        SPB::add_monomial_variables(&img, P.mapmon(), 0, PX, mon, SPB::BILINEAR,
+                                    true, newvar);
+      else
+        SPB::add_monomial_variables(&img, P.mapmon(), 0, PX, mon);
+      holds = true;
+      for (auto const& x : pts)
+      {
+        std::map<unsigned, double> xm;
+        std::map<t_key, double> val;
+        for (unsigned i = 0; i < 3; i++)
+        {
+          xm[i]              = x[i];
+          val[key(PX.at(i))] = x[i];
+        }
+        for (auto const& [m, V] : mon) val[key(V)] = SPB::monomial(m, 0, xm);
+        Tally const t = tally(img, val);
+        holds         = holds && !t.nviol && !t.nopen;
+      }
+    };
+    // monomials of order two or more of a map, and those that are auxiliary
+    auto const count = [](t_monvar const& mon)
+    {
+      size_t n = 0, naux = 0;
+      for (auto const& [m, V] : mon)
+      {
+        if (m.tord < 2) continue;
+        ++n;
+        if (V.id().first == POLV::AUXCONT) ++naux;
+      }
+      return std::make_pair(n, naux);
+    };
+
+    t_monvar monA, monD;
+    bool holdsA, holdsD;
+    build(false, monA, holdsA);
+    size_t const ncutA = img.Cuts().size(), nauxA = img.Aux().size();
+    auto const [nA, nauxmonA] = count(monA);
+    // a breakpoint on an auxiliary variable is not kept
+    SM const sq1(1, 2);
+    monA.at(sq1).add_breakpt(0.3);
+    bool const nobkptA = monA.at(sq1).breakpts().empty();
+
+    build(true, monD, holdsD);
+    size_t const ncutD = img.Cuts().size(), nauxD = img.Aux().size();
+    auto const [nD, nauxmonD] = count(monD);
+    check("variables of the monomials made by the program, in the DAG: " +
+              std::to_string(nD) +
+              " monomials, basis functions and partial "
+              "products, and no auxiliary variable (" +
+              std::to_string(nauxA) + " without); the same " +
+              std::to_string(ncutD) + " cuts, which hold on the graph",
+          holdsA && holdsD && nA == nD && nauxmonA == nA && nauxA == nA &&
+              !nauxmonD && !nauxD && ncall == nD && dagmon.size() == nD &&
+              ncutD == ncutA && ncutD > 0);
+
+    // a breakpoint on the square of a variable, a factor of a product of two
+    // squares: kept from an image to the next, and used by the cuts
+    monD.at(sq1).add_breakpt(0.3);
+    t_monvar monB;
+    bool holdsB;
+    build(true, monB, holdsB);
+    size_t const ncutB = img.Cuts().size(), nauxB = img.Aux().size();
+    auto const itsq1 = img.Vars().find(dagmon.at(sq1).id());
+    check(
+        "  a breakpoint on such a variable is kept in the next image, "
+        "which the same variables are in: " +
+            std::to_string(ncutB) + " cuts and " + std::to_string(nauxB) +
+            " variables of the partition; an auxiliary variable holds none",
+        nobkptA && itsq1 != img.Vars().end() &&
+            itsq1->second->breakpts().size() == 1 && ncutB > ncutD &&
+            nauxB > 0 && dagmon.size() == nD && count(monB).second == 0);
+
+    // a variable that is not in the image is refused
+    IMG other;
+    bool thrown = false;
+    try
+    {
+      img.reset_cuts();
+      std::map<unsigned, POLV> PX;
+      for (unsigned i = 0; i < 3; i++) PX.emplace(i, POLV(&img, X[i], box[i]));
+      t_monvar mon;
+      SPB::add_monomial_variables(&img, P.mapmon(), 0, PX, mon, SPB::BILINEAR,
+                                  true, [&](SM const&, I const& rng)
+                                  { return POLV(&other, rng, true); });
+    }
+    catch (SPB::Exceptions const& e)
+    {
+      thrown = (e.ierr() == SPB::Exceptions::IMAGE);
+    }
+    check("  a variable made in another image is an error", thrown);
+  }
+
+  // A Chebyshev polynomial is relaxed as the operation for a variable that
+  // ranges over [-1,1], and by its recurrence for another, variable by
+  // variable
+  {
+    auto const W     = vars(3, 1);
+    auto const sizes = [&](SP const& P, std::vector<I> const& box)
+    {
+      mc::FFGraph DAG;
+      auto const X = DAG.add_vars(3);
+      IMG img;
+      std::map<unsigned, POLV> PX;
+      for (unsigned i = 0; i < 3; i++) PX.emplace(i, POLV(&img, X[i], box[i]));
+      std::map<SM, POLV, mc::lt_SMon<>> mon;
+      SPB::add_monomial_variables(&img, P.mapmon(), 1, PX, mon);
+      return std::make_pair(img.Aux().size(), img.Cuts().size());
+    };
+    SP const P0 = W[0] * W[0] * W[0] * W[0], P2 = W[2] * W[2] * W[2] * W[2];
+    auto const u0 = sizes(P0, U3), m0 = sizes(P0, M3), w0 = sizes(P0, W3),
+               m2 = sizes(P2, M3), w2 = sizes(P2, W3), u2 = sizes(P2, U3);
+    std::ostringstream what;
+    what << "Chebyshev polynomials of orders two and four, variable by "
+            "variable: "
+         << m0.first << " auxiliaries and " << m0.second
+         << " cuts for a variable over [-1,1], as in [-1,1]^3 (" << w0.first
+         << ", " << w0.second << " by the recurrence); " << m2.first << " and "
+         << m2.second << " for another, by the recurrence";
+    check(what.str(), m0 == u0 && m0 != w0 && m2 == w2 && m2 != u2 &&
+                          m0.first == 2 && m2.first > 2);
+  }
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Cuts appended to a polyhedral image
 static void
 check_image()
@@ -1050,7 +1442,7 @@ check_multilinear()
                                                       : !nprod && ntimes == 3);
 
         // relaxation over [-1,1]^4, and over a box that is not centred:
-        // the chain only
+        // the chain only, and no Chebyshev operation
         for (bool centred : {true, false})
         {
           IMG img;
@@ -1073,10 +1465,12 @@ check_multilinear()
           // bilinear terms with auxiliary variables otherwise
           bool const hull =
               (product == SPB::MULTILINEAR && centred && basis == 1);
-          relax = relax && !thrown &&
-                  (img.Aux().size() > 0) ==
-                      (product == SPB::MULTILINEAR && !hull) &&
-                  (!hull || img.Cuts().size() >= 16);
+          // the Chebyshev operations are relaxed over [-1,1] only
+          bool const refused = (basis == 1 && !centred);
+          relax              = relax && thrown == refused &&
+                  (refused || ((img.Aux().size() > 0) ==
+                                   (product == SPB::MULTILINEAR && !hull) &&
+                               (!hull || img.Cuts().size() >= 16)));
         }
       }
     check(
@@ -1088,10 +1482,11 @@ check_multilinear()
         "in the second",
         structure);
     check(
-        "  the image relaxes both over any box: the single product by the "
-        "envelopes of the multilinear term in the Chebyshev basis over "
-        "[-1,1]^4, where its factors are centred at zero, and by a chain "
-        "with auxiliary variables otherwise",
+        "  the image relaxes both: the single product by the envelopes of "
+        "the multilinear term in the Chebyshev basis over [-1,1]^4, where "
+        "its factors are centred at zero, and by a chain with auxiliary "
+        "variables otherwise; the Chebyshev operations are refused over "
+        "another box",
         relax);
   }
 }
@@ -1811,6 +2206,7 @@ main()
   check_bernstein();
   check_cuts();
   check_monomials();
+  check_variables();
   check_image();
   check_multilinear();
   check_quadratic();

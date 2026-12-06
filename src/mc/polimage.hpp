@@ -2355,10 +2355,16 @@ class PolImg
   void _add_cuts_DIV(const PolVar<T>* VarR, FFVar* pVar1, FFVar* pVar2);
   //! @brief Append linear cuts for ipow function
   void _add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar, const int iExp);
+  //! @brief Append linear cuts for ipow function of a variable of the image
+  void _add_cuts_IPOW(const PolVar<T>* VarR, const PolVar<T>* Var1,
+                      const int iExp, FFOp* pOp);
   //! @brief Append linear cuts for dpow function
   void _add_cuts_DPOW(const PolVar<T>* VarR, FFVar* pVar, const double dExp);
   //! @brief Append linear cuts for cheb function
   void _add_cuts_CHEB(const PolVar<T>* VarR, FFVar* pVar, const unsigned iOrd);
+  //! @brief Append linear cuts for cheb function of a variable of the image
+  void _add_cuts_CHEB(const PolVar<T>* VarR, const PolVar<T>* Var1,
+                      const unsigned iOrd, FFOp* pOp);
   //! @brief Append linear cuts for n-ary product
   void _add_cuts_PROD(PolVar<T> const* VarR, std::vector<FFVar*> const& vVar);
   //! @brief Append linear cuts for the product of the constant <a>scalR</a>
@@ -2877,6 +2883,21 @@ class PolImg
   //! auxiliary variable or a constant
   void append_cuts_SQR(PolVar<T> const& VarR, PolVar<T> const& Var1,
                        FFOp* pOp = nullptr);
+  //! @brief Append new relaxation cuts for power term
+  //! <a>VarR</a>=<a>Var1</a>^<a>iExp</a>, where the operand is a DAG
+  //! variable, an auxiliary variable or a constant. The cuts are linear --
+  //! or hold a quadratic term for a square where options.ALLOW_QUAD --
+  //! whatever options.ALLOW_NLIN: without an operation of a DAG, nothing
+  //! names the function to a solver
+  void append_cuts_IPOW(PolVar<T> const& VarR, PolVar<T> const& Var1,
+                        int const iExp, FFOp* pOp = nullptr);
+  //! @brief Append new relaxation cuts for the Chebyshev polynomial
+  //! <a>VarR</a>=T_<a>iOrd</a>(<a>Var1</a>), where the operand is a DAG
+  //! variable or an auxiliary variable that ranges over [-1,1], or a
+  //! constant; linear cuts whatever options.ALLOW_NLIN (see
+  //! append_cuts_IPOW)
+  void append_cuts_CHEB(PolVar<T> const& VarR, PolVar<T> const& Var1,
+                        unsigned const iOrd, FFOp* pOp = nullptr);
   //! @brief Append new relaxation cuts for multilinear term <a>VarR</a> =
   //! product of <a>vVar</a>, where each operand is a DAG variable, an
   //! auxiliary variable or a constant (an operand whose range is a point is
@@ -4838,6 +4859,35 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar1, const int iExp)
   }
 
   auto itVar1 = _Vars.find(pVar1->id());
+  _add_cuts_IPOW(VarR, itVar1->second, iExp, VarR->_var->opdef().first);
+}
+
+template <typename T>
+inline void
+PolImg<T>::append_cuts_IPOW(PolVar<T> const& VarR, PolVar<T> const& Var1,
+                            int const iExp, FFOp* pOp)
+{
+  double cst1            = 0.;
+  PolVar<T> const* pVar1 = _find_operand(Var1, cst1);
+
+  if (!pVar1)
+    add_cut(pOp, PolCut<T>::EQ, std::pow(cst1, iExp), VarR, 1.);
+  else if (iExp == 0)
+    add_cut(pOp, PolCut<T>::EQ, 1., VarR, 1.);
+  else if (iExp == 1)
+    add_cut(pOp, PolCut<T>::EQ, 0., VarR, 1., *pVar1, -1.);
+  else if (iExp == 2)
+    _add_cuts_SQR(&VarR, pVar1, nullptr);
+  else
+    _add_cuts_IPOW(&VarR, pVar1, iExp, pOp);
+}
+
+template <typename T>
+inline void
+PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, const PolVar<T>* Var1,
+                          const int iExp, FFOp* pOp)
+{
+  assert(VarR && Var1 && (iExp > 2 || iExp < 0));
   struct loc
   {
     static std::pair<double, double>
@@ -4854,45 +4904,39 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar1, const int iExp)
   // Positive even exponent term
   if (iExp > 0 && !(iExp % 2))
   {
-    add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                        Op<T>::l(itVar1->second->_range),
-                        Op<T>::u(itVar1->second->_range), *VarR, PolCut<T>::LE,
-                        loc::pow, 0, &iExp);
-    add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                      Op<T>::l(itVar1->second->_range),
-                      Op<T>::u(itVar1->second->_range), *VarR,
-                      Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
-                      PolCut<T>::GE, loc::pow, 0, &iExp);
+    add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                        Op<T>::u(Var1->_range), *VarR, PolCut<T>::LE, loc::pow,
+                        0, &iExp);
+    add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                      Op<T>::u(Var1->_range), *VarR, Op<T>::l(VarR->_range),
+                      Op<T>::u(VarR->_range), PolCut<T>::GE, loc::pow, 0,
+                      &iExp);
   }
 
   // Positive odd exponent term
   else if (iExp > 0 && options.ROOT_USE)
   {
     // -- Convex Portion
-    if (Op<T>::l(itVar1->second->_range) >= 0.)
+    if (Op<T>::l(Var1->_range) >= 0.)
     {
-      add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                          Op<T>::l(itVar1->second->_range),
-                          Op<T>::u(itVar1->second->_range), *VarR,
-                          PolCut<T>::LE, loc::pow, 0, &iExp);
-      add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                        Op<T>::l(itVar1->second->_range),
-                        Op<T>::u(itVar1->second->_range), *VarR,
-                        Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
-                        PolCut<T>::GE, loc::pow, 0, &iExp);
+      add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                          Op<T>::u(Var1->_range), *VarR, PolCut<T>::LE,
+                          loc::pow, 0, &iExp);
+      add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                        Op<T>::u(Var1->_range), *VarR, Op<T>::l(VarR->_range),
+                        Op<T>::u(VarR->_range), PolCut<T>::GE, loc::pow, 0,
+                        &iExp);
     }
     // -- Concave Portion
-    else if (Op<T>::u(itVar1->second->_range) <= 0.)
+    else if (Op<T>::u(Var1->_range) <= 0.)
     {
-      add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                          Op<T>::l(itVar1->second->_range),
-                          Op<T>::u(itVar1->second->_range), *VarR,
-                          PolCut<T>::GE, loc::pow, 0, &iExp);
-      add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                        Op<T>::l(itVar1->second->_range),
-                        Op<T>::u(itVar1->second->_range), *VarR,
-                        Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
-                        PolCut<T>::LE, loc::pow, 0, &iExp);
+      add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                          Op<T>::u(Var1->_range), *VarR, PolCut<T>::GE,
+                          loc::pow, 0, &iExp);
+      add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                        Op<T>::u(Var1->_range), *VarR, Op<T>::l(VarR->_range),
+                        Op<T>::u(VarR->_range), PolCut<T>::LE, loc::pow, 0,
+                        &iExp);
     }
     // -- Nonconvex/Nonconcave Portion
     else
@@ -4903,11 +4947,9 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar1, const int iExp)
         case PolImg<T>::Options::BIN:
         case PolImg<T>::Options::SOS2:
         {
-          const unsigned NKNOTS =
-              itVar1->second
-                  ->create_subdiv(Op<T>::l(itVar1->second->_range),
-                                  Op<T>::u(itVar1->second->_range))
-                  .size();
+          const unsigned NKNOTS = Var1->create_subdiv(Op<T>::l(Var1->_range),
+                                                      Op<T>::u(Var1->_range))
+                                      .size();
           if (NKNOTS > 2)
           {
             struct dc
@@ -4927,30 +4969,23 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar1, const int iExp)
                     x > 0 ? *iusr * std::pow(x, *iusr - 1) : 0.);
               }
             };
-            PolVar<T>* Var3 =
-                _append_aux(Op<T>::pow(itVar1->second->_range, iExp), true);
-            PolVar<T>* Var4 =
-                _append_aux(Op<T>::pow(itVar1->second->_range, iExp), true);
-            add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                                Op<T>::l(itVar1->second->_range),
-                                Op<T>::u(itVar1->second->_range), *Var3,
-                                PolCut<T>::GE, dc::pow1, 0, &iExp);
-            add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                              Op<T>::l(itVar1->second->_range),
-                              Op<T>::u(itVar1->second->_range), *Var3,
+            PolVar<T>* Var3 = _append_aux(Op<T>::pow(Var1->_range, iExp), true);
+            PolVar<T>* Var4 = _append_aux(Op<T>::pow(Var1->_range, iExp), true);
+            add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                                Op<T>::u(Var1->_range), *Var3, PolCut<T>::GE,
+                                dc::pow1, 0, &iExp);
+            add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                              Op<T>::u(Var1->_range), *Var3,
                               Op<T>::l(VarR->_range), 0., PolCut<T>::LE,
                               dc::pow1, 0, &iExp);
-            add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                                Op<T>::l(itVar1->second->_range),
-                                Op<T>::u(itVar1->second->_range), *Var4,
-                                PolCut<T>::LE, dc::pow2, 0, &iExp);
-            add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                              Op<T>::l(itVar1->second->_range),
-                              Op<T>::u(itVar1->second->_range), *Var4, 0.,
+            add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                                Op<T>::u(Var1->_range), *Var4, PolCut<T>::LE,
+                                dc::pow2, 0, &iExp);
+            add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                              Op<T>::u(Var1->_range), *Var4, 0.,
                               Op<T>::u(VarR->_range), PolCut<T>::GE, dc::pow2,
                               0, &iExp);
-            add_cut(VarR->_var->opdef().first, PolCut<T>::EQ, 0., *VarR, 1.,
-                    *Var3, -1., *Var4, -1.);
+            add_cut(pOp, PolCut<T>::EQ, 0., *VarR, 1., *Var3, -1., *Var4, -1.);
             break;
           }
           // No break in order to append other "normal" cuts if no breakpoints
@@ -4970,33 +5005,29 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar1, const int iExp)
                                         std::pow(x, *iusr - 2));
             }
           };
-          double xJcc = Op<T>::u(itVar1->second->_range);
-          xJcc        = _newton(Op<T>::l(itVar1->second->_range),
-                                Op<T>::l(itVar1->second->_range), 0., fct::powoddfunc,
-                                options.ROOT_TOL, options.ROOT_MAXIT, &xJcc, &iExp);
-          if (mc::isequal(xJcc, Op<T>::l(itVar1->second->_range)))
-            add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                                Op<T>::l(itVar1->second->_range),
-                                Op<T>::u(itVar1->second->_range), *VarR,
-                                PolCut<T>::LE, loc::pow, 0, &iExp);
+          double xJcc = Op<T>::u(Var1->_range);
+          xJcc = _newton(Op<T>::l(Var1->_range), Op<T>::l(Var1->_range), 0.,
+                         fct::powoddfunc, options.ROOT_TOL, options.ROOT_MAXIT,
+                         &xJcc, &iExp);
+          if (mc::isequal(xJcc, Op<T>::l(Var1->_range)))
+            add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                                Op<T>::u(Var1->_range), *VarR, PolCut<T>::LE,
+                                loc::pow, 0, &iExp);
           else
-            add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                              Op<T>::l(itVar1->second->_range), xJcc, *VarR,
+            add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range), xJcc, *VarR,
                               Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
                               PolCut<T>::LE, loc::pow, 0, &iExp);
 
-          double xJcv = Op<T>::l(itVar1->second->_range);
-          xJcv        = _newton(Op<T>::u(itVar1->second->_range), 0.,
-                                Op<T>::u(itVar1->second->_range), fct::powoddfunc,
-                                options.ROOT_TOL, options.ROOT_MAXIT, &xJcv, &iExp);
-          if (mc::isequal(xJcv, Op<T>::u(itVar1->second->_range)))
-            add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                                Op<T>::l(itVar1->second->_range),
-                                Op<T>::u(itVar1->second->_range), *VarR,
-                                PolCut<T>::GE, loc::pow, 0, &iExp);
+          double xJcv = Op<T>::l(Var1->_range);
+          xJcv = _newton(Op<T>::u(Var1->_range), 0., Op<T>::u(Var1->_range),
+                         fct::powoddfunc, options.ROOT_TOL, options.ROOT_MAXIT,
+                         &xJcv, &iExp);
+          if (mc::isequal(xJcv, Op<T>::u(Var1->_range)))
+            add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                                Op<T>::u(Var1->_range), *VarR, PolCut<T>::GE,
+                                loc::pow, 0, &iExp);
           else
-            add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second, xJcv,
-                              Op<T>::u(itVar1->second->_range), *VarR,
+            add_sandwich_cuts(pOp, *Var1, xJcv, Op<T>::u(Var1->_range), *VarR,
                               Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
                               PolCut<T>::GE, loc::pow, 0, &iExp);
           break;
@@ -5009,30 +5040,26 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, FFVar* pVar1, const int iExp)
   else if (iExp < 0)
   {
     // -- Convex Case
-    if (!(iExp % 2) || Op<T>::l(itVar1->second->_range) > 0.)
+    if (!(iExp % 2) || Op<T>::l(Var1->_range) > 0.)
     {
-      add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                          Op<T>::l(itVar1->second->_range),
-                          Op<T>::u(itVar1->second->_range), *VarR,
-                          PolCut<T>::LE, loc::pow, 0, &iExp);
-      add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                        Op<T>::l(itVar1->second->_range),
-                        Op<T>::u(itVar1->second->_range), *VarR,
-                        Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
-                        PolCut<T>::GE, loc::pow, 0, &iExp);
+      add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                          Op<T>::u(Var1->_range), *VarR, PolCut<T>::LE,
+                          loc::pow, 0, &iExp);
+      add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                        Op<T>::u(Var1->_range), *VarR, Op<T>::l(VarR->_range),
+                        Op<T>::u(VarR->_range), PolCut<T>::GE, loc::pow, 0,
+                        &iExp);
     }
     // -- Concave Case
     else
     {
-      add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                          Op<T>::l(itVar1->second->_range),
-                          Op<T>::u(itVar1->second->_range), *VarR,
-                          PolCut<T>::GE, loc::pow, 0, &iExp);
-      add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                        Op<T>::l(itVar1->second->_range),
-                        Op<T>::u(itVar1->second->_range), *VarR,
-                        Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
-                        PolCut<T>::LE, loc::pow, 0, &iExp);
+      add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                          Op<T>::u(Var1->_range), *VarR, PolCut<T>::GE,
+                          loc::pow, 0, &iExp);
+      add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                        Op<T>::u(Var1->_range), *VarR, Op<T>::l(VarR->_range),
+                        Op<T>::u(VarR->_range), PolCut<T>::LE, loc::pow, 0,
+                        &iExp);
     }
   }
 }
@@ -5066,11 +5093,14 @@ PolImg<T>::_add_cuts_CHEB(const PolVar<T>* VarR, FFVar* pVar1,
                           const unsigned iOrd)
 {
   if (pVar1->cst())
+  {
     add_cut(VarR->_var->opdef().first, PolCut<T>::EQ,
             mc::cheb(pVar1->num().val(), iOrd), *VarR, 1.);
+    return;
+  }
 
   // No relaxation
-  else if (options.ALLOW_NLIN.count(FFOp::CHEB))
+  if (options.ALLOW_NLIN.count(FFOp::CHEB))
   {
     auto itVar1 = _Vars.find(pVar1->id());
     add_cut(VarR->_var->opdef().first, *VarR, *itVar1->second);
@@ -5078,8 +5108,36 @@ PolImg<T>::_add_cuts_CHEB(const PolVar<T>* VarR, FFVar* pVar1,
   }
 
   auto itVar1 = _Vars.find(pVar1->id());
-  if (Op<T>::l(itVar1->second->_range) != -1 &&
-      Op<T>::u(itVar1->second->_range) != 1)
+  _add_cuts_CHEB(VarR, itVar1->second, iOrd, VarR->_var->opdef().first);
+}
+
+template <typename T>
+inline void
+PolImg<T>::append_cuts_CHEB(PolVar<T> const& VarR, PolVar<T> const& Var1,
+                            unsigned const iOrd, FFOp* pOp)
+{
+  double cst1            = 0.;
+  PolVar<T> const* pVar1 = _find_operand(Var1, cst1);
+
+  if (!pVar1)
+    add_cut(pOp, PolCut<T>::EQ, mc::cheb(cst1, iOrd), VarR, 1.);
+  else if (iOrd == 0)
+    add_cut(pOp, PolCut<T>::EQ, 1., VarR, 1.);
+  else if (iOrd == 1)
+    add_cut(pOp, PolCut<T>::EQ, 0., VarR, 1., *pVar1, -1.);
+  else
+    _add_cuts_CHEB(&VarR, pVar1, iOrd, pOp);
+}
+
+template <typename T>
+inline void
+PolImg<T>::_add_cuts_CHEB(const PolVar<T>* VarR, const PolVar<T>* Var1,
+                          const unsigned iOrd, FFOp* pOp)
+{
+  assert(VarR && Var1);
+  // The cuts are those of the polynomial over [-1,1]: over a part of that
+  // range, the secant between its ends does not bound the polynomial
+  if (Op<T>::l(Var1->_range) != -1. || Op<T>::u(Var1->_range) != 1.)
     throw Exceptions(Exceptions::CHEB);
 
   struct loc
@@ -5096,18 +5154,15 @@ PolImg<T>::_add_cuts_CHEB(const PolVar<T>* VarR, FFVar* pVar1,
   // Positive even order
   if (iOrd > 0 && !(iOrd % 2))
   {
-    add_semilinear_cuts(VarR->_var->opdef().first, *itVar1->second,
-                        Op<T>::l(itVar1->second->_range),
-                        Op<T>::u(itVar1->second->_range), *VarR, PolCut<T>::LE,
-                        loc::cheb, 0, &iusr);
+    add_semilinear_cuts(pOp, *Var1, Op<T>::l(Var1->_range),
+                        Op<T>::u(Var1->_range), *VarR, PolCut<T>::LE, loc::cheb,
+                        0, &iusr);
     double xJL = std::cos(mc::PI * (1. + 1. / (double)iOrd));
-    add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                      Op<T>::l(itVar1->second->_range), xJL, *VarR,
+    add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range), xJL, *VarR,
                       Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
                       PolCut<T>::GE, loc::cheb, 0, &iusr);
     double xJU = std::cos(mc::PI / (double)iOrd);
-    add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second, xJU,
-                      Op<T>::u(itVar1->second->_range), *VarR,
+    add_sandwich_cuts(pOp, *Var1, xJU, Op<T>::u(Var1->_range), *VarR,
                       Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
                       PolCut<T>::GE, loc::cheb, 0, &iusr);
   }
@@ -5116,13 +5171,11 @@ PolImg<T>::_add_cuts_CHEB(const PolVar<T>* VarR, FFVar* pVar1,
   else
   {
     double xJL = std::cos(mc::PI * (1. + 1. / (double)iOrd));
-    add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second,
-                      Op<T>::l(itVar1->second->_range), xJL, *VarR,
+    add_sandwich_cuts(pOp, *Var1, Op<T>::l(Var1->_range), xJL, *VarR,
                       Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
                       PolCut<T>::LE, loc::cheb, 0, &iusr);
     double xJU = std::cos(mc::PI / (double)iOrd);
-    add_sandwich_cuts(VarR->_var->opdef().first, *itVar1->second, xJU,
-                      Op<T>::u(itVar1->second->_range), *VarR,
+    add_sandwich_cuts(pOp, *Var1, xJU, Op<T>::u(Var1->_range), *VarR,
                       Op<T>::l(VarR->_range), Op<T>::u(VarR->_range),
                       PolCut<T>::GE, loc::cheb, 0, &iusr);
   }

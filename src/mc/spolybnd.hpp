@@ -188,6 +188,46 @@ that of their expressions in the image:
       IMG.generate_cuts( pMon );
 \endcode
 
+No DAG is needed for this: mc::SPolyBnd::add_monomial_variables appends the
+variables of the monomials to the image with the cuts of their basis functions
+and products, from the polyhedral variables of the variables, and fills the
+map that mc::SPolyBnd::add_monomial_cuts and add_quadratic_cuts take. The basis
+functions and the partial products of the chains are entered in the map under
+their own monomials, so that polynomials given one after the other share them:
+
+\code
+      std::map<unsigned,PV> PXmap{ {0,PX[0]}, {1,PX[1]} };
+      std::map<mc::SMon<>,PV,mc::lt_SMon<>> polmon;
+      SPB::add_monomial_variables( &IMG, P.mapmon(), P.basis(), PXmap, polmon );
+      SPB::add_monomial_cuts( &IMG, nullptr, PY, I(0.), P.mapmon(), polmon );
+\endcode
+
+The cuts of a power or of a Chebyshev polynomial are those of the operations
+of a DAG (mc::PolImg::append_cuts_IPOW, append_cuts_CHEB), always linear: the
+option <tt>ALLOW_NLIN</tt> of the image, which leaves an operation of a DAG to
+a solver, does not apply where no operation names the function. A Chebyshev
+polynomial of a variable that does not range over \f$[-1,1]\f$ comes from its
+recurrence. With the argument
+<a>relax</a> off, the monomials of order two or more are auxiliary variables
+with their ranges and no cut, for the equalities of quadratic forms to define.
+
+An auxiliary variable lasts as long as the cuts of the image, and holds no
+breakpoints. A program that refines a relaxation with breakpoints on the
+monomials, from an image to the next, gives them variables of a DAG instead,
+through a last argument that makes the variable of a monomial from its range
+(mc::PolVar::add_breakpt then applies to it):
+
+\code
+      std::map<mc::SMon<>,mc::FFVar,mc::lt_SMon<>> dagmon;
+      auto newvar = [&]( mc::SMon<> const& mon, I const& rng )
+      { auto it = dagmon.find( mon );
+        if( it == dagmon.end() )
+          it = dagmon.emplace( mon, mc::FFVar( &DAG ) ).first;
+        return PV( &IMG, it->second, rng ); };
+      SPB::add_monomial_variables( &IMG, P.mapmon(), P.basis(), PXmap, polmon,
+                                   SPB::BILINEAR, true, newvar );
+\endcode
+
 The product of the basis functions of a monomial is a chain of binary
 products, relaxed by bilinear envelopes one after the other over any ranges,
 or -- with the last argument <tt>SPB::MULTILINEAR</tt> of
@@ -344,6 +384,8 @@ class SPolyBnd
                       //!< other than the interval type
       NOMON,          //!< No variable for a monomial of the polynomial
       SIZE,           //!< Cuts whose size does not match the variables
+      IMAGE,          //!< Variable made for a monomial that is not in the
+                      //!< polyhedral image
       INTERNAL = -33  //!< Internal error
     };
     //! @brief Constructor for error <a>ierr</a>
@@ -375,6 +417,9 @@ class SPolyBnd
           return "mc::SPolyBnd\t No variable for a monomial of the polynomial";
         case SIZE:
           return "mc::SPolyBnd\t Cuts whose size does not match the variables";
+        case IMAGE:
+          return "mc::SPolyBnd\t Variable made for a monomial that is not in "
+                 "the polyhedral image";
         case INTERNAL:
         default:
           return "mc::SPolyBnd\t Internal error";
@@ -611,6 +656,82 @@ class SPolyBnd
       std::map<t_mon, double, lt_mon> const& coefmon,
       std::map<t_mon, PolVar<T>, lt_mon> const& mapmon);
 
+  //! @brief Range of the monomial <a>mon</a> for the ranges <a>rng</a> of
+  //! the variables: the product of the ranges of its basis functions -- for
+  //! a Chebyshev polynomial, its range over a variable within [-1,1], and
+  //! the bound of its recurrence otherwise
+  static T monomial_range(t_mon const& mon, int const BASIS,
+                          std::map<KEY, T, COMP> const& rng);
+
+  //! @brief Append to the polyhedral image <a>img</a> the polyhedral
+  //! variables of the monomials of the polynomial with coefficient map
+  //! <a>coefmon</a> that <a>mapmon</a> does not hold yet, the constant one
+  //! aside, for the polyhedral variables <a>var</a> of the variables: no
+  //! operation of a DAG is needed. A monomial of order one is its variable.
+  //! With <a>relax</a>, a monomial is the product of the basis functions of
+  //! its variables, each an auxiliary variable with its cuts: a power; a
+  //! Chebyshev polynomial for a variable that ranges over [-1,1], and its
+  //! recurrence for another. These cuts are linear whatever
+  //! options.ALLOW_NLIN of the image (mc::PolImg::append_cuts_IPOW,
+  //! append_cuts_CHEB). The product is a chain of binary products in the
+  //! order of the variables, with an auxiliary variable for each partial
+  //! product (BILINEAR), or one auxiliary variable with the envelopes of the
+  //! multilinear term where three basis functions or more are not at a point
+  //! and all have ranges centred at zero (MULTILINEAR, a chain otherwise).
+  //! The basis functions and the partial products are entered in
+  //! <a>mapmon</a> under their own monomials, so that the monomials of one
+  //! map share them, whichever polynomials they come from. Without
+  //! <a>relax</a>, a monomial of order two or more is an auxiliary variable
+  //! with its range (monomial_range) and no cut, for equalities between
+  //! products of monomials to define (see add_quadratic_cuts)
+  template <typename C>
+  static void add_monomial_variables(PolImg<T>* img,
+                                     std::map<t_mon, C, lt_mon> const& coefmon,
+                                     int const BASIS,
+                                     std::map<KEY, PolVar<T>, COMP> const& var,
+                                     std::map<t_mon, PolVar<T>, lt_mon>& mapmon,
+                                     int const product = BILINEAR,
+                                     bool const relax  = true);
+
+  //! @brief The same for a set of monomials, e.g. the vector of monomials of
+  //! quadratic forms (mc::SQuad::SetMon)
+  static void add_monomial_variables(PolImg<T>* img,
+                                     std::set<t_mon, lt_mon> const& setmon,
+                                     int const BASIS,
+                                     std::map<KEY, PolVar<T>, COMP> const& var,
+                                     std::map<t_mon, PolVar<T>, lt_mon>& mapmon,
+                                     int const product = BILINEAR,
+                                     bool const relax  = true);
+
+  //! @brief The same, with the variables of the monomials of order two or
+  //! more, their basis functions and partial products included, made by
+  //! <a>newvar</a> in place of auxiliary variables:
+  //! <tt>PolVar<T> newvar(t_mon const& mon, T const& range)</tt> returns the
+  //! variable of the image <a>img</a> for the monomial <a>mon</a>, with that
+  //! range. A program gives the monomials variables of a DAG this way: they
+  //! keep their identity and their breakpoints (mc::PolVar::add_breakpt) from
+  //! an image to the next, which auxiliary variables do not. The
+  //! intermediate variables of the recurrence of a Chebyshev polynomial
+  //! remain auxiliary
+  template <typename C, typename NEWVAR>
+  static void add_monomial_variables(PolImg<T>* img,
+                                     std::map<t_mon, C, lt_mon> const& coefmon,
+                                     int const BASIS,
+                                     std::map<KEY, PolVar<T>, COMP> const& var,
+                                     std::map<t_mon, PolVar<T>, lt_mon>& mapmon,
+                                     int const product, bool const relax,
+                                     NEWVAR const& newvar);
+
+  //! @brief The same for a set of monomials
+  template <typename NEWVAR>
+  static void add_monomial_variables(PolImg<T>* img,
+                                     std::set<t_mon, lt_mon> const& setmon,
+                                     int const BASIS,
+                                     std::map<KEY, PolVar<T>, COMP> const& var,
+                                     std::map<t_mon, PolVar<T>, lt_mon>& mapmon,
+                                     int const product, bool const relax,
+                                     NEWVAR const& newvar);
+
   //! @brief Options of the cuts for quadratic forms in the monomials
   struct QuadOptions
   {
@@ -768,6 +889,43 @@ class SPolyBnd
     auto it = mapmon.find(mon);
     if (it == mapmon.end()) throw Exceptions(Exceptions::NOMON);
     return it->second;
+  }
+
+  //! @brief Range of the basis function of order <a>ord</a> for a
+  //! variable with range <a>x</a> (see monomial_range)
+  static T _basis_range(T const& x, unsigned const ord, int const BASIS);
+
+  //! @brief Polyhedral variable of the basis function of order <a>ord</a>
+  //! in variable <a>key</a>, appended to the image with its cuts and entered
+  //! in <a>mapmon</a> if it is not there (see add_monomial_variables)
+  template <typename NEWVAR>
+  static PolVar<T> const& _add_basis_variable(
+      PolImg<T>* img, KEY const& key, unsigned const ord, int const BASIS,
+      std::map<KEY, PolVar<T>, COMP> const& var,
+      std::map<t_mon, PolVar<T>, lt_mon>& mapmon, NEWVAR const& newvar);
+
+  //! @brief Polyhedral variable of the monomial <a>mon</a>, appended to the
+  //! image and entered in <a>mapmon</a> if it is not there (see
+  //! add_monomial_variables)
+  template <typename NEWVAR>
+  static void _add_monomial_variable(PolImg<T>* img, t_mon const& mon,
+                                     int const BASIS,
+                                     std::map<KEY, PolVar<T>, COMP> const& var,
+                                     std::map<KEY, T, COMP> const& rng,
+                                     std::map<t_mon, PolVar<T>, lt_mon>& mapmon,
+                                     int const product, bool const relax,
+                                     NEWVAR const& newvar);
+
+  //! @brief Variable of the monomial <a>mon</a> with range <a>range</a> made
+  //! by <a>newvar</a>, which must be in the image <a>img</a>
+  template <typename NEWVAR>
+  static PolVar<T>
+  _new_variable(PolImg<T>* img, t_mon const& mon, T const& range,
+                NEWVAR const& newvar)
+  {
+    PolVar<T> R = newvar(mon, range);
+    if (R.image() != img) throw Exceptions(Exceptions::IMAGE);
+    return R;
   }
 
   //! @brief Monomial in U arithmetic, with the Chebyshev polynomials already
@@ -2007,6 +2165,240 @@ SPolyBnd<T, KEY, COMP>::add_monomial_cuts(
     img->add_cut(pOp, PolCut<T>::LE, -l - cst, vMon.size(), vMon.data(),
                  vCoef.data(), Res, -1.);
   }
+}
+
+template <typename T, typename KEY, typename COMP>
+inline T
+SPolyBnd<T, KEY, COMP>::_basis_range(T const& x, unsigned const ord,
+                                     int const BASIS)
+{
+  if (!ord) return T(1.);
+  if (ord == 1) return x;
+  if (BASIS != t_spoly::Options::CHEB) return Op<T>::pow(x, (int)ord);
+  if (Op<T>::l(x) >= -1. && Op<T>::u(x) <= 1.) return Op<T>::cheb(x, ord);
+  // recurrence 2 x T_{n-1} - T_{n-2}, from 2 x^2 - 1
+  T Tm2 = x, Tm1 = 2. * Op<T>::sqr(x) - 1.;
+  for (unsigned k = 3; k <= ord; ++k)
+  {
+    T const Tk = 2. * x * Tm1 - Tm2;
+    Tm2        = Tm1;
+    Tm1        = Tk;
+  }
+  return Tm1;
+}
+
+template <typename T, typename KEY, typename COMP>
+inline T
+SPolyBnd<T, KEY, COMP>::monomial_range(t_mon const& mon, int const BASIS,
+                                       std::map<KEY, T, COMP> const& rng)
+{
+  _check(BASIS);
+  T bnd(1.);
+  bool first = true;
+  for (auto const& [key, ord] : mon.expr)
+  {
+    auto const itrng = rng.find(key);
+    if (itrng == rng.end()) throw Exceptions(Exceptions::NOVAR);
+    if (first)
+      bnd = _basis_range(itrng->second, ord, BASIS);
+    else
+      bnd *= _basis_range(itrng->second, ord, BASIS);
+    first = false;
+  }
+  return bnd;
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename NEWVAR>
+inline PolVar<T> const&
+SPolyBnd<T, KEY, COMP>::_add_basis_variable(
+    PolImg<T>* img, KEY const& key, unsigned const ord, int const BASIS,
+    std::map<KEY, PolVar<T>, COMP> const& var,
+    std::map<t_mon, PolVar<T>, lt_mon>& mapmon, NEWVAR const& newvar)
+{
+  t_mon const mon(key, ord);
+  auto const itmon = mapmon.find(mon);
+  if (itmon != mapmon.end()) return itmon->second;
+  auto const itvar = var.find(key);
+  if (itvar == var.end()) throw Exceptions(Exceptions::NOVAR);
+  PolVar<T> const& X = itvar->second;
+  if (ord == 1) return mapmon.emplace(mon, X).first->second;
+  PolVar<T> const R =
+      _new_variable(img, mon, _basis_range(X.range(), ord, BASIS), newvar);
+
+  // Power
+  if (BASIS != t_spoly::Options::CHEB) img->append_cuts_IPOW(R, X, (int)ord);
+
+  // Chebyshev polynomial of a variable that ranges over [-1,1]
+  else if (Op<T>::l(X.range()) == -1. && Op<T>::u(X.range()) == 1.)
+    img->append_cuts_CHEB(R, X, ord);
+
+  // Chebyshev polynomial of order two of another variable: 2 x^2 - 1
+  else if (ord == 2)
+  {
+    PolVar<T> S(img, Op<T>::sqr(X.range()), true);
+    img->append_cuts_SQR(S, X);
+    img->add_cut(nullptr, PolCut<T>::EQ, -1., R, 1., S, -2.);
+  }
+
+  // and of a higher order, by the recurrence 2 x T_{n-1} - T_{n-2}
+  else
+  {
+    PolVar<T> const T1 =
+        _add_basis_variable(img, key, ord - 1, BASIS, var, mapmon, newvar);
+    PolVar<T> const T2 =
+        _add_basis_variable(img, key, ord - 2, BASIS, var, mapmon, newvar);
+    PolVar<T> P(img, X.range() * T1.range(), true);
+    img->append_cuts_TIMES(P, X, T1);
+    auto itcut = img->add_cut(nullptr, PolCut<T>::EQ, 0., R, 1., P, -2.);
+    (*itcut)->append(T2, 1.);
+  }
+  return mapmon.emplace(mon, R).first->second;
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename NEWVAR>
+inline void
+SPolyBnd<T, KEY, COMP>::_add_monomial_variable(
+    PolImg<T>* img, t_mon const& mon, int const BASIS,
+    std::map<KEY, PolVar<T>, COMP> const& var,
+    std::map<KEY, T, COMP> const& rng,
+    std::map<t_mon, PolVar<T>, lt_mon>& mapmon, int const product,
+    bool const relax, NEWVAR const& newvar)
+{
+  if (!mon.tord || mapmon.count(mon)) return;
+
+  // A monomial of order one is its variable
+  if (mon.tord == 1)
+  {
+    auto const itvar = var.find(mon.expr.begin()->first);
+    if (itvar == var.end()) throw Exceptions(Exceptions::NOVAR);
+    mapmon.emplace(mon, itvar->second);
+    return;
+  }
+
+  // A variable with its range, and no cut
+  if (!relax)
+  {
+    mapmon.emplace(
+        mon, _new_variable(img, mon, monomial_range(mon, BASIS, rng), newvar));
+    return;
+  }
+
+  // Basis functions of the variables; a monomial in one variable is its
+  // basis function
+  std::vector<PolVar<T>> vFac;
+  vFac.reserve(mon.expr.size());
+  for (auto const& [key, ord] : mon.expr)
+    vFac.push_back(
+        _add_basis_variable(img, key, ord, BASIS, var, mapmon, newvar));
+  if (vFac.size() == 1) return;
+
+  // Envelopes of the multilinear term: three basis functions or more that
+  // are not at a point, all with ranges centred at zero
+  if (product == MULTILINEAR && vFac.size() > 2)
+  {
+    unsigned nfac = 0;
+    bool centred  = true;
+    T bnd(1.);
+    for (auto const& Fac : vFac)
+    {
+      bnd *= Fac.range();
+      if (isequal(Op<T>::diam(Fac.range()), 0.)) continue;
+      ++nfac;
+      if (!isequal(Op<T>::mid(Fac.range()), 0.)) centred = false;
+    }
+    if (centred && nfac > 2)
+    {
+      PolVar<T> const R = _new_variable(img, mon, bnd, newvar);
+      img->append_cuts_PROD(R, vFac);
+      mapmon.emplace(mon, R);
+      return;
+    }
+  }
+
+  // Chain of binary products in the order of the variables: the partial
+  // products are monomials of the map
+  auto itexp = mon.expr.begin();
+  t_mon part(itexp->first, itexp->second);
+  PolVar<T> Prev = vFac[0];
+  for (size_t i = 1; i < vFac.size(); ++i)
+  {
+    ++itexp;
+    part += t_mon(itexp->first, itexp->second);
+    auto const itpart = mapmon.find(part);
+    if (itpart != mapmon.end())
+    {
+      Prev = itpart->second;
+      continue;
+    }
+    PolVar<T> const R =
+        _new_variable(img, part, Prev.range() * vFac[i].range(), newvar);
+    img->append_cuts_TIMES(R, Prev, vFac[i]);
+    mapmon.emplace(part, R);
+    Prev = R;
+  }
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename C, typename NEWVAR>
+inline void
+SPolyBnd<T, KEY, COMP>::add_monomial_variables(
+    PolImg<T>* img, std::map<t_mon, C, lt_mon> const& coefmon, int const BASIS,
+    std::map<KEY, PolVar<T>, COMP> const& var,
+    std::map<t_mon, PolVar<T>, lt_mon>& mapmon, int const product,
+    bool const relax, NEWVAR const& newvar)
+{
+  _check(BASIS);
+  std::map<KEY, T, COMP> rng;
+  for (auto const& [key, X] : var) rng.emplace(key, X.range());
+  for (auto const& [mon, coef] : coefmon)
+    _add_monomial_variable(img, mon, BASIS, var, rng, mapmon, product, relax,
+                           newvar);
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename NEWVAR>
+inline void
+SPolyBnd<T, KEY, COMP>::add_monomial_variables(
+    PolImg<T>* img, std::set<t_mon, lt_mon> const& setmon, int const BASIS,
+    std::map<KEY, PolVar<T>, COMP> const& var,
+    std::map<t_mon, PolVar<T>, lt_mon>& mapmon, int const product,
+    bool const relax, NEWVAR const& newvar)
+{
+  _check(BASIS);
+  std::map<KEY, T, COMP> rng;
+  for (auto const& [key, X] : var) rng.emplace(key, X.range());
+  for (auto const& mon : setmon)
+    _add_monomial_variable(img, mon, BASIS, var, rng, mapmon, product, relax,
+                           newvar);
+}
+
+template <typename T, typename KEY, typename COMP>
+template <typename C>
+inline void
+SPolyBnd<T, KEY, COMP>::add_monomial_variables(
+    PolImg<T>* img, std::map<t_mon, C, lt_mon> const& coefmon, int const BASIS,
+    std::map<KEY, PolVar<T>, COMP> const& var,
+    std::map<t_mon, PolVar<T>, lt_mon>& mapmon, int const product,
+    bool const relax)
+{
+  add_monomial_variables(img, coefmon, BASIS, var, mapmon, product, relax,
+                         [img](t_mon const&, T const& range)
+                         { return PolVar<T>(img, range, true); });
+}
+
+template <typename T, typename KEY, typename COMP>
+inline void
+SPolyBnd<T, KEY, COMP>::add_monomial_variables(
+    PolImg<T>* img, std::set<t_mon, lt_mon> const& setmon, int const BASIS,
+    std::map<KEY, PolVar<T>, COMP> const& var,
+    std::map<t_mon, PolVar<T>, lt_mon>& mapmon, int const product,
+    bool const relax)
+{
+  add_monomial_variables(img, setmon, BASIS, var, mapmon, product, relax,
+                         [img](t_mon const&, T const& range)
+                         { return PolVar<T>(img, range, true); });
 }
 
 template <typename T, typename KEY, typename COMP>
