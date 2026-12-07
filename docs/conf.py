@@ -49,8 +49,12 @@ for _nb in _notebooks:
 nb_execution_mode = "off"
 
 # Render $...$ / $$...$$ LaTeX in the notebooks' markdown cells, and bare
-# \begin{align} environments.
+# \begin{align} environments. Some notebooks write a displayed equation as
+# $$...$$ on the lines that follow its sentence, with no blank line between:
+# without myst_dmath_double_inline that is read as inline math between the
+# wrong pairs of dollars, to the end of the paragraph.
 myst_enable_extensions = ["dollarmath", "amsmath"]
+myst_dmath_double_inline = True
 
 # MathJax: load the mathtools extension for macros like \coloneqq used in the
 # notebooks.

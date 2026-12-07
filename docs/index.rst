@@ -1,22 +1,38 @@
 PyMC++
 ======
 
-PyMC++ (``pymcpp``) is the Python interface to `MC++
-<https://github.com/omega-icl/mcpp>`_, a C++ library for constructing,
-manipulating and bounding factorable functions. It provides:
+PyMC++ (``pymcpp``) is the Python library of `MC++ <https://github.com/omega-icl/mcpp>`_. It builds factorable
+functions as expression graphs, differentiates them, and evaluates them in a range of arithmetics: real numbers,
+but also intervals, convex relaxations, polynomial models and polyhedral relaxations, which enclose the range of
+a function over a set instead of sampling it. The computations are compiled in C++. It provides:
 
-- **Expression DAGs** (``FFGraph``, ``FFVar``): build computational graphs of
-  factorable functions, evaluate them and differentiate them symbolically
-  (forward and backward automatic differentiation).
-- **Set arithmetics** for rigorous bounding: intervals (``Interval``),
-  McCormick relaxations (``McCormick``), dense and sparse Taylor/Chebyshev
-  models (``TModel``, ``CModel``, ``SCModel``), spectral bounds (``Specbnd``),
-  interval superposition models and polyhedral relaxations (``PolImg``).
-- **Machine-learning models in DAGs**: multilayer perceptrons (``ANN``,
-  ``FFANN``), read from ONNX or PyTorch files, and Kolmogorov-Arnold networks
-  with piecewise-linear edges (``KAN``, ``FFKAN``), for evaluation,
-  differentiation and bounding; the same networks with their weights as
-  variables (``ANNFit``, ``FFANNFit``, ``KANFit``, ``FFKANFit``), for training.
+- **Expression graphs** (``FFGraph``, ``FFVar``): factorable functions as directed acyclic graphs (DAGs), with
+  common-subexpression elimination; differentiation in forward and reverse modes, built on the graph (``fdiff``,
+  ``bdiff``); evaluation in any of the arithmetics below, at one point or vectorised over many (``eval``,
+  ``veval``).
+- **Interval bounds** (``Interval``) and **spectral bounds** of Hessians (``Specbnd``).
+- **Convex and concave relaxations** with their subgradients (``McCormick``).
+- **Polynomial models** with rigorous remainder bounds: Taylor and Chebyshev (``TModel``, ``CModel``), and their
+  sparse variants (``SCModel``, ``SICModel``).
+- **Superposition relaxations**, by sums of piecewise-constant or piecewise-linear functions of one variable
+  (``PWCSModel``, ``PWLSModel``).
+- **Ellipsoidal enclosures** (``Ellipsoid``, ``EllImg``).
+- **Polyhedral relaxations** (``PolImg``): linear cuts, with auxiliary and binary variables where asked for, to
+  hand to an LP or MILP solver.
+- **Structure and reformulation**: dependence and sparsity (``FFDep``), sparse polynomials (``SPoly``) and their
+  range bounders (``SPolyBnd``), their reformulation as quadratic forms in a vector of monomials (``SQuad``),
+  lifting into polynomial and univariate subexpressions (``SLift``).
+- **External operations**, with their own evaluation, differentiation and relaxation rules: affine expressions
+  (``FFLin``), sparse polynomials (``FFSPoly``), the determinant of a square matrix (``FFDet``), the
+  log-determinant of a positive-definite matrix, the trace of its inverse and the extreme eigenvalues of a
+  symmetric matrix (``FFLogDet``, ``FFTrInv``, ``FFEigMax``, ``FFEigMin``, for D-, A- and E-optimal design), a
+  graph nested in another (``FFDAGEXT``), operations written in Python (``FFCustom``).
+- **Neural networks as operations of a graph**: multilayer perceptrons (``ANN``, ``FFANN``), read from ONNX or
+  PyTorch files; Kolmogorov-Arnold networks with piecewise-linear edges (``KAN``, ``FFKAN``); and the same
+  networks with their weights or edge parameters as variables, to train on the graph (``ANNFit``, ``FFANNFit``,
+  ``KANFit``, ``FFKANFit``). Each is evaluated, differentiated, bounded and relaxed like any other operation.
+
+Every class and option carries its documentation.
 
 Why PyMC++
 ----------
@@ -77,6 +93,23 @@ libraries there: rebuild it after upgrading torch.
 
 A local build requires a C++20 compiler plus Boost, Armadillo and a
 BLAS/LAPACK on the system.
+
+Related packages
+----------------
+
+`CRONOS <https://github.com/omega-icl/cronos>`_ builds on ``pymcpp`` graphs to simulate ODE, DAE and PDE models and
+compute their sensitivities, and embeds the solvers as operations of a graph. `CANON
+<https://github.com/omega-icl/canon>`_ uses the graphs and their relaxations for local and global optimisation.
+
+Source, release notes and citation
+----------------------------------
+
+MC++ is also a header-only C++ library. The source, the documentation of the C++ library, the release notes
+(`CHANGES.md <https://github.com/omega-icl/mcpp/blob/version-5/CHANGES.md>`_) and the issue tracker are on `GitHub
+<https://github.com/omega-icl/mcpp>`_. If MC++ or PyMC++ supports your research, please cite it: `CITATION.cff
+<https://github.com/omega-icl/mcpp/blob/version-5/CITATION.cff>`_ carries the reference of the software, and the
+methods it implements have papers of their own, listed under `References
+<https://github.com/omega-icl/mcpp/blob/version-5/README.md#references>`_ in the README of the repository.
 
 Contents
 --------

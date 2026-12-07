@@ -6,6 +6,11 @@ stored outputs; to run them yourself, grab them from the `notebook/
 <https://github.com/omega-icl/mcpp/tree/version-5/notebook>`_ folder of the
 repository, whose README tells what each of them needs.
 
+The notebook ``joss_paper`` of that folder is not a tutorial: it gathers the
+listings of the paper describing the library, and `runs in Colab
+<https://colab.research.google.com/github/omega-icl/mcpp/blob/version-5/notebook/joss_paper.ipynb>`_
+with no installation.
+
 Expression trees and their arithmetics
 --------------------------------------
 
