@@ -6,6 +6,8 @@
 # from source; see .readthedocs.yaml).
 
 import os
+import shutil
+from pathlib import Path
 
 # Make autodoc import the compiled pymcpp module (real docstrings) instead of
 # executing the installed .pyi stub, which is not runnable Python.
@@ -22,9 +24,25 @@ extensions = [
     "sphinx_copybutton",
 ]
 
-# The tutorial notebooks live in notebook/ at the repository root; they are
-# reached through the docs/notebooks symlink (Sphinx requires all sources
-# under its root directory).
+# The tutorial notebooks live in notebook/ at the repository root. Sphinx
+# requires all its sources under its root directory, so they are copied to
+# docs/notebooks before each build; that directory is not tracked. It was a
+# symbolic link to notebook/, with which the links from one notebook to
+# another were lost: they are resolved from the target of the link, outside
+# of the sources.
+_docs = Path(__file__).resolve().parent
+_notebooks = sorted((_docs.parent / "notebook").glob("*.ipynb"))
+_copies = _docs / "notebooks"
+if _copies.is_symlink():
+    _copies.unlink()
+_copies.mkdir(exist_ok=True)
+for _copy in _copies.glob("*.ipynb"):
+    if _copy.name not in {_nb.name for _nb in _notebooks}:
+        _copy.unlink()  # removed or renamed since the last build
+for _nb in _notebooks:
+    _copy = _copies / _nb.name
+    if not _copy.exists() or _copy.stat().st_mtime < _nb.stat().st_mtime:
+        shutil.copy2(_nb, _copy)
 
 # Render the outputs stored in the notebooks; never execute them (some, like
 # ffann and ffkan, need PyTorch).
@@ -48,9 +66,10 @@ autodoc_default_options = {
     "undoc-members": True,
 }
 
-# The notebooks symlink exposes everything in notebook/, including local
-# virtualenvs; keep Sphinx away from anything that is not a tutorial.
-exclude_patterns = ["notebooks/.venv", "notebooks/**/.*"]
+# Not a tutorial: the companion notebook of the JOSS paper. Not sources: what
+# a local build writes under docs/ (sphinx-build docs docs/_build puts the
+# pages in _build and myst-nb its copies of the notebooks in jupyter_execute).
+exclude_patterns = ["notebooks/joss_paper.ipynb", "_build", "jupyter_execute"]
 
 html_theme = "pydata_sphinx_theme"
 html_title = "PyMC++"

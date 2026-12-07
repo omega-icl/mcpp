@@ -40,6 +40,19 @@ Expression DAGs
    SPolyBnd
    SQuad
 
+``SLiftEnv`` is another name of ``SLift``.
+
+The operators below act along the directions of a function -- the independent variables whose domains a model of
+CRONOS declares (``cronos.FFModel.add_domain``): partial derivative, integral over the domains, value at a point.
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   FFPartial
+   FFIntegral
+   FFEval
+
 Interval and McCormick arithmetic
 ---------------------------------
 
@@ -94,6 +107,25 @@ Polyhedral and ellipsoidal images
    Ellipsoid
    EllImg
    EllVar
+   EllipsoidError
+   EllImgError
+
+``EllipsoidError`` and ``EllImgError`` are the exceptions of ``Ellipsoid`` and of ``EllImg``. The functions below
+take and return ellipsoids: the unit ball, the image by an affine map, outer approximations of Minkowski sums and of
+intersections, the intersection with a hyperplane, and the largest ellipsoid inscribed in a polytope.
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   ell_unitball
+   mtimes
+   minksum_ea
+   minksum_box
+   minksum_interval
+   intersection_ea
+   hpintersection
+   ellintersection_ia
 
 Machine-learning models
 -----------------------
@@ -128,6 +160,29 @@ documentation of MC++.
    DAGEXT
    FFDAGEXT
 
+Sets of option values
+---------------------
+
+An option that holds several values of an enumeration at once -- the relaxations of an operation, the bounders of a
+sparse polynomial, the operations that ``FFInv`` may invert -- is a set with a class of its own. It is modified in
+place (``add``, ``discard``), tested with ``in``, iterated over, or assigned a Python set, list or tuple of the
+values. ``RELAX_FFDET`` is the class of ``Options.RELAX`` for ``FFDet``, ``FFLogDet``, ``FFTrInv``, ``FFEigMax``,
+``FFEigMin`` and ``FFSPoly``.
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   RELAX_FFDET
+   RELAX_FFDAGEXT
+   RELAX_FFANN
+   RELAX_FFANNFit
+   RELAX_FFKAN
+   RELAX_FFKANFit
+   AUXFORM_FFSPOLY
+   BOUNDER_SPOLYBND
+   NLINVSet
+
 Functions
 ---------
 
@@ -151,11 +206,13 @@ Functions
    exp
    fabs
    fstep
+   gtcond
    hull
    inter
    inv
    lmtd
    log
+   ltcond
    machprec
    max
    mid
