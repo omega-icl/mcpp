@@ -12,17 +12,18 @@ keeps those it was compiled with until it is rebuilt.
 One rule for `mc::Interval` and the Boost intervals (`mcboost.hpp`): a function evaluated on a range that is not
 within its domain throws -- `mc::Interval::Exceptions` and `std::runtime_error` respectively.  The end points
 follow the domain of each function: zero is accepted by the square root, `x*log(x)` and a positive real power, not
-by the logarithm, the inverse or the other powers.  Test: `test/INTERVAL/INT_domain.cpp`, the same checks for both
-types.
+by the logarithm or the other real powers.  Test: `test/INTERVAL/INT_domain.cpp`, the same checks for both types.
+
+The division is left as each type has it, and with it the inverse and the negative integer powers: with zero in
+the divisor, `mc::Interval` throws and the Boost intervals return an unbounded range.
 
 **Results that change with the Boost intervals.**  The functions of `boost::numeric` take their argument over
 the part of the range that is in the domain, without a sign that the range left it, and `Op<T>` passed that on:
-`sqrt([-1,4])` was `[0,2]`, `log([0,2])` was `[-inf, log 2]`, `pow([-1,2], 0.83)` was `[0, 2^0.83]`, `inv([-1,1])`
-and `tan([1,2])` were the whole line, `asin([-2,0.5])` was `asin([-1,0.5])`.  These now throw, as do `xlog`,
-`lmtd`, `rlmtd`, the negative integer powers and the powers of a number on such ranges.  A program that relied on
-the restricted range must give the function a range within its domain; a constraint propagation
-(`FFGraph::reval`) still contracts an operand to the domain, in its backward step.  The operator `/` of the Boost
-intervals is not a function of `Op<T>`: a division by a range that holds zero still returns an unbounded range.
+`sqrt([-1,4])` was `[0,2]`, `log([0,2])` was `[-inf, log 2]`, `pow([-1,2], 0.83)` was `[0, 2^0.83]`, `tan([1,2])`
+was the whole line, `asin([-2,0.5])` was `asin([-1,0.5])`.  These now throw, as do `xlog`, `lmtd`, `rlmtd` and
+the powers of a number on such ranges.  A program that relied on the restricted range must give the function a
+range within its domain; a constraint propagation (`FFGraph::reval`) still contracts an operand to the domain, in
+its backward step.
 
 Fixed with it, for ranges that are within the domain:
 
@@ -34,6 +35,14 @@ Fixed with it, for ranges that are within the domain:
   `[0.1*log(0.1), 0]`.  `lmtd` and `rlmtd` lost the value at a zero end in the same way and refuse such a range.
 * `mc::Interval`: a real power took the logarithm of the range, which throws for a range that starts at zero:
   `pow([0,2], 0.83)` was refused.  For a positive exponent it returns `[0, 2^0.83]`, and the point 0 for `[0,0]`.
+
+### Chebyshev polynomials outside [-1,1]
+
+`cheb` of an interval -- `mc::Interval` and, through `mc::cheb_interval`, the Boost, FILIB++ and PROFIL intervals
+-- took its argument over the part within `[-1,1]` and refused an argument outside: `cheb([-2,2], 3)` was
+`[-1,1]`, where the polynomial ranges over `[-26,26]`.  The polynomials are defined everywhere, and the range is
+now the true one: outside `[-1,1]` a Chebyshev polynomial is monotone on each side, so that the range over such a
+part is spanned by the values at its two ends.  **Results change** for an argument that is not within `[-1,1]`.
 
 ### Polyhedral images: no tangent where the slope is not finite
 

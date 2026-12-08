@@ -816,53 +816,87 @@ monom(const unsigned int n, const Interval* I, const unsigned* k)
   }
 }
 
+// Chebyshev polynomial of the first kind: the range over [-1,1] from the
+// extreme values -1 and 1 that the polynomial reaches there, at cos(j pi/n);
+// outside [-1,1] the polynomial is monotone on each side, and the range over
+// such a part is spanned by the values at its two ends
 inline Interval
 cheb(Interval const& I0, const unsigned n)
 {
-  Interval I(-1., 1.);
-  if (!inter(I, I0, I))
+  if (n == 0) return 1.;
+  if (n == 1) return I0;
+
+  // value at a point, by the recurrence
+  auto const value = [n](double const x)
   {
-    // if ( I._l < -1.-1e1*machprec() || I._u > 1.+1e1*machprec() ){
-    throw typename Interval::Exceptions(Interval::Exceptions::CHEB);
-  }
-  switch (n)
-  {
-    case 0:
-      return 1.;
-    case 1:
-      return I;
-    case 2:
-      return 2. * sqr(I) - 1.;
-    default:
+    double Tkm1 = 1., Tk = x;
+    for (unsigned k = 2; k <= n; ++k)
     {
-      int kL = n - std::ceil(n * std::acos(I._l) / mc::PI);
-      if (kL <= 0) kL = 0;
-      int kU = n - std::floor(n * std::acos(I._u) / mc::PI);
-      if (kU >= (int)n) kU = n;
-#ifdef MC__INTERVAL_CHEB_DEBUG
-      std::cout << "  kL: " << kL << "  kU: " << kU;
-#endif
-      if (kU - kL <= 1)
-      {  // monotonic part
-        double TL = std::cos(n * std::acos(I._l));
-        double TU = std::cos(n * std::acos(I._u));
-        return (TL <= TU ? Interval(TL, TU) : Interval(TU, TL));
-      }
-      else if (kU - kL == 2)
-      {  // single extremum in range
-        double TL = std::cos(n * std::acos(I._l));
-        double TU = std::cos(n * std::acos(I._u));
-        if ((n - kL) % 2)
-          return (TL <= TU ? Interval(TL, 1.) : Interval(TU, 1.));  // minimum
-        else
-          return (TL <= TU ? Interval(-1., TU) : Interval(-1., TL));  // maximum
-      }
-      break;
+      double const Tkp1 = 2. * x * Tk - Tkm1;
+      Tkm1              = Tk;
+      Tk                = Tkp1;
     }
+    return Tk;
+  };
+
+  // range over a part within [-1,1]
+  auto const unit = [n](Interval const& I) -> Interval
+  {
+    switch (n)
+    {
+      case 2:
+        return 2. * sqr(I) - 1.;
+      default:
+      {
+        int kL = n - std::ceil(n * std::acos(I._l) / mc::PI);
+        if (kL <= 0) kL = 0;
+        int kU = n - std::floor(n * std::acos(I._u) / mc::PI);
+        if (kU >= (int)n) kU = n;
+#ifdef MC__INTERVAL_CHEB_DEBUG
+        std::cout << "  kL: " << kL << "  kU: " << kU;
+#endif
+        if (kU - kL <= 1)
+        {  // monotonic part
+          double TL = std::cos(n * std::acos(I._l));
+          double TU = std::cos(n * std::acos(I._u));
+          return (TL <= TU ? Interval(TL, TU) : Interval(TU, TL));
+        }
+        else if (kU - kL == 2)
+        {  // single extremum in range
+          double TL = std::cos(n * std::acos(I._l));
+          double TU = std::cos(n * std::acos(I._u));
+          if ((n - kL) % 2)
+            return (TL <= TU ? Interval(TL, 1.) : Interval(TU, 1.));  // minimum
+          else
+            return (TL <= TU ? Interval(-1., TU)
+                             : Interval(-1., TL));  // maximum
+        }
+        break;
+      }
+    }
+    return Interval(-1., 1.);
+  };
+
+  bool set = false;
+  Interval R;
+  auto const add = [&R, &set](Interval const& P)
+  {
+    R   = set ? hull(R, P) : P;
+    set = true;
+  };
+  if (I0._l < -1.)
+  {
+    double const T1 = value(I0._l), T2 = value(std::min(I0._u, -1.));
+    add(Interval(std::min(T1, T2), std::max(T1, T2)));
   }
-  // Interval Icheb = 2.*I*cheb(I,n-1)-cheb(I,n-2);
-  // return( inter( Icheb, Icheb, Interval(-1.,1.) )? Icheb: Interval(-1.,1.) );
-  return Interval(-1., 1.);
+  if (I0._u > 1.)
+  {
+    double const T1 = value(std::max(I0._l, 1.)), T2 = value(I0._u);
+    add(Interval(std::min(T1, T2), std::max(T1, T2)));
+  }
+  if (I0._l <= 1. && I0._u >= -1.)
+    add(unit(Interval(std::max(I0._l, -1.), std::min(I0._u, 1.))));
+  return set ? R : I0;
 }
 
 // Real power: exp(a*log(x)) for x > 0, and 0 at x = 0 for a positive exponent,

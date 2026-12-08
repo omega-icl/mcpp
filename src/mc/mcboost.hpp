@@ -22,22 +22,15 @@ namespace mc
 //! the domain, without a sign that the range left it, and return the empty
 //! interval -- not a number -- where there is none. The end points follow the
 //! domain of each function: zero is accepted by the square root and by a
-//! positive real power, not by the logarithm, the inverse or the other powers.
+//! positive real power, not by the logarithm or the other real powers. The
+//! division is left to boost::numeric, and with it the inverse and the
+//! negative integer powers: a divisor that holds zero gives an unbounded range.
 namespace boost_strict
 {
 [[noreturn]] inline void
 refuse(const char* what)
 {
   throw std::runtime_error(std::string("mc::Op<boost interval>\t ") + what);
-}
-
-template <typename T>
-inline T
-inv(const T& x)
-{
-  if (boost::numeric::lower(x) <= 0. && boost::numeric::upper(x) >= 0.)
-    refuse("Inverse with zero in range");
-  return boost::numeric::interval_lib::multiplicative_inverse(x);
 }
 
 template <typename T>
@@ -85,16 +78,6 @@ acos(const T& x)
   if (boost::numeric::lower(x) < -1. || boost::numeric::upper(x) > 1.)
     refuse("Inverse cosine with values outside of [-1,1] range");
   return boost::numeric::acos(x);
-}
-
-// Integer power: the inverse of a positive power for a negative exponent
-template <typename T>
-inline T
-pow(const T& x, const int n)
-{
-  if (n < 0 && boost::numeric::lower(x) <= 0. && boost::numeric::upper(x) >= 0.)
-    refuse("Negative power with zero in range");
-  return boost::numeric::pow(x, n);
 }
 
 // Real power: exp(y*log(x)) for x > 0, and 0 at x = 0 for a positive exponent
@@ -245,7 +228,7 @@ struct Op<boost::numeric::interval<
   static T
   myInv(const T& x)
   {
-    return mc::boost_strict::inv(x);
+    return T(1.) / x;
   }
   static T
   mySqr(const T& x)
@@ -255,7 +238,7 @@ struct Op<boost::numeric::interval<
   static T
   myPow(const T& x, const int n)
   {
-    return mc::boost_strict::pow(x, n);
+    return boost::numeric::pow(x, n);
   }
   static T
   pow(const T& x, const double& y)
@@ -439,7 +422,7 @@ struct Op<boost::numeric::interval<
   static T
   inv(const T& x)
   {
-    return boost_strict::inv(x);
+    return boost::numeric::interval_lib::multiplicative_inverse(x);
   }
   static T
   sqr(const T& x)
@@ -614,7 +597,7 @@ struct Op<boost::numeric::interval<
   static T
   pow(const T& x, const int n)
   {
-    return boost_strict::pow(x, n);
+    return boost::numeric::pow(x, n);
   }
   template <typename Y>
   static T

@@ -252,68 +252,78 @@ namespace mc
 //! interval <a>x0</a>, for an interval type T without a Chebyshev function of
 //! its own (the specializations of mc::Op for Boost, FILIB++ and PROFIL call
 //! it), from the members point, l, u, sqr, hull and inter of mc::Op<T> and the
-//! arithmetic of T. As mc::Interval has it, the polynomial is a function on
-//! [-1,1]: the argument is intersected with that interval, and an argument
-//! that does not meet it is an error. The result is the hull of the values at
-//! the two ends of the argument -- by the recurrence in the arithmetic of T,
-//! an enclosure where that arithmetic is rigorous -- and of the extreme values
-//! -1 and 1 that the polynomial reaches in between, at cos(j pi/n)
+//! arithmetic of T. Over the part of the argument within [-1,1], the result is
+//! the hull of the values at the two ends -- by the recurrence in the
+//! arithmetic of T, an enclosure where that arithmetic is rigorous -- and of
+//! the extreme values -1 and 1 that the polynomial reaches in between, at
+//! cos(j pi/n). Outside [-1,1] the polynomial is monotone on each side: the
+//! range over such a part is the hull of the values at its two ends
 template <typename T>
 inline T
 cheb_interval(T const& x0, unsigned const n)
 {
-  T const dom(-1., 1.);
-  T x;
-  if (!Op<T>::inter(x, x0, dom))
-    throw std::domain_error(
-        "mc::cheb_interval ** Chebyshev polynomial of an interval outside "
-        "[-1,1]\n");
-  switch (n)
-  {
-    case 0:
-      return Op<T>::point(1.);
-    case 1:
-      return x;
-    default:
-      break;
-  }
+  if (n == 0) return Op<T>::point(1.);
+  if (n == 1) return x0;
+  double const x0l = Op<T>::l(x0), x0u = Op<T>::u(x0);
+  if (!(x0l <= x0u)) return x0;  // not a number
 
+  // Value at a point
+  auto value = [n](double const& p)
+  {
+    T const xp = Op<T>::point(p);
+    T Tkm1 = Op<T>::point(1.), Tk = xp;
+    for (unsigned k = 2; k <= n; ++k)
+    {
+      T const Tkp1 = 2. * xp * Tk - Tkm1;
+      Tkm1         = Tk;
+      Tk           = Tkp1;
+    }
+    return Tk;
+  };
+
+  bool set = false;
   T res;
+  auto add = [&res, &set](T const& part)
+  {
+    res = set ? Op<T>::hull(res, part) : part;
+    set = true;
+  };
+
+  // Parts outside [-1,1]
+  if (x0l < -1.) add(Op<T>::hull(value(x0l), value(x0u < -1. ? x0u : -1.)));
+  if (x0u > 1.) add(Op<T>::hull(value(x0l > 1. ? x0l : 1.), value(x0u)));
+  if (x0l > 1. || x0u < -1.) return res;
+
+  // Part within [-1,1]
+  T const dom(-1., 1.);
+  double const xl = (x0l > -1. ? x0l : -1.), xu = (x0u < 1. ? x0u : 1.);
+  T mid;
   if (n == 2)
-    res = 2. * Op<T>::sqr(x) - 1.;
+    mid = 2. * Op<T>::sqr(T(xl, xu)) - 1.;
   else
   {
-    double const xl = Op<T>::l(x), xu = Op<T>::u(x);
     // Extreme values (-1)^j at cos(j pi/n), j = 0,...,n: those within the
     // argument, with a margin so that none is missed by rounding -- one that
     // is counted without being reached still gives an enclosure
     double const MARGIN = 1e-10;
-    double const jlow   = n * std::acos(xu < 1. ? xu : 1.) / PI - MARGIN;
-    double const jupp   = n * std::acos(xl > -1. ? xl : -1.) / PI + MARGIN;
+    double const jlow   = n * std::acos(xu) / PI - MARGIN;
+    double const jupp   = n * std::acos(xl) / PI + MARGIN;
     long const jmin = (long)std::ceil(jlow), jmax = (long)std::floor(jupp);
-    if (jmax > jmin) return dom;
-
-    // Values at the two ends
-    auto value = [n](double const& p)
+    if (jmax > jmin)
+      mid = dom;
+    else
     {
-      T const xp = Op<T>::point(p);
-      T Tkm1 = Op<T>::point(1.), Tk = xp;
-      for (unsigned k = 2; k <= n; ++k)
-      {
-        T const Tkp1 = 2. * xp * Tk - Tkm1;
-        Tkm1         = Tk;
-        Tk           = Tkp1;
-      }
-      return Tk;
-    };
-    res = Op<T>::hull(value(xl), value(xu));
-    if (jmax == jmin) res = Op<T>::hull(res, Op<T>::point(jmin % 2 ? -1. : 1.));
+      mid = Op<T>::hull(value(xl), value(xu));
+      if (jmax == jmin)
+        mid = Op<T>::hull(mid, Op<T>::point(jmin % 2 ? -1. : 1.));
+    }
   }
 
-  // Rounding may leave the result beyond [-1,1] by a few units in the last
+  // Rounding may leave this part beyond [-1,1] by a few units in the last
   // place
-  T resdom;
-  return Op<T>::inter(resdom, res, dom) ? resdom : dom;
+  T middom;
+  add(Op<T>::inter(middom, mid, dom) ? middom : dom);
+  return res;
 }
 
 //! @brief Specialization of the structure mc::Op to allow usage of doubles as a
