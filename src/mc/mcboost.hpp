@@ -7,7 +7,142 @@
 #define MC__MCBOOST_HPP
 
 #include <boost/numeric/interval.hpp>
+#include <cmath>
+#include <stdexcept>
+#include <string>
+
 #include "mcfunc.hpp"
+
+namespace mc
+{
+//! @brief Functions with a restricted domain for the Boost intervals. A range
+//! that is not within the domain of the function is refused with an exception
+//! (std::runtime_error), as mc::Interval refuses it: the functions of
+//! boost::numeric take their argument over the part of the range that is in
+//! the domain, without a sign that the range left it, and return the empty
+//! interval -- not a number -- where there is none. The end points follow the
+//! domain of each function: zero is accepted by the square root and by a
+//! positive real power, not by the logarithm, the inverse or the other powers.
+namespace boost_strict
+{
+[[noreturn]] inline void
+refuse(const char* what)
+{
+  throw std::runtime_error(std::string("mc::Op<boost interval>\t ") + what);
+}
+
+template <typename T>
+inline T
+inv(const T& x)
+{
+  if (boost::numeric::lower(x) <= 0. && boost::numeric::upper(x) >= 0.)
+    refuse("Inverse with zero in range");
+  return boost::numeric::interval_lib::multiplicative_inverse(x);
+}
+
+template <typename T>
+inline T
+sqrt(const T& x)
+{
+  if (boost::numeric::lower(x) < 0.)
+    refuse("Square-root with negative values in range");
+  return boost::numeric::sqrt(x);
+}
+
+template <typename T>
+inline T
+log(const T& x)
+{
+  if (boost::numeric::lower(x) <= 0.)
+    refuse("Log with nonpositive values in range");
+  return boost::numeric::log(x);
+}
+
+template <typename T>
+inline T
+tan(const T& x)
+{
+  T const y = boost::numeric::tan(x);
+  if (std::isinf(boost::numeric::lower(y)) ||
+      std::isinf(boost::numeric::upper(y)))
+    refuse("Tangent with values pi/2+k*pi in range");
+  return y;
+}
+
+template <typename T>
+inline T
+asin(const T& x)
+{
+  if (boost::numeric::lower(x) < -1. || boost::numeric::upper(x) > 1.)
+    refuse("Inverse sine with values outside of [-1,1] range");
+  return boost::numeric::asin(x);
+}
+
+template <typename T>
+inline T
+acos(const T& x)
+{
+  if (boost::numeric::lower(x) < -1. || boost::numeric::upper(x) > 1.)
+    refuse("Inverse cosine with values outside of [-1,1] range");
+  return boost::numeric::acos(x);
+}
+
+// Integer power: the inverse of a positive power for a negative exponent
+template <typename T>
+inline T
+pow(const T& x, const int n)
+{
+  if (n < 0 && boost::numeric::lower(x) <= 0. && boost::numeric::upper(x) >= 0.)
+    refuse("Negative power with zero in range");
+  return boost::numeric::pow(x, n);
+}
+
+// Real power: exp(y*log(x)) for x > 0, and 0 at x = 0 for a positive exponent
+template <typename T>
+inline T
+pow(const T& x, const double y)
+{
+  if (y > 0.)
+  {
+    if (boost::numeric::lower(x) < 0.)
+      refuse("Real power with negative values in range");
+    if (boost::numeric::upper(x) == 0.) return T(0.);
+  }
+  else if (boost::numeric::lower(x) <= 0.)
+    refuse("Real power with nonpositive values in range and exponent");
+  return boost::numeric::exp(y * boost::numeric::log(x));
+}
+
+template <typename T>
+inline T
+pow(const T& x, const T& y)
+{
+  if (boost::numeric::lower(y) > 0.)
+  {
+    if (boost::numeric::lower(x) < 0.)
+      refuse("Real power with negative values in range");
+    if (boost::numeric::upper(x) == 0.) return T(0.);
+  }
+  else if (boost::numeric::lower(x) <= 0.)
+    refuse("Real power with nonpositive values in range and exponent");
+  return boost::numeric::exp(y * boost::numeric::log(x));
+}
+
+template <typename T>
+inline T
+pow(const double r, const T& y)
+{
+  if (r < 0.) refuse("Real power of a negative number");
+  if (r == 0.)
+  {
+    if (boost::numeric::lower(y) <= 0.)
+      refuse("Real power of zero with nonpositive values in exponent");
+    return T(0.);
+  }
+  return boost::numeric::exp(y * std::log(r));
+}
+}  // namespace boost_strict
+}  // namespace mc
 
 // namespace mc
 //{
@@ -110,7 +245,7 @@ struct Op<boost::numeric::interval<
   static T
   myInv(const T& x)
   {
-    return T(1.) / x;
+    return mc::boost_strict::inv(x);
   }
   static T
   mySqr(const T& x)
@@ -120,23 +255,33 @@ struct Op<boost::numeric::interval<
   static T
   myPow(const T& x, const int n)
   {
-    return boost::numeric::pow(x, n);
+    return mc::boost_strict::pow(x, n);
+  }
+  static T
+  pow(const T& x, const double& y)
+  {
+    return mc::boost_strict::pow(x, y);
+  }
+  static T
+  pow(const T& x, const T& y)
+  {
+    return mc::boost_strict::pow(x, y);
   }
   template <typename X, typename Y>
   static T
   pow(const X& x, const Y& y)
   {
-    return boost::numeric::exp(y * boost::numeric::log(x));
+    return mc::boost_strict::pow(T(x), T(y));
   }
   static T
   mySqrt(const T& x)
   {
-    return boost::numeric::sqrt(x);
+    return mc::boost_strict::sqrt(x);
   }
   static T
   myLog(const T& x)
   {
-    return boost::numeric::log(x);
+    return mc::boost_strict::log(x);
   }
   static T
   myExp(const T& x)
@@ -156,17 +301,17 @@ struct Op<boost::numeric::interval<
   static T
   myTan(const T& x)
   {
-    return boost::numeric::tan(x);
+    return mc::boost_strict::tan(x);
   }
   static T
   myAsin(const T& x)
   {
-    return boost::numeric::asin(x);
+    return mc::boost_strict::asin(x);
   }
   static T
   myAcos(const T& x)
   {
-    return boost::numeric::acos(x);
+    return mc::boost_strict::acos(x);
   }
   static T
   myAtan(const T& x)
@@ -294,7 +439,7 @@ struct Op<boost::numeric::interval<
   static T
   inv(const T& x)
   {
-    return boost::numeric::interval_lib::multiplicative_inverse(x);
+    return boost_strict::inv(x);
   }
   static T
   sqr(const T& x)
@@ -304,7 +449,7 @@ struct Op<boost::numeric::interval<
   static T
   sqrt(const T& x)
   {
-    return boost::numeric::sqrt(x);
+    return boost_strict::sqrt(x);
   }
   static T
   exp(const T& x)
@@ -314,16 +459,22 @@ struct Op<boost::numeric::interval<
   static T
   log(const T& x)
   {
-    return boost::numeric::log(x);
+    return boost_strict::log(x);
   }
+  // x*log(x) at a point: zero at the point zero, its limit there, where
+  // boost::numeric::log is empty
   static T
   xlog0(const T& x)
   {
+    if (boost::numeric::lower(x) == 0. && boost::numeric::upper(x) == 0.)
+      return T(0.);
     return boost::numeric::log(x) * x;
   }
   static T
   xlog(const T& x)
   {
+    if (boost::numeric::lower(x) < 0.)
+      boost_strict::refuse("x*log(x) with negative values in range");
     T zmin = boost::numeric::exp(T(-1.));
     T mono = boost::numeric::hull(xlog0(boost::numeric::lower(x)),
                                   xlog0(boost::numeric::upper(x)));
@@ -338,6 +489,8 @@ struct Op<boost::numeric::interval<
   static T
   lmtd(const T& x, const T& y)
   {
+    if (boost::numeric::lower(x) <= 0. || boost::numeric::lower(y) <= 0.)
+      boost_strict::refuse("Log-mean with nonpositive values in range");
     T vmin = lmtd0(boost::numeric::lower(x), boost::numeric::lower(y));
     T vmax = lmtd0(boost::numeric::upper(x), boost::numeric::upper(y));
     return boost::numeric::hull(vmin, vmax);
@@ -351,6 +504,8 @@ struct Op<boost::numeric::interval<
   static T
   rlmtd(const T& x, const T& y)
   {
+    if (boost::numeric::lower(x) <= 0. || boost::numeric::lower(y) <= 0.)
+      boost_strict::refuse("Log-mean with nonpositive values in range");
     T vmin = rlmtd0(boost::numeric::upper(x), boost::numeric::upper(y));
     T vmax = rlmtd0(boost::numeric::lower(x), boost::numeric::lower(y));
     return boost::numeric::hull(vmin, vmax);
@@ -373,17 +528,17 @@ struct Op<boost::numeric::interval<
   static T
   tan(const T& x)
   {
-    return boost::numeric::tan(x);
+    return boost_strict::tan(x);
   }
   static T
   asin(const T& x)
   {
-    return boost::numeric::asin(x);
+    return boost_strict::asin(x);
   }
   static T
   acos(const T& x)
   {
-    return boost::numeric::acos(x);
+    return boost_strict::acos(x);
   }
   static T
   atan(const T& x)
@@ -459,19 +614,29 @@ struct Op<boost::numeric::interval<
   static T
   pow(const T& x, const int n)
   {
-    return boost::numeric::pow(x, n);
+    return boost_strict::pow(x, n);
   }
   template <typename Y>
   static T
   pow(const double& r, const Y& y)
   {
-    return boost::numeric::exp(y * std::log(r));
+    return boost_strict::pow(r, T(y));
+  }
+  static T
+  pow(const T& x, const double& y)
+  {
+    return boost_strict::pow(x, y);
+  }
+  static T
+  pow(const T& x, const T& y)
+  {
+    return boost_strict::pow(x, y);
   }
   template <typename X, typename Y>
   static T
   pow(const X& x, const Y& y)
   {
-    return boost::numeric::exp(y * boost::numeric::log(x));
+    return boost_strict::pow(T(x), T(y));
   }
   static T
   prod(const unsigned int n, const T* x)

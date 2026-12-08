@@ -4197,6 +4197,10 @@ PolImg<T>::add_linearization_cut(FFOp* pOp, const double Xref,
   // sense: f convex -> PolCut<T>::GE - f concave -> PolCut<T>::LE
   // Y - f'(Xref)·X >= f(Xref) - f'(Xref)·Xref
   const std::pair<double, double> Fref = f(Xref, rpar, ipar);
+  // No cut at a point where the function or its slope is not finite -- x^p with
+  // 0<p<1 or x*log(x) at 0: the tangent there is vertical, and the bound of X
+  // already holds what the cut would
+  if (!std::isfinite(Fref.first) || !std::isfinite(Fref.second)) return;
   add_cut(pOp, sense, Fref.first - Xref * Fref.second, Y, 1., X, -Fref.second);
 }
 

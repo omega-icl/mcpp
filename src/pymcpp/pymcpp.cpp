@@ -185,5 +185,5 @@ class _Module(types.ModuleType):
            scope);
   m.attr("__class__") = scope["_Module"];
 
-  m.attr("__version__") = "5.2.0";
+  m.attr("__version__") = "5.2.1";
 }

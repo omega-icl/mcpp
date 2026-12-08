@@ -865,15 +865,26 @@ cheb(Interval const& I0, const unsigned n)
   return Interval(-1., 1.);
 }
 
+// Real power: exp(a*log(x)) for x > 0, and 0 at x = 0 for a positive exponent,
+// so that a range starting at zero is in the domain then; a range with
+// negative values is not, as for the logarithm and the square root
 inline Interval
 pow(Interval const& I, double const& a)
 {
+  if (a > 0. && I._l == 0.)
+    return Interval(0., I._u > 0. ? std::exp(a * std::log(I._u)) : 0.);
   return exp(a * log(I));
 }
 
 inline Interval
 pow(Interval const& I1, Interval const& I2)
 {
+  if (I2._l > 0. && I1._l == 0.)
+  {
+    if (!(I1._u > 0.)) return Interval(0.);
+    double const logu = std::log(I1._u);
+    return Interval(0., std::exp(std::max(I2._l * logu, I2._u * logu)));
+  }
   return exp(I2 * log(I1));
 }
 

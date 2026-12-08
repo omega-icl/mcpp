@@ -1,5 +1,54 @@
 # Changes
 
+## 5.2.1 (2026-12-07)
+
+A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
+layout and pybind11 is still 3.0.4, so the 5.2 ABI fingerprint holds and a module built against 5.2.0 -- CRONOS's
+`cronos`, CANON's `canon` -- needs no rebuild.  The interval functions below are in the headers: such a module
+keeps those it was compiled with until it is rebuilt.
+
+### Intervals: a range outside the domain of a function is refused
+
+One rule for `mc::Interval` and the Boost intervals (`mcboost.hpp`): a function evaluated on a range that is not
+within its domain throws -- `mc::Interval::Exceptions` and `std::runtime_error` respectively.  The end points
+follow the domain of each function: zero is accepted by the square root, `x*log(x)` and a positive real power, not
+by the logarithm, the inverse or the other powers.  Test: `test/INTERVAL/INT_domain.cpp`, the same checks for both
+types.
+
+**Results that change with the Boost intervals.**  The functions of `boost::numeric` take their argument over
+the part of the range that is in the domain, without a sign that the range left it, and `Op<T>` passed that on:
+`sqrt([-1,4])` was `[0,2]`, `log([0,2])` was `[-inf, log 2]`, `pow([-1,2], 0.83)` was `[0, 2^0.83]`, `inv([-1,1])`
+and `tan([1,2])` were the whole line, `asin([-2,0.5])` was `asin([-1,0.5])`.  These now throw, as do `xlog`,
+`lmtd`, `rlmtd`, the negative integer powers and the powers of a number on such ranges.  A program that relied on
+the restricted range must give the function a range within its domain; a constraint propagation
+(`FFGraph::reval`) still contracts an operand to the domain, in its backward step.  The operator `/` of the Boost
+intervals is not a function of `Op<T>`: a division by a range that holds zero still returns an unbounded range.
+
+Fixed with it, for ranges that are within the domain:
+
+* Boost: a positive real power of `[0,0]` was not a number, and is the point 0.  In a polyhedral image, a variable
+  fixed at zero by branching or by bound tightening gave a range that is not a number to a term `x^p` and to every
+  operation above it.
+* Boost: `xlog` of `[0,0]` was not a number, and `xlog` of a range that starts at zero lost the value at that
+  end: `xlog([0,0.1])` returned the point `0.1*log(0.1)`, **which is not an enclosure**, and returns
+  `[0.1*log(0.1), 0]`.  `lmtd` and `rlmtd` lost the value at a zero end in the same way and refuse such a range.
+* `mc::Interval`: a real power took the logarithm of the range, which throws for a range that starts at zero:
+  `pow([0,2], 0.83)` was refused.  For a positive exponent it returns `[0, 2^0.83]`, and the point 0 for `[0,0]`.
+
+### Polyhedral images: no tangent where the slope is not finite
+
+`x^p` with `0<p<1` and `x*log(x)` have a vertical tangent at `x = 0`.  Over a range that starts there, the cut
+that `PolImg` wrote at that end had an infinite coefficient and a right-hand side that is not a number, which a
+solver may take as an infeasible model.  `PolImg::add_linearization_cut` adds no cut at a point where the value or
+the slope is not finite: the bound of the variable holds what a vertical tangent would.  The images of these terms
+have one cut less over such a range; `sqrt` was not affected.  Test: `test/RELAX/LINREL_tangent.cpp`.
+
+### Documentation
+
+On Read the Docs, the tutorials are the notebooks of `notebook/`, copied at each build (the link `docs/notebooks`
+is gone, with which the links between notebooks were lost), and the API reference lists the 25 names of the
+module that it lacked.
+
 ## 5.2.0 (2026-12-06)
 
 A minor version, by the rule INSTALL.md's "Releasing" states: classes shared with dependent modules changed.

@@ -5,7 +5,10 @@ include $(PATH_MC)/src/makeoptions.mk
 
 #####
 
-all: INT-1D INT-2D
+all: INT-1D INT-2D INT_domain
+
+INT_domain : INT_domain.o
+	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
 
 INT-1D : INT-1D.o
 	$(LINK) $(FLAG_LINK) -o $@ $< $(LIB_MC)
@@ -32,4 +35,4 @@ gensvg :
 #####
 
 clean :
-	rm -f INT-1D INT-2D *.o *.out *.eps *.dot *.svg *~
+	rm -f INT-1D INT-2D INT_domain *.o *.out *.eps *.dot *.svg *~
