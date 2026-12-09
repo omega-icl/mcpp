@@ -1,6 +1,6 @@
 # Changes
 
-## 5.2.1 (2026-12-07)
+## 5.2.1 (2026-12-09)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
 layout and pybind11 is still 3.0.4, so the 5.2 ABI fingerprint holds and a module built against 5.2.0 -- CRONOS's
