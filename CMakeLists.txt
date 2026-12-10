@@ -710,8 +710,9 @@ endif()
 #   1. the version written in four places agrees (tools/ci/check_version.py);
 #   2. the ABI fingerprint matches the one recorded for this minor version (tools/abi/check_abi.py), the rule
 #      INSTALL.md's "Releasing" states: a class shared with dependent modules may not change within a minor;
-#   3. the Python checks (src/pymcpp/check_*.py) pass against the built pymcpp;
-#   4. Doxygen produces the pages with no warning (WARN_AS_ERROR), when Doxygen is installed.
+#   3. the type stub pymcpp.pyi parses as Python, when the build writes one (PYMCPP_STUBS);
+#   4. the Python checks (src/pymcpp/check_*.py) pass against the built pymcpp;
+#   5. Doxygen produces the pages with no warning (WARN_AS_ERROR), when Doxygen is installed.
 # The notebooks in notebook/ are not part of the gate: they print rather than assert, so a reviewer of the
 # output, not the exit status, is what they need.  (2026-10-29)
 # A script exits non-zero when one of its checks fails, which stops the target.  (2026-10-26)
@@ -733,6 +734,16 @@ set(_mc_check_commands
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_version.py ${CMAKE_CURRENT_SOURCE_DIR}
     COMMAND ${CMAKE_COMMAND} -E echo "== check_abi.py"
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/abi/check_abi.py $<TARGET_FILE:abi_fingerprint>)
+# The type stub must be valid Python, or editors and type checkers reject it: pybind11-stubgen writes what the bindings
+# declare, an argument without a default after arguments with one included, which Python refuses (CRONOS's
+# FFModel.add_equation, 2026-12-10).
+if(_pymcpp_stubs_ok)
+  list(APPEND _mc_check_commands
+       COMMAND ${CMAKE_COMMAND} -E echo "== pymcpp.pyi parses as Python"
+       COMMAND ${Python3_EXECUTABLE} -c
+               "import ast, sys$<SEMICOLON> ast.parse(open(sys.argv[1], encoding='utf-8').read(), sys.argv[1])"
+               "${CMAKE_CURRENT_BINARY_DIR}/stubs/pymcpp.pyi")
+endif()
 foreach(_s IN LISTS _mc_check_scripts)
   get_filename_component(_n "${_s}" NAME)
   list(APPEND _mc_check_commands

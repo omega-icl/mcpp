@@ -88,6 +88,11 @@ module that it lacked.  Read the Docs installs the released `pymcpp` (pinned in 
 `tools/ci/check_version.py` keeps at the version of the repository) instead of compiling the checkout, which
 took about 9 minutes and 5.5 GB of memory on two cores: the reference is that of the release.
 
+### Checks
+
+`make check` parses the type stub `pymcpp.pyi` after the build writes it, and fails on a syntax error: editors and
+type checkers reject a stub that is not valid Python, as CRONOS's was (`FFModel.add_equation`).
+
 ## 5.2.0 (2026-12-06)
 
 A minor version, by the rule INSTALL.md's "Releasing" states: classes shared with dependent modules changed.
