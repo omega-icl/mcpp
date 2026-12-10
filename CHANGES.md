@@ -52,6 +52,34 @@ solver may take as an infeasible model.  `PolImg::add_linearization_cut` adds no
 the slope is not finite: the bound of the variable holds what a vertical tangent would.  The images of these terms
 have one cut less over such a range; `sqrt` was not affected.  Test: `test/RELAX/LINREL_tangent.cpp`.
 
+### Determinants: zero entries of the matrix
+
+`FFDet` passed the n^2 entries of its matrix as operands, constants included, and expanded the determinant over
+all of them: a matrix with many zeros -- the Jacobian of a dynamic model, a banded matrix -- cost as much as a
+dense one.  An entry that is the constant zero is now a structural zero:
+
+* the operation takes the other entries only, row by row, and the Laplace expansion, the cofactors, the
+  relaxations (the expression tree of `AUX` included) and the backward propagation leave out the minors and the
+  terms that the zeros cancel: 13 products where a dense matrix takes 186 for a 6x6 Jacobian with 17 nonzero
+  entries, `3n-4` for a tridiagonal matrix.  The values, the bounds and the McCormick relaxations are those that
+  the zeros gave as values; the polyhedral relaxation of `AUX` has fewer auxiliary variables and cuts;
+* `MAXSIZE` (12) limits the size of the expansion, not of the matrix: a matrix with zero entries is expanded,
+  whatever its size up to 64, as long as its expansion has no more minors than a dense matrix of that size.  A
+  tridiagonal matrix of size 64 takes 188 products; a dense matrix is limited to `MAXSIZE` as before;
+* the determinant of a matrix that is structurally singular -- a row or a column of zeros, or any pattern that
+  leaves no permutation with a nonzero product -- is the constant zero, and no operation is inserted;
+* a dense matrix gives the same bounds and relaxations as before, to the last digit, with interval evaluations up
+  to twice as fast.
+
+**What changes for a matrix with zero entries**: its operation has fewer operands, and so have its Jacobian,
+tangent and adjoint operations; the options of the operation are shared by the determinants of that size *and
+with the same zero entries* in a DAG, each pattern having a map of its own (`mc::Det(n, zero)`, whose operands
+are the entries that are not structural zeros; `entries()`, `structurally_singular()`, `expansion_size()`).
+The other constant entries are operands, as before.  Tests: `test/DAG/DAG_det.cpp`, `check_ffdet.py`.
+
+Fixed with it: `ffdet.hpp` did not compile without `MC__USE_ARMADILLO` (an undeclared name in the cofactors by
+LU factorization).
+
 ### Documentation
 
 On Read the Docs, the tutorials are the notebooks of `notebook/`, copied at each build (the link `docs/notebooks`

@@ -15,7 +15,10 @@
 // singular matrix included; forward derivatives (FADType) of the map;
 // polyhedral relaxations through the McCormick relaxations and through the
 // expression tree (AUX); backward propagation; constant entries; the size
-// limit of the Laplace expansion.
+// limit of the Laplace expansion; zero entries -- the map of a matrix with
+// structural zeros against the dense map with the zeros as values, the
+// operands of the operation, a matrix that is structurally singular, a
+// tridiagonal matrix beyond the size limit of a dense one.
 //
 // Build (assuming MC++ headers are on the include path):
 //   g++ -std=c++20 -O2 -I<path-to-mc++> -o DAG_det DAG_det.cpp
@@ -94,6 +97,13 @@ range(std::vector<I> const& A, size_t const n)
     hi = std::max(hi, d);
   }
   return {lo, hi};
+}
+
+// Whether two values agree to a relative tolerance
+static bool
+near(double const a, double const b, double const tol = 1e-10)
+{
+  return std::fabs(a - b) <= tol * (1. + std::fabs(a) + std::fabs(b));
 }
 
 int
@@ -426,6 +436,190 @@ main()
       thrown = true;
     }
     check("interval arithmetic beyond MAXSIZE = 12: refused", thrown);
+  }
+
+  // ---------------------------------------------------------------------------
+  std::cout << "Zero entries" << std::endl;
+  {
+    // random patterns: the map with structural zeros against the dense map with the zeros as values
+    unsigned nsing = 0;
+    bool okd = true, okg = true, oki = true, okmv = true, okgi = true, okmc = true, okrev = true;
+    for (unsigned t = 0; t < 200; ++t)
+    {
+      size_t const n = 2 + gen() % 5, nn = n * n;
+      double const dens = 0.3 + 0.6 * U01(gen);
+      std::vector<bool> zero(nn);
+      for (size_t k = 0; k < nn; ++k) zero[k] = (U01(gen) > dens);
+      mc::Det<I> sp(n, zero), de(n);
+      bool const sing = sp.structurally_singular();
+      if (sing) ++nsing;
+      size_t const nz = sp.nvar();
+      std::vector<double> xs(nz), xd(nn, 0.);
+      for (size_t k = 0; k < nz; ++k) xd[sp.entries()[k]] = xs[k] = U(gen);
+      // double precision
+      double ds, dd;
+      sp.eval(xs.data(), &ds);
+      de.eval(xd.data(), &dd);
+      if (!near(ds, dd) || (sing && ds != 0.)) okd = false;
+      std::vector<double> Cs(nz), Cd(nn);
+      sp.grad(xs.data(), Cs.data());
+      de.grad(xd.data(), Cd.data());
+      for (size_t k = 0; k < nz; ++k)
+        if (!near(Cs[k], Cd[sp.entries()[k]], 1e-8)) okg = false;
+      // interval bounds, without and with the mean-value form
+      std::vector<I> Is(nz), Id(nn, I(0.));
+      for (size_t k = 0; k < nz; ++k)
+        Id[sp.entries()[k]] = Is[k] = I(xs[k] - 0.1 * (1. + U01(gen)), xs[k] + 0.1 * (1. + U01(gen)));
+      for (int mv = 0; mv < 2; ++mv)
+      {
+        sp.options.MEANVALUE = de.options.MEANVALUE = mv;
+        I Rs, Rd;
+        sp.eval(Is.data(), &Rs);
+        de.eval(Id.data(), &Rd);
+        if (!near(mc::Op<I>::l(Rs), mc::Op<I>::l(Rd)) || !near(mc::Op<I>::u(Rs), mc::Op<I>::u(Rd))) (mv ? okmv : oki) = false;
+        if (mc::Op<I>::l(Rs) > ds + 1e-12 || mc::Op<I>::u(Rs) < ds - 1e-12) (mv ? okmv : oki) = false;
+      }
+      // interval cofactors
+      std::vector<I> Gs(nz), Gd(nn);
+      sp.grad(Is.data(), Gs.data());
+      de.grad(Id.data(), Gd.data());
+      for (size_t k = 0; k < nz; ++k)
+        if (!near(mc::Op<I>::l(Gs[k]), mc::Op<I>::l(Gd[sp.entries()[k]])) ||
+            !near(mc::Op<I>::u(Gs[k]), mc::Op<I>::u(Gd[sp.entries()[k]])))
+          okgi = false;
+      // McCormick relaxations at the midpoints, with subgradients
+      std::vector<MC> Ms(nz), Md(nn);
+      for (size_t k = 0; k < nn; ++k) Md[k] = MC(Id[k], mc::Op<I>::mid(Id[k])).sub(nn, k);
+      for (size_t k = 0; k < nz; ++k) Ms[k] = MC(Is[k], mc::Op<I>::mid(Is[k])).sub(nz, k);
+      MC Qs, Qd;
+      sp.eval(Ms.data(), &Qs);
+      de.eval(Md.data(), &Qd);
+      if (!near(Qs.cv(), Qd.cv()) || !near(Qs.cc(), Qd.cc()) || !near(Qs.l(), Qd.l()) || !near(Qs.u(), Qd.u())) okmc = false;
+      if (!sing)
+        for (size_t k = 0; k < nz; ++k)
+          if (!near(Qs.cvsub(k), Qd.cvsub(sp.entries()[k])) || !near(Qs.ccsub(k), Qd.ccsub(sp.entries()[k]))) okmc = false;
+      // backward propagation from bounds around the value
+      std::vector<I> Ps = Is, Pd = Id;
+      I Ys(ds - 0.01, ds + 0.01), Yd = Ys;
+      bool const fs = sp.reval(Ps.data(), &Ys), fd = de.reval(Pd.data(), &Yd);
+      if (fs != fd || !fs) okrev = false;
+      for (size_t k = 0; fs && fd && k < nz; ++k)
+        if (!near(mc::Op<I>::l(Ps[k]), mc::Op<I>::l(Pd[sp.entries()[k]]), 1e-9) ||
+            !near(mc::Op<I>::u(Ps[k]), mc::Op<I>::u(Pd[sp.entries()[k]]), 1e-9) || mc::Op<I>::l(Ps[k]) > xs[k] + 1e-12 ||
+            mc::Op<I>::u(Ps[k]) < xs[k] - 1e-12)
+          okrev = false;
+    }
+    std::cout << "  200 random patterns of size 2 to 6, " << nsing << " structurally singular" << std::endl;
+    check("structural zeros: values in double precision, zero where structurally singular", okd && nsing > 0);
+    check("structural zeros: cofactors in double precision", okg);
+    check("structural zeros: interval bounds of the Laplace expansion", oki);
+    check("structural zeros: interval bounds with the mean-value form", okmv);
+    check("structural zeros: interval cofactors", okgi);
+    check("structural zeros: McCormick relaxations and subgradients", okmc);
+    check("structural zeros: backward propagation", okrev);
+  }
+  {
+    // the operation on a tridiagonal 3x3 matrix: the 7 entries that are not the constant zero
+    mc::FFGraph DAG;
+    std::vector<mc::FFVar> X = DAG.add_vars(7);
+    mc::FFVar Z(0.);
+    mc::FFDet<I> Op;
+    std::vector<mc::FFVar> A = {X[0], X[1], Z, X[2], X[3], X[4], Z, X[5], X[6]};
+    mc::FFVar D = Op(A);
+    check("tridiagonal 3x3: 7 operands", D.opdef().first && D.opdef().first->varin.size() == 7);
+    mc::FFVar D2 = mc::FFDet<I>()(A);
+    check("tridiagonal 3x3: the same entries from another handle are one operation", D.id() == D2.id());
+    std::vector<double> x = {2., 1., -1., 3., 0.5, 4., 1.5}, d(1), g(7);
+    DAG.eval({D}, d, X, x);
+    check("tridiagonal 3x3: value", near(d[0], 2. * (3. * 1.5 - 0.5 * 4.) - 1. * (-1. * 1.5)));
+    std::vector<mc::FFVar> dD = DAG.BAD({D}, X);
+    DAG.eval(dD, g, X, x);
+    double err = 0.;
+    for (unsigned i = 0; i < 7; ++i)
+    {
+      std::vector<double> xp = x, dp(1);
+      xp[i] += 1e-6;
+      DAG.eval({D}, dp, X, xp);
+      err = std::max(err, std::fabs((dp[0] - d[0]) / 1e-6 - g[i]));
+    }
+    check("tridiagonal 3x3: backward derivatives against finite differences", err < 1e-5);
+    std::vector<I> IX(7);
+    for (unsigned i = 0; i < 7; ++i) IX[i] = I(x[i] - 0.2, x[i] + 0.2);
+    size_t ncut[2] = {0, 0}, naux[2] = {0, 0};
+    for (int relax = 0; relax < 2; ++relax)
+    {
+      Op.options.RELAX = {relax ? mc::FFDet<I>::Options::AUX : mc::FFDet<I>::Options::MC};
+      mc::PolImg<I> IMG;
+      std::vector<POLV> PX, PD(1);
+      for (unsigned i = 0; i < 7; ++i) PX.push_back(POLV(&IMG, X[i], IX[i]));
+      DAG.eval({D}, PD, X, PX);
+      IMG.generate_cuts(PD);
+      ncut[relax] = IMG.Cuts().size();
+      naux[relax] = IMG.Aux().size();
+    }
+    // AUX: the minors and the products of the expansion of the pattern only
+    check("tridiagonal 3x3: 2 cuts with MC; 6 auxiliaries and 22 cuts with AUX",
+          ncut[0] == 2 && naux[1] == 6 && ncut[1] == 22);
+    // a column of zeros: structurally singular
+    mc::FFVar S = Op({X[0], Z, X[1], X[2], Z, X[3], X[4], Z, X[5]});
+    check("structurally singular matrix: the constant zero, no operation", S.cst() && S.num().val() == 0.);
+    // ... whose entries are in two DAGs: refused, as for the other matrices
+    mc::FFGraph DAG2;
+    std::vector<mc::FFVar> Y = DAG2.add_vars(1);
+    bool thrown              = false;
+    try
+    {
+      Op({X[0], Z, Y[0], Z});
+    }
+    catch (...)
+    {
+      thrown = true;
+    }
+    check("structurally singular matrix with entries of two DAGs: refused", thrown);
+  }
+  {
+    // tridiagonal matrix of size 20, beyond the size limit of a dense matrix: 3n-4 products
+    size_t const n = 20, nn = n * n;
+    std::vector<bool> zero(nn, true);
+    for (size_t i = 0; i < n; ++i)
+      for (size_t j = (i ? i - 1 : 0); j <= i + 1 && j < n; ++j) zero[i * n + j] = false;
+    mc::Det<I> sp(n, zero);
+    auto const sz = sp.expansion_size();
+    size_t const nz = sp.nvar();
+    std::vector<double> xs(nz), full(nn, 0.);
+    for (size_t k = 0; k < nz; ++k) full[sp.entries()[k]] = xs[k] = U(gen);
+    std::vector<I> Is(nz);
+    for (size_t k = 0; k < nz; ++k) Is[k] = I(xs[k] - 0.01, xs[k] + 0.01);
+    double d;
+    sp.eval(xs.data(), &d);
+    I R;
+    sp.eval(Is.data(), &R);
+    double f0 = 1., f1 = full[0];  // three-term recurrence of the leading minors
+    for (size_t i = 1; i < n; ++i)
+    {
+      double const f2 = full[i * n + i] * f1 - full[i * n + i - 1] * full[(i - 1) * n + i] * f0;
+      f0              = f1;
+      f1              = f2;
+    }
+    check("tridiagonal matrix of size 20: 58 operands, 39 minors and 56 products",
+          nz == 58 && sz.first == 39 && sz.second == 56);
+    check("tridiagonal matrix of size 20: value against the recurrence, inside the interval bounds",
+          near(d, f1, 1e-8) && mc::Op<I>::l(R) <= f1 && f1 <= mc::Op<I>::u(R));
+    // a single zero entry in a matrix of size 20: the expansion is as large as that of a dense matrix
+    std::vector<bool> one(nn, false);
+    one[0] = true;
+    mc::Det<I> big(n, one);
+    std::vector<I> IA(nn - 1, I(-1., 1.));
+    bool thrown = false;
+    try
+    {
+      big.eval(IA.data(), &R);
+    }
+    catch (std::runtime_error const&)
+    {
+      thrown = true;
+    }
+    check("matrix of size 20 with one zero entry: expansion beyond MAXSIZE, refused", thrown && big.expansion_size().first == 0);
   }
 
   std::cout << (nfail ? "FAILED" : "ALL PASS") << std::endl;

@@ -30,7 +30,7 @@ of its own -- introduce one operation or one family each:
 |---|---|
 | `ffcustom` | an operation defined by Python functions with `FFCustom`, and its derivative |
 | `fflin` | a linear combination as a single operation with `FFLin` |
-| `ffdet` | the determinant of a matrix with `FFDet`: evaluation, derivatives, interval bounds, McCormick and polyhedral relaxations, backward propagation of bounds |
+| `ffdet` | the determinant of a matrix with `FFDet`: evaluation, derivatives, interval bounds, McCormick and polyhedral relaxations, backward propagation of bounds, matrices with zero entries |
 | `ffsymmat` | functions of a symmetric matrix -- `FFLogDet`, `FFTrInv`, `FFEigMax`, `FFEigMin` -- likewise, with an application to optimal experimental design |
 | `ffspoly` | sparse polynomials: built with `SPoly`, their range bounded with `SPolyBnd`, inserted in a DAG as one operation with `FFSPoly` and relaxed through their monomials, as quadratic forms or from their Bernstein form |
 | `ffann` | a multilayer perceptron with ReLU activations read from ONNX as an `ANNFit`, trained with Adam on the loss and gradient of the DAG (`FFANNFit`), then used as an `ANN` in a DAG (`FFANN`): values, derivatives, bounds and relaxations |
@@ -38,7 +38,8 @@ of its own -- introduce one operation or one family each:
 
 `ffann` and `ffkan` need PyTorch, for its Adam optimizer; `ffann` also needs the `onnx` and `onnxscript`
 packages, with which PyTorch exports the network, and writes the file `peaks_mlp.onnx` in this folder. Both, and
-`ffspoly`, `ffdet`, `ffsymmat` and `dag_incidence`, need pymcpp 5.2.0 or later.
+`ffspoly`, `ffdet`, `ffsymmat` and `dag_incidence`, need pymcpp 5.2.0 or later; the section of `ffdet` on zero
+entries needs 5.2.1.
 
 `ffunc` needs the `graphviz` package and the Graphviz executables to draw a DAG. `polimage` and `ffspoly` need
 SciPy for the linear programs over the cuts of their relaxations; no notebook needs another solver.

@@ -11,7 +11,9 @@ interval cofactors; matrices given as nested or flat lists, with constant entrie
 sample points; the Jacobian, forward and backward, and the tangent and adjoint operations; the options of
 the operation -- those of the determinant and of its relaxations -- changed after the insertion, shared by
 the operations on the same entries; the polyhedral relaxations selected by `options.RELAX`; the backward
-propagation of bounds; the size limit of the Laplace expansion; and what is refused.
+propagation of bounds; zero entries -- which are not operands, a matrix that is structurally singular, a
+tridiagonal matrix beyond the size limit of a dense one --; the size limit of the Laplace expansion; and what
+is refused.
 """
 import itertools
 import math
@@ -270,6 +272,68 @@ check("det = 0 with a in [0.5, 4], b in [0.5, 1]: a in [1, 2]", (round(IX[0].l, 
 Op.options.REVAL = False
 IX2, ID2 = G.reval([D], [mc.Interval(0.)], X, [mc.Interval(0.5, 4.), mc.Interval(0.5, 1.)], 1e10 * mc.Interval(-1., 1.), 10)
 check("with REVAL off, the entries are left as they are", (IX2[0].l, IX2[0].u), (0.5, 4.))
+
+section("Zero entries")
+G = mc.FFGraph()
+X = G.add_vars(7, "x")
+Op = mc.FFDet()
+D = Op([[X[0], X[1], 0.], [X[2], X[3], X[4]], [0, X[5], X[6]]])     # tridiagonal: zeros as numbers
+x = [2., 1., -1., 3., 0.5, 4., 1.5]
+nz = (0, 1, 3, 4, 5, 7, 8)                                           # positions of the other entries, row by row
+full = [0.] * 9
+for k, v in zip(nz, x):
+    full[k] = v
+check("tridiagonal 3x3: value", G.eval([D], X, x)[0], leibniz(full, 3), 1e-13)
+check("the operation takes the 7 entries that are not the constant zero", len(G.subgraph([D]).l_op[-1].varin), 7)
+check("from another FFDet object, as a flat list with FFVar zeros: the same operation",
+      str(mc.FFDet()([X[0], X[1], mc.FFVar(0.), X[2], X[3], X[4], mc.FFVar(0.), X[5], X[6]])), str(D))
+C = [cofactors(full, 3)[k] for k in nz]
+check("forward and backward gradient = cofactors of those entries",
+      max(dist(gradient(G, D, X, x)[0], C), dist(gradient(G, D, X, x, True)[0], C)), 0., 1e-12)
+box = [mc.Interval(v - 0.2, v + 0.2) for v in x]
+fullbox = [mc.Interval(0.)] * 9
+for k, b in zip(nz, box):
+    fullbox[k] = b
+lo, hi = exact_range(fullbox, 3)
+B = G.eval([D], X, box)[0]
+print("  bounds [%.6g, %.6g], exact range [%.6g, %.6g]" % (B.l, B.u, lo, hi))
+check("interval bounds enclose the exact range", B.l <= lo + 1e-12 and hi <= B.u + 1e-12, True)
+IX, ID = G.reval([D], [mc.Interval(leibniz(full, 3))], X, box, mc.Interval(-1e20, 1e20))
+check("backward propagation keeps the point", all(b.l <= v <= b.u for b, v in zip(IX, x)), True)
+Op.options.RELAX = {Op.options.AUX}
+img = mc.PolImg()
+img.generate_cuts(G.eval([D], X, [mc.PolVar(img, v, b) for v, b in zip(X, box)]))
+sizes = {"tridiagonal": (len(img.cuts), len(img.aux))}
+H = mc.FFGraph()                                                     # a dense matrix, in a DAG of its own
+Y = H.add_vars(9, "y")
+OpH = mc.FFDet()
+OpH.options.RELAX = {OpH.options.AUX}
+img = mc.PolImg()
+img.generate_cuts(H.eval([OpH(Y)], Y, [mc.PolVar(img, v, mc.Interval(-1., 1.)) for v in Y]))
+sizes["dense"] = (len(img.cuts), len(img.aux))
+print("  AUX relaxation, (cuts, auxiliary variables):", sizes)
+check("AUX: the tridiagonal matrix takes fewer cuts and auxiliary variables than a dense one",
+      sizes["tridiagonal"][0] < sizes["dense"][0] and sizes["tridiagonal"][1] < sizes["dense"][1], True)
+S = mc.FFDet()([[X[0], 0., X[1]], [X[2], 0., X[3]], [X[4], 0., X[5]]])
+check("a column of zeros, structurally singular: the constant zero, no operation",
+      (G.eval([S], X, x)[0], operations(G, [S])), (0., ""))
+n = 20                                                               # tridiagonal, beyond MAXSIZE for a dense matrix
+G = mc.FFGraph()
+X = G.add_vars(3 * n - 2)
+A, k = [[0.] * n for _ in range(n)], 0
+for i in range(n):
+    for j in range(max(0, i - 1), min(n, i + 2)):
+        A[i][j] = X[k]
+        k += 1
+D = mc.FFDet()(A)
+a = [rng.uniform(-1., 1.) for _ in range(3 * n - 2)]
+val = dict(zip((str(v) for v in X), a))
+f0, f1 = 1., a[0]
+for i in range(1, n):                                                # three-term recurrence of the leading minors
+    f0, f1 = f1, val[str(A[i][i])] * f1 - val[str(A[i][i - 1])] * val[str(A[i - 1][i])] * f0
+check("tridiagonal 20x20: value against the three-term recurrence", G.eval([D], X, a)[0], f1, 1e-12)
+B = G.eval([D], X, [mc.Interval(v - 0.01, v + 0.01) for v in a])[0]
+check("tridiagonal 20x20 in interval arithmetic: bounds that hold the value", B.l <= f1 <= B.u, True)
 
 section("Size limit and refusals")
 n = 14

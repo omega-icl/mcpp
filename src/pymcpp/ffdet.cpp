@@ -105,13 +105,26 @@ the minors reused -- the exact polynomial, in n*2^(n-1) products and no
 division; in interval arithmetic, these bounds are intersected with the
 mean-value form from Jacobi's formula. Its gradient is the matrix of
 cofactors (Jacobi's formula), valid for a singular matrix too. The cost of
-the Laplace expansion grows as 2^n: beyond ``options.MAXSIZE`` (12 by
-default), only the evaluations in double precision are available.
+the Laplace expansion of a dense matrix grows as 2^n: beyond
+``options.MAXSIZE`` (12 by default), only the evaluations in double precision
+are available.
+
+An entry that is the constant zero -- the number 0, or an FFVar constant --
+is not an operand of the operation, and the expansion leaves out the terms
+and the minors that such zeros cancel: a matrix with few nonzero entries,
+such as the Jacobian of a dynamic model or a banded matrix, costs what its
+pattern costs (3n-4 products for a tridiagonal matrix), and is expanded
+whatever its size up to 64 as long as its expansion has no more minors than
+a dense matrix of size ``MAXSIZE``. The determinant of a matrix that is
+structurally singular, e.g. with a row or a column of zeros, is the constant
+zero, and no operation is inserted. The other constant entries are operands
+like any other.
 
 The options of the determinant (``MEANVALUE``, ``MAXSIZE``, ``REVAL``,
 ``TANGENT``, ``ADJOINT``) and of its relaxations (``RELAX``, ...) are
-:attr:`options`: shared by every determinant of that size in a DAG, the
-derivative operations included, and changeable after the insertion. The
+:attr:`options`: shared by every determinant of that size and with the same
+zero entries in a DAG, the derivative operations included, and changeable
+after the insertion. The
 relaxation is McCormick's by default, or with AUX a polyhedral relaxation
 through the expression tree of the Laplace expansion, with an auxiliary
 variable for each minor.
@@ -166,7 +179,8 @@ Copy constructor.
 Insert the determinant of the matrix `A` into the DAG of its entries.
 
 The determinant of the same entries is one operation of the DAG, whichever
-FFDet object inserts it.
+FFDet object inserts it. Its operands are the entries that are not the
+constant zero, row by row.
 
 Parameters
 ----------
@@ -176,7 +190,8 @@ A : list of n lists of n entries, or list of n*n entries row by row
 Returns
 -------
 FFVar
-    Dependent DAG variable of the determinant.
+    Dependent DAG variable of the determinant; the constant zero, with no
+    operation inserted, for a matrix that is structurally singular.
 
 Raises
 ------
@@ -209,9 +224,9 @@ FFDet.Options: Options of the determinant and of its relaxations.
 Before the first call, the options that the operations inserted through
 this object will have. After a call, the options of the determinant
 inserted last, in its DAG: they are shared by every operation on a
-determinant of that size in that DAG, the derivative operations included,
-and a change takes effect at the next evaluation, differentiation or
-relaxation. (A determinant that another FFDet object inserted first in the
+determinant of that size and with the same zero entries in that DAG, the
+derivative operations included, and a change takes effect at the next
+evaluation, differentiation or relaxation. (A determinant that another FFDet object inserted first in the
 DAG keeps the options of that object; they are the ones returned here.)
 )doc")
       .def_property_readonly(
@@ -321,10 +336,12 @@ Default is {MC}.
                      "expansion are intersected with the mean-value form from "
                      "Jacobi's formula. Default is True.")
       .def_readwrite("MAXSIZE", &FFDET::Options::MAXSIZE,
-                     "int: Largest size n of the matrix for the Laplace "
+                     "int: Largest size n of a dense matrix for the Laplace "
                      "expansion, whose cost grows as 2^n: beyond it, only the "
                      "evaluations in double precision are available (at most "
-                     "30). Default is 12.")
+                     "30). A matrix with zero entries, of any size up to 64, "
+                     "is expanded as long as its expansion has no more minors "
+                     "than a dense matrix of that size. Default is 12.")
       .def_readwrite("REVAL", &FFDET::Options::REVAL,
                      "bool: Whether the backward propagation of interval "
                      "bounds contracts the entries. Default is True.")

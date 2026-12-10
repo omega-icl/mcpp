@@ -27,8 +27,20 @@ The determinant itself is the map mc::Det, of which mc::FFDet is the operation -
 mc::Det, as mc::FFKAN is mc::FFMAP on an mc::KAN -- with a difference: the map is not given, and its
 options (mc::Det::Options) are those of the operation, alongside its relaxation options
 (mc::FFEXTERN_OPTIONS). Like the latter, they are shared by every operation on a determinant of that
-size in a DAG, the derivative operations included, and they can be changed after the insertion; a
-copy of the DAG has options of its own. mc::Det can also be used on its own, with options of its own.
+size and with the same zero entries in a DAG, the derivative operations included, and they can be
+changed after the insertion; a copy of the DAG has options of its own. mc::Det can also be used on
+its own, with options of its own.
+
+<b>Zero entries.</b> An entry that is the constant zero is not an operand: the operands of the
+operation are the other entries, row by row, and the Laplace expansion below, its derivatives, the
+relaxations and the backward propagation leave out the terms and the minors that such zeros cancel.
+A matrix with few nonzero entries -- the Jacobian of a dynamic model, a banded matrix -- then costs
+what its pattern costs: \f$3n-4\f$ products for a tridiagonal matrix of size \f$n\f$, where a dense
+one takes \f$n\,2^{n-1}\f$. The rows are expanded in the order given, which suits banded matrices.
+The determinant of a matrix that is structurally singular -- whose zero entries leave no permutation
+with a nonzero product, as with a row or a column of zeros -- is the constant zero, and no operation is
+inserted. The other constant entries are operands like any other. The map of a matrix with
+structural zeros is mc::Det constructed with their positions; its operands are the other entries.
 
 <b>Evaluation.</b> In double precision, the determinant is that of an LU factorization with partial
 pivoting: Armadillo's (<tt>arma::det</tt>) under MC__USE_ARMADILLO, one of its own otherwise. In the
@@ -39,13 +51,17 @@ minors of the last rows computed once and reused: the minor of the last \f$k\f$ 
 \f[ M(S) = \sum_{p=1}^{k} (-1)^{p-1}\, a_{n-k+1,\,s_p}\, M(S\setminus\{s_p\}), \qquad S=\{s_1<\cdots<s_k\}, \f]
 for the \f$2^n-1\f$ sets of columns, in \f$n\,2^{n-1}\f$ products and no division. It is the exact
 polynomial, of degree \f$n\f$, and every product it takes is of an entry by a minor that does not
-hold it: the determinant is affine in each entry, and stays so in each term. The other division-free
+hold it: the determinant is affine in each entry, and stays so in each term. With zero entries, the
+minors and the terms that they cancel are left out. The other division-free
 algorithms -- Faddeev-LeVerrier, Berkowitz, Bird -- go through the powers of \f$A\f$, whose squares
 of entries cancel only in exact arithmetic, and their bounds are much wider: on random \f$4\times 4\f$
 interval matrices, LeVerrier's are 13 times as wide as the range and Bird's 5 times, against 1.8
 for the Laplace expansion; 5,000, 1,600 and 22 times for \f$8\times 8\f$ matrices. The cost in
-\f$2^n\f$ limits the expansion to small matrices: beyond the option MAXSIZE, only the
-evaluations in double precision and with forward derivatives (mc::FADType) are available.
+\f$2^n\f$ limits the expansion of a dense matrix to small sizes: where the expansion has more minors
+than a dense matrix of the size in the option MAXSIZE has, \f$2^{\rm MAXSIZE}-1\f$ -- a dense matrix
+beyond that size, or a matrix with zero entries whose pattern leaves as many, whatever its size up to
+64 --, only the evaluations in double precision and with forward derivatives (mc::FADType) are
+available.
 
 In interval arithmetic, the bounds of the Laplace expansion are intersected with the mean-value form
 from Jacobi's formula (option MEANVALUE),
@@ -69,8 +85,8 @@ and ADJOINT.
 <b>Relaxations and propagation.</b> The relaxations of the operation are those of mc::FFEXTERN,
 selected by mc::FFEXTERN::Options::RELAX: McCormick relaxations by default, through the evaluation
 above. With AUX, the polyhedral relaxation goes through the expression tree of the Laplace expansion
-(mc::Det::dag): an auxiliary variable for each minor and the McCormick envelopes of the
-\f$n\,2^{n-1}\f$ products of an entry by a minor. The backward propagation of interval bounds
+(mc::Det::dag): an auxiliary variable for each minor and the McCormick envelopes of the products of
+an entry by a minor -- \f$n\,2^{n-1}\f$ of them for a dense matrix. The backward propagation of interval bounds
 (mc::Det::reval, option REVAL) uses that the determinant is affine in each entry, \f$\det(A) = a_{ij}\,C_{ij} +
 R_{ij}\f$ with \f$R_{ij}\f$ the determinant where \f$a_{ij}=0\f$: \f$a_{ij}\in(y-R_{ij})/C_{ij}\f$
 wherever the bounds on the cofactor exclude zero.
@@ -84,11 +100,14 @@ wherever the bounds on the cofactor exclude zero.
 #endif
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "ffhome.hpp"
@@ -102,9 +121,11 @@ namespace mc
 //! entries, for the external operation mc::FFDet
 ////////////////////////////////////////////////////////////////////////
 //! mc::Det is the determinant of an n-by-n matrix as a function of its n^2
-//! entries, row by row, with the members that mc::FFMAP asks of a map:
-//! evaluation in the arithmetics of MC++, Jacobian, directional derivative
-//! and adjoint, expression tree, backward propagation. See \ref page_DET.
+//! entries, row by row -- or of those that are not structural zeros, where
+//! it is constructed with their positions --, with the members that
+//! mc::FFMAP asks of a map: evaluation in the arithmetics of MC++, Jacobian,
+//! directional derivative and adjoint, expression tree, backward
+//! propagation. See \ref page_DET.
 ////////////////////////////////////////////////////////////////////////
 template <typename T = mc::Interval>
 class Det
@@ -132,9 +153,12 @@ class Det
     //! @brief Whether the backward symbolic differentiation of an mc::FFDet
     //! operation inserts its adjoint, in place of its Jacobian
     bool ADJOINT;
-    //! @brief Largest size n of the matrix for the Laplace expansion, whose
-    //! cost is in 2^n: beyond it, only the evaluations in double precision and
-    //! with forward derivatives are available, and the others throw (at most 30)
+    //! @brief Largest size n of a dense matrix for the Laplace expansion,
+    //! whose cost is in 2^n: beyond it, only the evaluations in double precision
+    //! and with forward derivatives are available, and the others throw (at
+    //! most 30). A matrix with structural zeros, of any size up to 64, is
+    //! expanded as long as its expansion has no more minors than a dense
+    //! matrix of that size, 2^MAXSIZE - 1
     size_t MAXSIZE;
     //! @brief Whether the interval bounds of the Laplace expansion are
     //! intersected with the mean-value form from Jacobi's formula
@@ -159,6 +183,32 @@ class Det
   size_t _n;
   //! @brief Stamp of the content (mc::ffhome_uid)
   size_t _uid;
+  //! @brief Entries of the matrix that are operands, row by row (entry (i,j)
+  //! as i*n+j): all of them, or those that are not structurally zero
+  std::vector<size_t> _ent;
+  //! @brief Operand of each entry (row-major), -1 for a structural zero
+  std::vector<long> _op;
+
+  //! @brief Term of the expansion of a minor along its first row: the operand
+  //! of the entry, the minor of the rows below without its column (NOMINOR
+  //! for an entry of the last row), and whether the term is subtracted
+  struct Term
+  {
+    size_t op;
+    size_t sub;
+    bool neg;
+  };
+  static constexpr size_t NOMINOR = ~size_t(0);
+  //! @brief Laplace expansion of the pattern: the minors that are not
+  //! structurally zero, each after those it is expanded on -- the determinant
+  //! last --, as the range [first,second) of its terms in _terms. Empty for a
+  //! matrix that is structurally singular
+  mutable std::vector<std::pair<size_t, size_t>> _minors;
+  mutable std::vector<Term> _terms;
+  //! @brief Whether the expansion is built (1), was refused as larger than
+  //! _planmax minors (-1), or neither yet (0)
+  mutable int _plan;
+  mutable size_t _planmax;
   //! @brief Expression tree of the Laplace expansion, for the polyhedral
   //! relaxation with auxiliary variables
   FFGraph* _dag;
@@ -175,15 +225,35 @@ class Det
     return k;
   }
 
+  //! @brief Set the entries that are operands from the structural zeros
+  void
+  _set_pattern(std::vector<bool> const& zero)
+  {
+    _ent.clear();
+    _op.assign(_n * _n, -1);
+    for (size_t k = 0; k < _n * _n; ++k)
+    {
+      if (k < zero.size() && zero[k]) continue;
+      _op[k] = static_cast<long>(_ent.size());
+      _ent.push_back(k);
+    }
+  }
+
+  //! @brief Build the Laplace expansion of the pattern, unless it has more
+  //! minors than a dense matrix of size MAXSIZE: whether it is available
+  bool _set_plan() const;
+
   //! @brief Throw where the Laplace expansion is asked beyond MAXSIZE
   void
   _check_size(char const* what) const
   {
-    if (_n > options.MAXSIZE || _n > 30)
-      throw std::runtime_error(std::string("mc::Det::") + what + " ** Matrix of size " + std::to_string(_n) +
-                               " beyond Options::MAXSIZE = " + std::to_string(options.MAXSIZE) +
-                               " (at most 30): only the evaluations in double precision and with forward "
-                               "derivatives are available\n");
+    if (!_set_plan())
+      throw std::runtime_error(
+          std::string("mc::Det::") + what + " ** Matrix of size " + std::to_string(_n) +
+          (dense() ? "" : ", whose Laplace expansion has more minors than a dense matrix of size MAXSIZE,") +
+          " beyond Options::MAXSIZE = " + std::to_string(options.MAXSIZE) +
+          " (at most 30): only the evaluations in double precision and with forward "
+          "derivatives are available\n");
   }
 
   //! @brief Laplace expansion along the rows: M[S] is the minor of the last
@@ -216,8 +286,30 @@ class Det
  public:
   //! @brief Constructor for an n-by-n matrix
   explicit Det(size_t const n = 0)
-      : _popt(std::make_shared<Options>()), options(*_popt), _n(n), _uid(ffhome_uid()), _dag(nullptr)
+      : _popt(std::make_shared<Options>()),
+        options(*_popt),
+        _n(n),
+        _uid(ffhome_uid()),
+        _plan(0),
+        _planmax(0),
+        _dag(nullptr)
   {
+    _set_pattern(std::vector<bool>());
+  }
+
+  //! @brief Constructor for an n-by-n matrix with structural zeros: the
+  //! entries (i,j) with <a>zero</a>[i*n+j] set. The operands of the map are
+  //! the other entries, row by row
+  Det(size_t const n, std::vector<bool> const& zero)
+      : _popt(std::make_shared<Options>()),
+        options(*_popt),
+        _n(n),
+        _uid(ffhome_uid()),
+        _plan(0),
+        _planmax(0),
+        _dag(nullptr)
+  {
+    _set_pattern(zero);
   }
 
   //! @brief Copy constructor: the copy keeps the stamp, has a copy of the
@@ -227,6 +319,10 @@ class Det
         options(*_popt),
         _n(other._n),
         _uid(other._uid),
+        _ent(other._ent),
+        _op(other._op),
+        _plan(0),
+        _planmax(0),
         _dag(nullptr)
   {
   }
@@ -238,6 +334,10 @@ class Det
         options(*_popt),
         _n(other._n),
         _uid(other._uid),
+        _ent(other._ent),
+        _op(other._op),
+        _plan(0),
+        _planmax(0),
         _dag(nullptr)
   {
   }
@@ -250,6 +350,11 @@ class Det
     options = other.options;
     _n      = other._n;
     _uid    = other._uid;
+    _ent    = other._ent;
+    _op     = other._op;
+    _minors.clear();
+    _terms.clear();
+    _plan = 0;
     delete _dag;
     _dag = nullptr;
     _varin.clear();
@@ -267,11 +372,38 @@ class Det
   {
     return _n;
   }
-  //! @brief Number of operands of the map (mc::FFMAP): the n^2 entries, row by row
+  //! @brief Number of operands of the map (mc::FFMAP): the entries that are
+  //! not structurally zero, row by row -- the n^2 entries of a dense matrix
   size_t
   nvar() const
   {
-    return _n * _n;
+    return _ent.size();
+  }
+  //! @brief Entries (i,j) of the matrix that are the operands, as i*n+j
+  std::vector<size_t> const&
+  entries() const
+  {
+    return _ent;
+  }
+  //! @brief Whether the matrix has no structural zero
+  bool
+  dense() const
+  {
+    return _ent.size() == _n * _n;
+  }
+  //! @brief Whether the matrix is structurally singular: no permutation
+  //! avoids its structural zeros, and the determinant is zero
+  bool structurally_singular() const;
+  //! @brief Number of minors and of products in the Laplace expansion of the
+  //! pattern (0 and 0 where it is not available, see Options::MAXSIZE)
+  std::pair<size_t, size_t>
+  expansion_size() const
+  {
+    if (!_set_plan()) return std::make_pair(size_t(0), size_t(0));
+    size_t nprod = 0;
+    for (auto const& t : _terms)
+      if (t.sub != NOMINOR) ++nprod;
+    return std::make_pair(_minors.size(), nprod);
   }
   //! @brief Number of results of the map (mc::FFMAP): the determinant
   size_t
@@ -314,12 +446,12 @@ class Det
       return;
     }
 #if defined(MC__USE_ARMADILLO)
-    arma::mat A(_n, _n);
-    for (size_t i = 0; i < _n; ++i)
-      for (size_t j = 0; j < _n; ++j) A(i, j) = x[i * _n + j];
+    arma::mat A(_n, _n, arma::fill::zeros);
+    for (size_t k = 0; k < _ent.size(); ++k) A(_ent[k] / _n, _ent[k] % _n) = x[k];
     y[0] = arma::det(A);
 #else
-    std::vector<double> A(x, x + _n * _n);
+    std::vector<double> A(_n * _n, 0.);
+    for (size_t k = 0; k < _ent.size(); ++k) A[_ent[k]] = x[k];
     std::vector<size_t> piv;
     y[0] = _lu(_n, A, piv);
 #endif
@@ -330,10 +462,10 @@ class Det
   void
   eval(FADType<double> const* x, FADType<double>* y) const
   {
-    size_t const nn = _n * _n;
+    size_t const nn = _ent.size();
     if (!nn)
     {
-      y[0] = 1.;
+      y[0] = (_n ? 0. : 1.);
       return;
     }
     std::vector<double> xv(nn), C(nn);
@@ -353,7 +485,7 @@ class Det
     _check_size("eval");
     std::vector<T> M;
     T d = _laplace(x, M);
-    if (options.MEANVALUE && _n > 1)
+    if (options.MEANVALUE && _n > 1 && !_minors.empty())
     {
       T z;
       if (Op<T>::inter(z, d, _meanvalue(x))) d = z;
@@ -401,9 +533,14 @@ class Det
   void
   tang(U const* x, U const* dx, U* dy, U* y = nullptr) const
   {
-    size_t const nn = _n * _n;
+    size_t const nn = _ent.size();
     std::vector<U> G(nn);
     grad(x, G.data(), y);
+    if (!nn)
+    {
+      dy[0] = U(0.);
+      return;
+    }
     U s = G[0] * dx[0];
     for (size_t k = 1; k < nn; ++k) s = s + G[k] * dx[k];
     dy[0] = s;
@@ -415,7 +552,7 @@ class Det
   void
   adj(U const* x, U const* ay, U* ax, U* y = nullptr) const
   {
-    size_t const nn = _n * _n;
+    size_t const nn = _ent.size();
     std::vector<U> G(nn);
     grad(x, G.data(), y);
     for (size_t k = 0; k < nn; ++k) ax[k] = ay[0] * G[k];
@@ -447,39 +584,146 @@ class Det
 ////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-template <typename U>
-inline U
-Det<T>::_laplace(U const* x, std::vector<U>& M) const
+inline bool
+Det<T>::structurally_singular() const
 {
+  // maximum matching of the rows with the columns, by augmenting paths
   size_t const n = _n;
-  uint64_t const N = uint64_t(1) << n;
-  M.resize(N);
-  for (uint64_t S = 1; S < N; ++S)
+  std::vector<long> rowof(n, -1);
+  std::vector<char> seen;
+  std::function<bool(size_t)> augment = [&](size_t const i)
   {
-    unsigned const k = _card(S);
-    size_t const r = n - k;  // row of the expansion
-    if (k == 1)
+    for (size_t j = 0; j < n; ++j)
     {
-      size_t j = 0;
-      while (!(S >> j & 1)) ++j;
-      M[S] = x[r * n + j];
-      continue;
+      if (_op[i * n + j] < 0 || seen[j]) continue;
+      seen[j] = 1;
+      if (rowof[j] < 0 || augment(static_cast<size_t>(rowof[j])))
+      {
+        rowof[j] = static_cast<long>(i);
+        return true;
+      }
     }
+    return false;
+  };
+  for (size_t i = 0; i < n; ++i)
+  {
+    seen.assign(n, 0);
+    if (!augment(i)) return true;
+  }
+  return false;
+}
+
+template <typename T>
+inline bool
+Det<T>::_set_plan() const
+{
+  // as many minors as a dense matrix of size MAXSIZE has, at most: 2^MAXSIZE - 1
+  size_t const lim    = (options.MAXSIZE < 30 ? options.MAXSIZE : 30);
+  size_t const maxmin = size_t(1) << lim;
+  if (_plan > 0) return _minors.size() < maxmin;
+  if (_plan < 0 && _planmax >= maxmin) return false;
+  size_t const n = _n;
+  _minors.clear();
+  _terms.clear();
+  _plan    = -1;
+  _planmax = maxmin;
+  if (n > 64 || (dense() && n > lim)) return false;
+  if (!n)
+  {
+    _plan = 1;
+    return true;
+  }
+
+  // minor of the rows r.. on the columns in S: its index, or NOMINOR where it is structurally zero
+  std::unordered_map<uint64_t, size_t> memo;
+  bool over = false;
+  std::vector<std::vector<Term>> stack(n);
+  std::function<size_t(size_t, uint64_t)> minor = [&](size_t const r, uint64_t const S) -> size_t
+  {
+    auto const it = memo.find(S);
+    if (it != memo.end()) return it->second;
+    if (over || memo.size() + 1 >= maxmin)
+    {
+      over = true;
+      return NOMINOR;
+    }
+    std::vector<Term>& terms = stack[r];
+    terms.clear();
     unsigned p = 0;
     for (size_t j = 0; j < n; ++j)
     {
       if (!(S >> j & 1)) continue;
-      U const t = x[r * n + j] * M[S & ~(uint64_t(1) << j)];
-      if (!p)
-        M[S] = t;
-      else if (p % 2)
-        M[S] = M[S] - t;
-      else
-        M[S] = M[S] + t;
+      bool const neg = p % 2;
       ++p;
+      long const op = _op[r * n + j];
+      if (op < 0) continue;
+      if (r + 1 == n)
+      {
+        terms.push_back(Term{static_cast<size_t>(op), NOMINOR, false});
+        continue;
+      }
+      size_t const sub = minor(r + 1, S & ~(uint64_t(1) << j));  // uses the stacks of the rows below
+      if (over) return NOMINOR;
+      if (sub == NOMINOR) continue;
+      terms.push_back(Term{static_cast<size_t>(op), sub, neg});
+    }
+    size_t idx = NOMINOR;
+    if (!terms.empty())
+    {
+      idx = _minors.size();
+      _minors.push_back(std::make_pair(_terms.size(), _terms.size() + terms.size()));
+      _terms.insert(_terms.end(), terms.begin(), terms.end());
+    }
+    memo[S] = idx;
+    return idx;
+  };
+  size_t const top = minor(0, n == 64 ? ~uint64_t(0) : (uint64_t(1) << n) - 1);
+  if (over)
+  {
+    _minors.clear();
+    _terms.clear();
+    return false;
+  }
+  if (top == NOMINOR)
+  {
+    _minors.clear();
+    _terms.clear();
+  }
+  _plan = 1;
+  return _minors.size() < maxmin;
+}
+
+template <typename T>
+template <typename U>
+inline U
+Det<T>::_laplace(U const* x, std::vector<U>& M) const
+{
+  if (!_n) return U(1.);
+  if (_minors.empty()) return U(0.);  // structurally singular
+  M.resize(_minors.size());
+  for (size_t m = 0; m < _minors.size(); ++m)
+  {
+    bool first = true;
+    for (size_t t = _minors[m].first; t < _minors[m].second; ++t)
+    {
+      Term const& tm = _terms[t];
+      if (tm.sub == NOMINOR)  // entry of the last row
+      {
+        M[m]  = x[tm.op];
+        first = false;
+        continue;
+      }
+      U const v = x[tm.op] * M[tm.sub];
+      if (first)
+        M[m] = (tm.neg ? -v : v);
+      else if (tm.neg)
+        M[m] = M[m] - v;
+      else
+        M[m] = M[m] + v;
+      first = false;
     }
   }
-  return M[N - 1];
+  return M.back();
 }
 
 template <typename T>
@@ -487,20 +731,20 @@ template <typename U>
 inline void
 Det<T>::_laplace_grad(U const* x, U* G, U* y) const
 {
-  size_t const n = _n, nn = n * n;
-  if (n == 1)
+  size_t const nn = _ent.size();
+  if (_minors.empty())
   {
-    G[0] = U(1.);
-    if (y) y[0] = x[0];
+    for (size_t k = 0; k < nn; ++k) G[k] = U(0.);
+    if (y) y[0] = (_n ? U(0.) : U(1.));
     return;
   }
   std::vector<U> M;
   U const d = _laplace(x, M);
   if (y) y[0] = d;
 
-  uint64_t const N = uint64_t(1) << n;
-  std::vector<U> A(N);              // adjoints of the minors
-  std::vector<char> hasA(N, 0), hasG(nn, 0);
+  size_t const top = _minors.size() - 1;
+  std::vector<U> A(_minors.size());  // adjoints of the minors
+  std::vector<char> hasA(_minors.size(), 0), hasG(nn, 0);
   auto acc = [](U& a, char& has, U const& t, bool const neg)
   {
     if (!has)
@@ -510,38 +754,35 @@ Det<T>::_laplace_grad(U const* x, U* G, U* y) const
     has = 1;
   };
 
-  for (uint64_t S = N - 1; S >= 1; --S)
+  for (size_t m = top + 1; m-- > 0;)
   {
-    bool const full = (S == N - 1);  // adjoint 1, not stored
-    if (!full && !hasA[S]) continue;
-    unsigned const k = _card(S);
-    size_t const r = n - k;
-    if (k == 1)
+    bool const full = (m == top);  // adjoint 1, not stored
+    if (!full && !hasA[m]) continue;
+    for (size_t t = _minors[m].first; t < _minors[m].second; ++t)
     {
-      size_t j = 0;
-      while (!(S >> j & 1)) ++j;
-      acc(G[r * n + j], hasG[r * n + j], A[S], false);
-      continue;
-    }
-    unsigned p = 0;
-    for (size_t j = 0; j < n; ++j)
-    {
-      if (!(S >> j & 1)) continue;
-      uint64_t const Sj = S & ~(uint64_t(1) << j);
-      bool const neg = p % 2;
-      if (full)
+      Term const& tm = _terms[t];
+      if (tm.sub == NOMINOR)
       {
-        acc(G[r * n + j], hasG[r * n + j], M[Sj], neg);
-        acc(A[Sj], hasA[Sj], x[r * n + j], neg);
+        if (full)
+          acc(G[tm.op], hasG[tm.op], U(1.), false);
+        else
+          acc(G[tm.op], hasG[tm.op], A[m], false);
+      }
+      else if (full)
+      {
+        acc(G[tm.op], hasG[tm.op], M[tm.sub], tm.neg);
+        acc(A[tm.sub], hasA[tm.sub], x[tm.op], tm.neg);
       }
       else
       {
-        acc(G[r * n + j], hasG[r * n + j], A[S] * M[Sj], neg);
-        acc(A[Sj], hasA[Sj], A[S] * x[r * n + j], neg);
+        acc(G[tm.op], hasG[tm.op], A[m] * M[tm.sub], tm.neg);
+        acc(A[tm.sub], hasA[tm.sub], A[m] * x[tm.op], tm.neg);
       }
-      ++p;
     }
   }
+  // an entry in no term of the expansion has a cofactor that is structurally zero
+  for (size_t k = 0; k < nn; ++k)
+    if (!hasG[k]) G[k] = U(0.);
 }
 
 template <typename T>
@@ -577,10 +818,10 @@ template <typename T>
 inline void
 Det<T>::_cofactors(double const* x, double* C, double& d) const
 {
-  size_t const n = _n;
-  if (!n)
+  size_t const n = _n, nn = _ent.size();
+  if (!nn)
   {
-    d = 1.;
+    d = (n ? 0. : 1.);
     return;
   }
   if (n == 1)
@@ -590,9 +831,8 @@ Det<T>::_cofactors(double const* x, double* C, double& d) const
     return;
   }
 #if defined(MC__USE_ARMADILLO)
-  arma::mat A(n, n);
-  for (size_t i = 0; i < n; ++i)
-    for (size_t j = 0; j < n; ++j) A(i, j) = x[i * n + j];
+  arma::mat A(n, n, arma::fill::zeros);
+  for (size_t k = 0; k < nn; ++k) A(_ent[k] / n, _ent[k] % n) = x[k];
   d = arma::det(A);
   // C = det(U) det(V) U diag(prod_{k!=i} s_k) V^T, from A = U diag(s) V^T: the
   // transposed adjugate, defined for a singular matrix too
@@ -608,19 +848,19 @@ Det<T>::_cofactors(double const* x, double* C, double& d) const
     for (size_t i = 0; i < n; ++i) p(i) = pre(i) * suf(i);
     double const sg = (arma::det(U) < 0. ? -1. : 1.) * (arma::det(V) < 0. ? -1. : 1.);
     arma::mat const Cm = sg * U * arma::diagmat(p) * V.t();
-    for (size_t i = 0; i < n; ++i)
-      for (size_t j = 0; j < n; ++j) C[i * n + j] = Cm(i, j);
+    for (size_t k = 0; k < nn; ++k) C[k] = Cm(_ent[k] / n, _ent[k] % n);
     return;
   }
   // the decomposition failed (non-finite entries): Laplace expansion
   _check_size("grad");
   _laplace_grad(x, C, static_cast<double*>(nullptr));
 #else
-  std::vector<double> LU(x, x + nn);
+  std::vector<double> LU(n * n, 0.);
+  for (size_t k = 0; k < nn; ++k) LU[_ent[k]] = x[k];
   std::vector<size_t> piv;
   d = _lu(n, LU, piv);
   // the exact polynomial up to MAXSIZE, for a singular matrix too
-  if (n <= options.MAXSIZE && n <= 30)
+  if (_set_plan())
   {
     _laplace_grad(x, C, static_cast<double*>(nullptr));
     return;
@@ -643,7 +883,8 @@ Det<T>::_cofactors(double const* x, double* C, double& d) const
       for (size_t k = i + 1; k < n; ++k) z[i] -= LU[i * n + k] * z[k];
       z[i] /= LU[i * n + i];
     }
-    for (size_t i = 0; i < n; ++i) C[j * n + i] = d * z[i];  // C(j,i) = det(A) inv(A)(i,j)
+    for (size_t i = 0; i < n; ++i)
+      if (_op[j * n + i] >= 0) C[_op[j * n + i]] = d * z[i];  // C(j,i) = det(A) inv(A)(i,j)
   }
 #endif
 }
@@ -652,7 +893,7 @@ template <typename T>
 inline T
 Det<T>::_meanvalue(T const* x) const
 {
-  size_t const nn = _n * _n;
+  size_t const nn = _ent.size();
   std::vector<T> c(nn), G(nn), M;
   for (size_t k = 0; k < nn; ++k) c[k] = Op<T>::point(Op<T>::mid(x[k]));
   T r = _laplace(c.data(), M);  // determinant at the midpoint, in interval arithmetic
@@ -665,14 +906,15 @@ template <typename T>
 inline bool
 Det<T>::reval(T* x, T* y) const
 {
-  if (!options.REVAL || _n > options.MAXSIZE || _n > 30 || !_n) return true;
+  if (!options.REVAL || !_n || !_set_plan()) return true;
   // forward: bounds on the determinant
   T f;
   eval(x, &f);
   if (!Op<T>::inter(y[0], y[0], f)) return false;
+  if (_minors.empty()) return true;
   if (_n == 1) return Op<T>::inter(x[0], x[0], y[0]);
   // backward: det(A) = a_ij C_ij + R_ij, with R_ij the determinant where a_ij = 0
-  size_t const nn = _n * _n;
+  size_t const nn = _ent.size();
   std::vector<T> G(nn), xk(x, x + nn), M;
   _laplace_grad(x, G.data(), static_cast<T*>(nullptr));
   for (size_t k = 0; k < nn; ++k)
@@ -691,10 +933,11 @@ inline void
 Det<T>::_set_dag()
 {
   if (_dag) return;
+  _check_size("dag");
   _dag   = new FFGraph;
-  _varin = _dag->add_vars(_n * _n, "A");
+  _varin = _dag->add_vars(_ent.size(), "A");
   std::vector<FFVar> M;
-  _varout.assign(1, _n ? _laplace(_varin.data(), M) : FFVar(1.));
+  _varout.assign(1, _laplace(_varin.data(), M));
   _codelist.clear();
 }
 
@@ -738,10 +981,13 @@ struct ffhome_traits<Det<T>>
 ////////////////////////////////////////////////////////////////////////
 //! mc::FFDet is the determinant of an n-by-n matrix of DAG variables, given
 //! row by row, as an external operation: mc::FFMAP on an mc::Det, which it
-//! keeps to itself -- one map per size, shared by every handle, so that the
-//! determinant of the same entries is one operation of a DAG. The options of
-//! the map are those of the operation, mc::FFDet::options, alongside those of
-//! its relaxations. See \ref page_DET.
+//! keeps to itself -- one map per size and per pattern of zero entries,
+//! shared by every handle, so that the determinant of the same entries is one
+//! operation of a DAG. The entries that are the constant zero are not
+//! operands of the operation, and the determinant of a matrix that is
+//! structurally singular is the constant zero. The options of the map are
+//! those of the operation, mc::FFDet::options, alongside those of its
+//! relaxations. See \ref page_DET.
 ////////////////////////////////////////////////////////////////////////
 template <typename T>
 class FFDet
@@ -750,19 +996,28 @@ class FFDet
 {
   typedef FFMAP<T, Det<T>> t_Base;
 
-  //! @brief The map of the determinants of size n, for nVar = n*n operands
+  //! @brief The map of the determinants of the size and the structural zeros
+  //! of the nA = n*n entries pA -- those that are the constant zero --, and
+  //! its operands: the other entries
   static Det<T>*
-  _map(size_t const nVar)
+  _map(size_t const nA, FFVar const* pA, std::vector<FFVar>& vOp)
   {
-    size_t n = static_cast<size_t>(std::llround(std::sqrt(static_cast<double>(nVar))));
-    if (!n || n * n != nVar)
-      throw std::runtime_error("mc::FFDet ** " + std::to_string(nVar) +
+    size_t n = static_cast<size_t>(std::llround(std::sqrt(static_cast<double>(nA))));
+    if (!n || n * n != nA)
+      throw std::runtime_error("mc::FFDet ** " + std::to_string(nA) +
                                " operands: the determinant takes the n*n entries of a square matrix, row by row\n");
+    std::vector<bool> zero(nA, false);
+    vOp.clear();
+    for (size_t k = 0; k < nA; ++k)
+    {
+      zero[k] = ((pA[k].id().first == FFVar::CINT || pA[k].id().first == FFVar::CREAL) && pA[k].num().val() == 0.);
+      if (!zero[k]) vOp.push_back(pA[k]);
+    }
     static std::mutex mtx;
-    static std::map<size_t, std::unique_ptr<Det<T>>> maps;
+    static std::map<std::vector<bool>, std::unique_ptr<Det<T>>> maps;
     std::lock_guard<std::mutex> lock(mtx);
-    auto& pMap = maps[n];
-    if (!pMap) pMap.reset(new Det<T>(n));
+    auto& pMap = maps[zero];
+    if (!pMap) pMap.reset(new Det<T>(n, zero));
     return pMap.get();
   }
 
@@ -778,11 +1033,12 @@ class FFDet
   FFDet(FFDet<T> const& other) : t_Base(other) {}
 
   //! @brief Insert the determinant of the matrix with entries vA, row by row,
-  //! in their DAG
+  //! in their DAG: an operation on the entries that are not the constant zero,
+  //! or the constant zero for a matrix that is structurally singular
   FFVar&
   operator()(std::vector<FFVar> const& vA)
   {
-    return t_Base::operator()(0, vA, _map(vA.size()), t_Base::COPY);
+    return operator()(vA.size(), vA.data());
   }
 
   //! @brief Insert the determinant of the matrix with the nA entries pA, row
@@ -790,7 +1046,25 @@ class FFDet
   FFVar&
   operator()(size_t const nA, FFVar const* pA)
   {
-    return *t_Base::operator()(nA, pA, _map(nA), t_Base::COPY)[0];
+    std::vector<FFVar> vOp;
+    Det<T>* const pMap = _map(nA, pA, vOp);
+    // a matrix that is structurally singular: the constant zero of the DAG of its entries, no operation -- entries
+    // of two DAGs are refused below, as they are for the other matrices
+    if (pMap->structurally_singular())
+    {
+      FFBase* dag = nullptr;
+      bool one    = true;
+      for (size_t k = 0; k < nA; ++k)
+      {
+        if (!pA[k].dag()) continue;
+        if (!dag)
+          dag = pA[k].dag();
+        else if (dag != pA[k].dag())
+          one = false;
+      }
+      if (dag && one) return const_cast<FFVar&>(*dag->add_constant(0.));
+    }
+    return *t_Base::operator()(vOp.size(), vOp.data(), pMap, t_Base::COPY)[0];
   }
 };
 
