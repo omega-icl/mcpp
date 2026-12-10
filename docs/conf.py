@@ -1,9 +1,11 @@
 # Sphinx configuration for the PyMC++ user documentation (pymcpp).
 #
 # Local build:
-#   pip install pymcpp -r docs/requirements.txt && sphinx-build docs docs/_build
-# pymcpp must be importable for the API reference (Read the Docs builds it
-# from source; see .readthedocs.yaml).
+#   pip install -r docs/requirements.txt && sphinx-build docs docs/_build
+# pymcpp must be importable for the API reference. docs/requirements.txt pins
+# the release, which Read the Docs installs (see .readthedocs.yaml): the
+# reference is that of the release, not of this checkout. To document a module
+# built from the checkout, install the other requirements only.
 
 import os
 import shutil

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""check_version.py -- the version is written in three places; they must agree.
+"""check_version.py -- the version is written in four places; they must agree.
 
     pyproject.toml            version = "X.Y.Z"        what pip and the wheels report
     src/pymcpp/pymcpp.cpp     m.attr("__version__")    what `pymcpp.__version__` reports
     doc/MC++.dox              PROJECT_NUMBER           what the Doxygen pages are titled with
+    docs/requirements.txt     pymcpp==X.Y.Z            the release Read the Docs documents
 
 They drifted apart twice in 5.0.x -- MC++.dox stayed at 5.0.3 through 5.0.4, and the tag was the only
 place that knew (2026-10-26).  Run from the repository root, or with the root as the first argument;
@@ -35,6 +36,7 @@ def main(argv):
         ("pyproject.toml", os.path.join(root, "pyproject.toml"), r'^version\s*=\s*"([^"]+)"'),
         ("pymcpp.__version__", os.path.join(root, "src", "pymcpp", "pymcpp.cpp"), r'm\.attr\(\s*"__version__"\s*\)\s*=\s*"([^"]+)"'),
         ("doc/MC++.dox PROJECT_NUMBER", os.path.join(root, "doc", "MC++.dox"), r'^PROJECT_NUMBER\s*=\s*(\S+)'),
+        ("docs/requirements.txt pymcpp==", os.path.join(root, "docs", "requirements.txt"), r'^pymcpp==(\S+)'),
     ]
     found = []
     for name, path, pat in sources:

@@ -707,7 +707,7 @@ endif()
 # ------------------------------------------------------------------------------------------------------------------
 # `make check` (or `cmake --build build --target check`): the release gate, as in CRONOS -- the pieces that
 # already exist on their own, run in order against the freshly built module, stopping at the first failure.
-#   1. the version written in three places agrees (tools/ci/check_version.py);
+#   1. the version written in four places agrees (tools/ci/check_version.py);
 #   2. the ABI fingerprint matches the one recorded for this minor version (tools/abi/check_abi.py), the rule
 #      INSTALL.md's "Releasing" states: a class shared with dependent modules may not change within a minor;
 #   3. the Python checks (src/pymcpp/check_*.py) pass against the built pymcpp;

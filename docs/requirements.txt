@@ -2,3 +2,4 @@ sphinx>=7
 pydata-sphinx-theme
 myst-nb
 sphinx-copybutton
+pymcpp==5.2.1

@@ -84,7 +84,9 @@ LU factorization).
 
 On Read the Docs, the tutorials are the notebooks of `notebook/`, copied at each build (the link `docs/notebooks`
 is gone, with which the links between notebooks were lost), and the API reference lists the 25 names of the
-module that it lacked.
+module that it lacked.  Read the Docs installs the released `pymcpp` (pinned in `docs/requirements.txt`, which
+`tools/ci/check_version.py` keeps at the version of the repository) instead of compiling the checkout, which
+took about 9 minutes and 5.5 GB of memory on two cores: the reference is that of the release.
 
 ## 5.2.0 (2026-12-06)
 
