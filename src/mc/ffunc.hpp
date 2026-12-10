@@ -5094,7 +5094,7 @@ operator+(FFVar const& Var1, FFVar const& Var2)
         case FFVar::CREAL:
           return (Var1._num.n + Var2._num.x);
         case FFVar::CINT:
-          return (Var1._num.n + Var2._num.n);
+          return ((double)Var1._num.n + Var2._num.n);
         default:
           return (Var1._num.n + Var2);
       }
@@ -5183,7 +5183,7 @@ operator-(FFVar const& Var1, FFVar const& Var2)
         case FFVar::CREAL:
           return (Var1._num.n - Var2._num.x);
         case FFVar::CINT:
-          return (Var1._num.n - Var2._num.n);
+          return ((double)Var1._num.n - Var2._num.n);
         default:
           return (Var1._num.n - Var2);
       }
@@ -5254,7 +5254,7 @@ operator*(FFVar const& Var1, FFVar const& Var2)
         case FFVar::CREAL:
           return (Var1._num.n * Var2._num.x);
         case FFVar::CINT:
-          return (Var1._num.n * Var2._num.n);
+          return ((double)Var1._num.n * Var2._num.n);
         default:
           return (Var1._num.n * Var2);
       }
@@ -5335,7 +5335,7 @@ operator/(FFVar const& Var1, FFVar const& Var2)
         case FFVar::CREAL:
           return (Var1._num.n / Var2._num.x);
         case FFVar::CINT:
-          return (Var1._num.n / Var2._num.n);
+          return ((double)Var1._num.n / Var2._num.n);
         default:
           return (Var1._num.n / Var2);
       }
