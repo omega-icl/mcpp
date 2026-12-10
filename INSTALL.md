@@ -175,7 +175,7 @@ the check is silent.
 | crash when another module exchanges objects with `pymcpp` | the two modules were built from different MC++ headers or pybind11 releases: rebuild both from clean |
 | the Python docstrings or stub look stale after a header change | rebuild `pymcpp` (the stub is regenerated after each build) |
 
-## Licence
+## License
 
 MC++ is published under the Eclipse Public License 2.0, with the GNU General Public License, version 2 or later,
 as a Secondary License (see [LICENSE](LICENSE)).
