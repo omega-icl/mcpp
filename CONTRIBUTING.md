@@ -64,7 +64,7 @@ with dependent modules such as CRONOS, so a change to a shared class layout
 breaks their ABI; `INSTALL.md` ("Releasing") states the rule, and the
 fingerprint in `tools/abi/` enforces it.
 
-## Licence
+## License
 
 Contributions are accepted under the Eclipse Public License 2.0 with the GNU
 General Public License v2 or later as a Secondary License, the terms MC++ is
