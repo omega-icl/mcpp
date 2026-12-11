@@ -88,6 +88,18 @@ module that it lacked.  Read the Docs installs the released `pymcpp` (pinned in 
 `tools/ci/check_version.py` keeps at the version of the repository) instead of compiling the checkout, which
 took about 9 minutes and 5.5 GB of memory on two cores: the reference is that of the release.
 
+Python and C++ share one documentation site: the Read the Docs build runs Doxygen on the headers and publishes the
+C++ reference at `cpp/` (https://pymcpp.readthedocs.io/en/latest/cpp/), with a page "C++ reference" in the
+Python pages that leads to it; Read the Docs installs Doxygen and Graphviz.  The README has a section
+"Documentation" that links both.  The new CMake target `doc` generates the same pages locally, in
+`build/doc/html`, without Python and without warnings stopping it; INSTALL.md describes it ("C++
+documentation").  (Review of the JOSS submission, issue #11.)
+
+The documentation sources are in one directory, `docs/`: the Sphinx pages of the Python module as before,
+`docs/doxygen/` for the C++ reference (`MC++.dox`, the main page `MC++.txt`, the figures in `fig/`; formerly
+`doc/`), and `docs/images/` for the logos that the README, the Sphinx pages and the Doxygen pages share.  Without
+CMake, the C++ pages are now generated with `cd docs/doxygen && doxygen MC++.dox`, into `docs/doxygen/html`.
+
 ### Checks
 
 `make check` parses the type stub `pymcpp.pyi` after the build writes it, and fails on a syntax error: editors and

@@ -114,6 +114,21 @@ path, and defines the macros its MC++ build used: `MC__USE_THREAD`, `MC__USE_TAD
 interval backend (`MC__USE_BOOST`, `MC__USE_PROFIL` or `MC__USE_FILIB`), and `MC__USE_TORCH` or
 `MC__USE_FADBAD` when enabled.  CRONOS does this through its `MCPP_ROOT` variable.
 
+### C++ documentation
+
+The headers carry their documentation for Doxygen, with `docs/doxygen/MC++.txt` as the main page.  It is published with the
+documentation of the Python module, at [pymcpp.readthedocs.io/en/latest/cpp](https://pymcpp.readthedocs.io/en/latest/cpp/).
+To generate it locally, in a configured build directory,
+
+```
+cmake --build build --target doc
+```
+
+writes the HTML pages to `build/doc/html` (open `index.html`); the target needs no other one, and no Python.
+Without CMake, `cd docs/doxygen && doxygen MC++.dox` writes them to `docs/doxygen/html`.  Graphviz's `dot` adds the class and include
+diagrams; without it, the target makes the pages without them.  `docs/doxygen/MC++.dox` is written for Doxygen 1.15: an
+older Doxygen prints a notice for each setting it does not know, and still makes the pages.
+
 ### Modules that exchange objects with `pymcpp`
 
 A module built on `pymcpp`'s types (CRONOS's `cronos`, for one) receives `FFVar`, `FFGraph`, ... objects from it.

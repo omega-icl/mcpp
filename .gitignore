@@ -1,5 +1,5 @@
-# Generated documentation (cd docs && doxygen MC++.dox)
-doc/html/
+# Generated documentation (cd docs/doxygen && doxygen MC++.dox)
+docs/doxygen/html/
 
 # Sphinx documentation (sphinx-build docs docs/_build): the output, the pages
 # of the API reference, the copies of the notebooks
@@ -7,6 +7,7 @@ docs/_build/
 docs/generated/
 docs/jupyter_execute/
 docs/notebooks/
+docs/_cpp/
 
 # CMake build trees (cmake -S . -B build ...)
 build/

@@ -48,7 +48,7 @@ To use the C++ headers, a different interval backend, or the HSL and Torch optio
 - <tt>src/pymcpp</tt>: the Python binders (PyMC++, module <tt>pymcpp</tt>);
 - <tt>test</tt>: C++ test and example programs;
 - <tt>notebook</tt>: Python scripts and Jupyter notebooks;
-- <tt>doc</tt>: this documentation -- generated with <tt>cd doc && doxygen MC++.dox</tt>, then opened at <tt>doc/html/index.html</tt>.
+- <tt>docs</tt>: the documentation -- the pages of PyMC++ for Sphinx and, in <tt>docs/doxygen</tt>, this one, generated with <tt>cd docs/doxygen && doxygen MC++.dox</tt>, then opened at <tt>docs/doxygen/html/index.html</tt>; both are published at <A href="https://pymcpp.readthedocs.io/en/latest/">pymcpp.readthedocs.io</A>, this one under <A href="https://pymcpp.readthedocs.io/en/latest/cpp/">cpp/</A>.
 .
 
 

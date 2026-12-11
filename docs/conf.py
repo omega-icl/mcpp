@@ -9,6 +9,7 @@
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 # Make autodoc import the compiled pymcpp module (real docstrings) instead of
@@ -46,6 +47,41 @@ for _nb in _notebooks:
     if not _copy.exists() or _copy.stat().st_mtime < _nb.stat().st_mtime:
         shutil.copy2(_nb, _copy)
 
+# The reference of the C++ library: Doxygen generates it from the headers
+# (doxygen/MC++.dox, main page doxygen/MC++.txt) into _cpp/site/cpp, and Sphinx
+# copies that directory into the site (html_extra_path), at cpp/: one site for
+# Python and C++. Read the Docs installs Doxygen and Graphviz
+# (.readthedocs.yaml). Doxygen's output goes to _cpp/doxygen.log; its
+# warnings do not stop the build (the release check, `make check`, is where
+# they are errors). A local build without Doxygen leaves the C++ pages out,
+# with a notice; MCPP_DOCS_NO_DOXYGEN=1 leaves them out on purpose.
+_doxygen_dir = _docs / "_cpp"
+_doxygen_site = _doxygen_dir / "site"
+html_extra_path = []
+_doxygen = shutil.which("doxygen")
+if os.environ.get("MCPP_DOCS_NO_DOXYGEN"):
+    print("MC++ C++ reference: skipped (MCPP_DOCS_NO_DOXYGEN)")
+elif _doxygen is None:
+    print("MC++ C++ reference: Doxygen not found, the pages under cpp/ are left out")
+else:
+    shutil.rmtree(_doxygen_site, ignore_errors=True)  # no page of a removed header
+    _doxygen_site.mkdir(parents=True)
+    _doxyfile = (
+        f"@INCLUDE = {_docs / 'doxygen' / 'MC++.dox'}\n"
+        f"OUTPUT_DIRECTORY = {_doxygen_site}\n"
+        "HTML_OUTPUT = cpp\nGENERATE_HTML = YES\nGENERATE_LATEX = NO\nQUIET = YES\n"
+        + ("" if shutil.which("dot") else "HAVE_DOT = NO\n")
+    )
+    # Doxygen reads the configuration from standard input ("-"), and runs from
+    # doxygen/, the directory its INPUT, IMAGE_PATH and logo are relative to. An older
+    # Doxygen than the Doxyfile's (1.15) notes each setting it does not know:
+    # harmless, and kept in the log with the rest.
+    with open(_doxygen_dir / "doxygen.log", "w") as _log:
+        subprocess.run([_doxygen, "-"], input=_doxyfile, text=True,
+                       cwd=_docs / "doxygen", stdout=_log, stderr=subprocess.STDOUT,
+                       check=True)
+    html_extra_path = [str(_doxygen_site)]
+
 # Render the outputs stored in the notebooks; never execute them (some, like
 # ffann and ffkan, need PyTorch).
 nb_execution_mode = "off"
@@ -74,21 +110,23 @@ autodoc_default_options = {
 
 # Not a tutorial: the companion notebook of the JOSS paper. Not sources: what
 # a local build writes under docs/ (sphinx-build docs docs/_build puts the
-# pages in _build and myst-nb its copies of the notebooks in jupyter_execute).
-exclude_patterns = ["notebooks/joss_paper.ipynb", "_build", "jupyter_execute"]
+# pages in _build, myst-nb its copies of the notebooks in jupyter_execute, and
+# Doxygen the C++ pages in _cpp), the sources of the C++ reference (doxygen/)
+# and the logos (images/).
+exclude_patterns = ["notebooks/joss_paper.ipynb", "_build", "jupyter_execute", "_cpp", "doxygen", "images"]
 
 html_theme = "pydata_sphinx_theme"
 html_title = "PyMC++"
 
-# Logo of MC++ (doc/ at the repository root): the theme shows the light or the
+# Logo of MC++ (images/, shared with the README and the Doxygen pages): the theme shows the light or the
 # dark variant with its colour mode; the icon follows the browser's colour
 # scheme by itself.
 html_theme_options = {
     "logo": {
-        "image_light": "../doc/mcpp-logo.svg",
-        "image_dark": "../doc/mcpp-logo-dark.svg",
+        "image_light": "images/mcpp-logo.svg",
+        "image_dark": "images/mcpp-logo-dark.svg",
         "text": "PyMC++",
         "alt_text": "PyMC++ documentation - Home",
     },
 }
-html_favicon = "../doc/mcpp-logo-55.svg"
+html_favicon = "images/mcpp-logo-55.svg"

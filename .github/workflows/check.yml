@@ -19,10 +19,10 @@
 # would rather pay the other way.
 #
 # TWO THINGS THE DOXYGEN STEP NEEDS, both learned from a red run:
-#   * graphviz.  doc/MC++.dox sets HAVE_DOT = YES with DOT_PATH empty, so
+#   * graphviz.  docs/doxygen/MC++.dox sets HAVE_DOT = YES with DOT_PATH empty, so
 #     Doxygen expects `dot` on PATH; without it every one of ~300 graphs fails
 #     with exit 127 and the missing .map files are errors.
-#   * Doxygen 1.15.x, not the distro's.  doc/MC++.dox is a "Doxyfile 1.15.0",
+#   * Doxygen 1.15.x, not the distro's.  docs/doxygen/MC++.dox is a "Doxyfile 1.15.0",
 #     and the check writes WARN_AS_ERROR = FAIL_ON_WARNINGS_PRINT over the
 #     Doxyfile's own WARN_AS_ERROR = NO.  An older Doxygen (ubuntu-24.04 ships
 #     1.9.8) prints "ignoring unsupported tag" for PROJECT_ICON,
@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
 
 env:
-  DOXYGEN_VERSION: "1.15.0"   # keep in step with doc/MC++.dox line 1
+  DOXYGEN_VERSION: "1.15.0"   # keep in step with docs/doxygen/MC++.dox line 1
 
 jobs:
   check:
