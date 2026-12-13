@@ -1,5 +1,19 @@
 # Changes
 
+## Unreleased
+
+### Documentation
+
+The API reference on Read the Docs, rendered from the same docstrings (`docs/conf.py` only; no change to the module):
+
+* **Overloaded functions** -- 37 of the 122 rows of the API page, and the overloaded methods of the classes, read
+  "Overloaded function." with the signature `(*args, **kwargs)`: each now shows the first paragraph of text of its
+  overloads, and each overload is an entry of its own with its signature and its text (as in CRONOS's reference).
+* **The property `name` of the enumerations** (59) had its getter's signature read as a type (`name(self`): it reads
+  "Name of the value.".  The docstrings of properties written `type: description` (444) keep their type; the 37
+  written in prose -- options of `SQuad`, members of the polynomial and model classes -- are no longer cut at their
+  first colon, the text before it shown as a type.
+
 ## 5.2.1 (2026-12-11)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed

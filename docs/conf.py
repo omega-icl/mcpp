@@ -8,9 +8,12 @@
 # built from the checkout, install the other requirements only.
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
+
+from sphinx.ext.napoleon import docstring as _napoleon
 
 # Make autodoc import the compiled pymcpp module (real docstrings) instead of
 # executing the installed .pyi stub, which is not runnable Python.
@@ -100,6 +103,96 @@ mathjax3_config = {
     "loader": {"load": ["[tex]/mathtools"]},
     "tex": {"packages": {"[+]": ["mathtools"]}},
 }
+
+# The docstring of a property or an attribute: Napoleon reads the text before its first colon as its type ("int: the
+# order" gives the type int), which suits a docstring written so, but not one in prose ("Reduction constraints - 0:
+# none" gave the type "Reduction constraints - 0").  The text before the colon is taken as a type only where it reads
+# as one: words such as list, of, or, None, int, and names of classes (FFVar, PolImg.Options, RELAX_FFDET), with
+# whatever is within parentheses; otherwise the docstring is written as it is.
+_TYPE_WORDS = {"of", "or", "and", "None", "list", "tuple", "set", "dict", "shape", "int", "bool", "float", "str"}
+_TYPE_NAME = re.compile(r"[A-Za-z_][\w.]*")
+
+
+def _looks_like_type(text):
+    if "(self" in text:
+        return False
+    while True:  # what is within parentheses, nested or not, is left out
+        stripped = re.sub(r"\([^()]*\)", " ", text)
+        if stripped == text:
+            break
+        text = stripped
+    words = text.replace(",", " ").split()
+    if len(words) == 1:  # a single name: Interval, FFGraph, PolImg.Options, RELAX_FFDET, int
+        return _TYPE_NAME.fullmatch(words[0]) is not None and (words[0] in _TYPE_WORDS or not words[0].islower())
+    # several words: each a type word or a name that cannot be an English word (FFVar, ANN, FFOp.TYPE), so that
+    # "list of FFVar" and "KAN or None" are types, "Total order of the monomial" and "For FFNLPSLV" are not
+    return bool(words) and all(w in _TYPE_WORDS or _code_name(w) for w in words)
+
+
+def _code_name(w):
+    return _TYPE_NAME.fullmatch(w) is not None and (sum(c.isupper() for c in w) > 1 or "." in w or "_" in w)
+
+
+_parse_attribute = _napoleon.GoogleDocstring._parse_attribute_docstring
+
+
+def _attribute_docstring(self):
+    first = self._lines.get(0) if self._lines else ""
+    before, colon, after = self._partition_field_on_colon(first or "")
+    if colon and after and _looks_like_type(before.strip()):
+        return _parse_attribute(self)
+    return self._consume_to_end()
+
+
+_napoleon.GoogleDocstring._parse_attribute_docstring = _attribute_docstring
+
+
+def _enum_names(app, what, name, obj, options, lines):
+    # pybind11 gives the property `name` of every enumeration the signature of its getter as docstring,
+    # "name(self: object, /) -> str"
+    if name.endswith(".name") and lines and lines[0].startswith("name(self"):
+        lines[:] = ["Name of the value."]
+
+# pybind11 documents a function with several signatures as "name(*args, **kwargs)", the line "Overloaded function.",
+# then a numbered list: "1. name(self: ..., x: ...) -> ...", its text, "2. name(...)", its text.  Left as it is, every
+# summary table says "name(*args, **kwargs)  Overloaded function." and the signatures are plain paragraphs.  Here the
+# docstring opens with the first paragraph of text of the overloads (the tables show its first sentence), and each
+# overload becomes an entry of its own, with its signature and its text (as in CRONOS's documentation).
+_OVERLOAD = re.compile(r"^\d+\. (\w+)\((?:self: [\w.]+(?:, )?)?(.*)\)(?: -> (.*))?$")
+
+
+def _overloads_signature(app, what, name, obj, options, signature, return_annotation):
+    if signature == "(*args, **kwargs)" and "\nOverloaded function.\n" in (getattr(obj, "__doc__", None) or ""):
+        return "(...)", None
+
+
+def _overloads_entries(app, what, name, obj, options, lines):
+    if not lines or lines[0].strip() != "Overloaded function.":
+        return
+    kind = "method" if what in ("method", "class") else "function"
+    entries = []
+    for line in lines[1:]:
+        m = _OVERLOAD.match(line)
+        if m:
+            ret = f" -> {m.group(3)}" if m.group(3) else ""
+            entries += ["", f".. py:{kind}:: {m.group(1)}({m.group(2)}){ret}", "   :no-index:", ""]
+        else:
+            entries.append(f"   {line}" if line.strip() else "")
+    lead = []  # the first paragraph of text among the overloads: the first one may have none (a default constructor)
+    for line in entries:
+        if line.startswith(".. py:") or line.strip() == ":no-index:" or not line.strip():
+            if lead:
+                break
+            continue
+        lead.append(line.strip())
+    lines[:] = lead + entries + [""]
+
+
+def setup(app):
+    app.connect("autodoc-process-docstring", _enum_names, priority=400)  # before Napoleon (500)
+    app.connect("autodoc-process-signature", _overloads_signature)
+    app.connect("autodoc-process-docstring", _overloads_entries)
+
 
 autosummary_generate = True
 
