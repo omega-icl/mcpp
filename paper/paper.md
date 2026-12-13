@@ -65,10 +65,16 @@ that needs rigorous bounds is done.
 Expression-graph and automatic-differentiation tools --- CasADi [@casadi], CppAD
 [@cppad], ADOL-C [@adolc], the modeling languages Pyomo [@pyomo; @pyomobook],
 JuMP [@jump], AMPL [@ampl] and GAMS [@gams], and the tracing autodiff of PyTorch
-[@pytorch] and JAX [@jax] --- answer what $f(x)$ and $\nabla f(x)$ are *here*.
-What values $f$ can take over a set, or what convex function underestimates it
-there, is at best handled by an extension.
+[@pytorch] and JAX [@jax] --- compute the value $f(x)$ and the gradient
+$\nabla f(x)$ at a given point $x$. The range of $f$ over a set of points, such
+as a box, or a pair of under- and overestimators on that set, is at best handled
+by an extension.
 
+Such bounds come from set arithmetics, which propagate sets through each
+operation: interval arithmetic a lower and an upper bound [@moore2009]; Taylor
+and Chebyshev models a polynomial plus an interval remainder, which tightens at
+a higher rate as the set shrinks [@neumaier2003; @rajyaguru2017]; McCormick
+relaxations convex and concave bounding functions [@mccormick1976].
 Rigorous-bounding libraries are each specialized to one arithmetic: intervals in
 filib++ [@filib], PROFIL/BIAS [@profilbias], Boost.Interval [@boostinterval] and
 IBEX [@ibex]; Taylor models in COSY Infinity [@cosy], which is not openly
@@ -77,17 +83,21 @@ reachability tools such as Flow\* [@flowstar] and CORA [@cora]. Chebyshev model
 arithmetic has, to our knowledge, no open alternative. Global optimization
 solvers --- BARON [@baron], ANTIGONE [@antigone], SCIP [@scip], Couenne
 [@couenne], Alpine [@alpine], Gurobi [@gurobi], EAGO [@eago] and MAiNGO
-[@maingo] --- relax factorable functions, but inside their own search and not
-addressable from outside. The nearest reusable alternative, the Julia stack
-around EAGO.jl, McCormick.jl [@eago] and IntervalArithmetic.jl
-[@intervalarithmetic_jl], offers fewer arithmetics as separate packages and no
-Python interface. For Python users, the only prior route has been Pyomo's
-separately compiled `contrib.mcpp` extension to an earlier MC^++^ release.
+[@maingo] --- relax factorable functions, mostly as an internal step of their
+own search. MAiNGO builds on MC^++^ itself, and EAGO on McCormick.jl [@eago] and
+IntervalArithmetic.jl [@intervalarithmetic_jl], which apply to any Julia code by
+operator overloading. This Julia stack, the nearest alternative, provides
+intervals and several McCormick variants, but no Taylor or Chebyshev models
+with McCormick remainders, ellipsoidal, polyhedral or superposition arithmetics,
+nor a Python interface.
+For Python users, the only prior route has been Pyomo's separately compiled
+`contrib.mcpp` extension to an earlier MC^++^ release.
 
-Contributing these arithmetics to an existing package was not realistic.
-Several graph-building tools admit user-defined value types, but none was
-designed to host a collection of interchangeable and composable arithmetics,
-with one serving as the bounding type of another --- which is why Pyomo
+Contributing these arithmetics --- Chebyshev and McCormick--Taylor models,
+ellipsoidal, polyhedral and superposition arithmetics --- to an existing package
+was not realistic. Several graph-building tools admit user-defined value types,
+but none were designed to host a collection of interchangeable and composable
+arithmetics, with one serving as the bounding type of another --- which is why Pyomo
 delegates its bounding to MC^++^.
 
 # Software design
@@ -102,11 +112,9 @@ multithreaded form for many points and a reverse form that contracts variable
 ranges against bounds on the dependents.
 
 What that routine computes is decided by the type of the values it is given.
-Floats evaluate the function; intervals enclose its range over the host set
-[@moore2009]; and the relaxation types return convex and concave estimators
-[@mccormick1976] with their subgradients [@mitsos2009], polynomial models with
-remainder bounds [@neumaier2003; @rajyaguru2017], or separable superposition
-estimators [@zha2026]. Spectral bounds on Hessians [@monnigmann2011], the linear
+Floats evaluate the function; intervals, polynomial models and McCormick
+relaxations, with their subgradients [@mitsos2009], enclose it over the host
+set, as do separable superposition estimators [@zha2026]. Spectral bounds on Hessians [@monnigmann2011], the linear
 cuts of a polyhedral relaxation [@smith1999; @baron], and ellipsoidal enclosures
 [@villanueva2015] propagate the same way. Derivatives are generated
 symbolically, in forward or reverse accumulation [@griewank2008], as sparse DAG
@@ -114,18 +122,20 @@ nodes that can be differentiated again or evaluated in any of these arithmetics.
 A DAG can also be decomposed into polynomial and transcendental subexpressions,
 the reformulation step that precedes relaxation in global optimization.
 
-MC^++^ is header-only. The hinge is a single traits class, `mc::Op<T>`: any type
-specializing it can be propagated through a DAG, used on its own, or serve as
+MC^++^ is header-only, and its extensibility rests on a single traits class,
+`mc::Op<T>`: any type specializing it can be propagated through a DAG, used on its own, or serve as
 the bounding type of another --- for instance, Taylor and Chebyshev models
 propagating their remainder in McCormick arithmetic [@sahlodin2011;
 @bompadre2013], or superposition relaxations parameterizing their univariate
 summands as piecewise-constant or piecewise-linear functions [@zha2026]. The
 interval type beneath them all is interchangeable --- MC^++^'s own, Boost,
-PROFIL/BIAS or filib++ --- and directed rounding, where the backend supports it,
-makes the interval enclosures verified; the other enclosures remain subject to
-rounding errors. PyMC^++^, built with pybind11 [@pybind11], binds a fixed
-selection of these instantiations, while the full template space is open to C++
-users.
+PROFIL/BIAS or filib++. The last three round outward, so their enclosures
+contain the exact range despite floating-point rounding; the other arithmetics
+compute their coefficients in floating point and are rigorous in exact
+arithmetic only. PyMC^++^, built with pybind11 [@pybind11], binds every
+arithmetic once, over Boost intervals; C++ adds the choice of interval backend,
+nested types such as McCormick--Taylor models, and user-defined arithmetics
+through `mc::Op<T>`.
 
 The DAG is extensible through *external operations*, user-defined nodes
 carrying their own evaluation and differentiation rules. One such operation
