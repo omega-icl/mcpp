@@ -3112,8 +3112,13 @@ SICVar<T, KEY, COMP>::_scale(typename t_var::const_iterator itvar,
   std::vector<SICVar<T, KEY, COMP>> veccoef(nord() + 1,
                                             SICVar<T, KEY, COMP>(_CM));
   for (auto const& mon : coefmon) _CM->_svec1Dfull(itvar, mon, veccoef);
+  // The coefficients are in the other variables of the model: the products
+  // of the composition below go through the participating variables in order
+  t_var ndxcoef = _ndxvar;
+  ndxcoef.erase(*itvar);
   for (auto&& coef : veccoef)
   {
+    coef._ndxvar = ndxcoef;
     coef._unset_bndpol();
     coef._unset_bndT();
   }

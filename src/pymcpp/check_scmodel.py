@@ -4,7 +4,9 @@
 # SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 """Checks of the range bounders of the sparse polynomial models in pymcpp (SCModel, SICModel): the values of
 ``Options.BOUNDER`` -- NAIVE, LSB, BERNSTEIN, EIGEN, HYBRID -- and ``Options.BERNSTEIN_ORDER``; each bounder encloses
-the values of the polynomial part on a grid; HYBRID is within LSB and EIGEN.  Exits non-zero when a check fails."""
+the values of the polynomial part on a grid; HYBRID is within LSB and EIGEN.  The monomial forms of the polynomial
+part (``to_monomial``), in the scaled variables and in the model variables, take its values on the grid.  Exits
+non-zero when a check fails."""
 import itertools
 import math
 import sys
@@ -60,6 +62,31 @@ for name, Model, Var in (("SCModel", mc.SCModel, mc.SCVar), ("SICModel", mc.SICM
           and bnd["HYBRID"].u - bnd["HYBRID"].l < max(bnd["LSB"].u - bnd["LSB"].l, bnd["EIGEN"].u - bnd["EIGEN"].l))
     check("BERNSTEIN at degree 6 is within BERNSTEIN at the degree of the model",
           bnd["BERNSTEIN(6)"].l >= bnd["BERNSTEIN"].l - 1e-12 and bnd["BERNSTEIN(6)"].u <= bnd["BERNSTEIN"].u + 1e-12)
+
+    # Monomial forms of the polynomial part: in the scaled variables, and in the model variables.  The second
+    # composes the coefficients of each variable -- polynomials in the other variables -- with that variable
+    # rescaled; these coefficients did not carry their participating variables, and the products were wrong
+    # from order 2 in a variable other than the first one (an assertion in a build with assertions)
+    def mid(v):
+        return 0.5 * (v.l + v.u) if isinstance(v, I) else v
+
+    for tag, order, fct in (
+            ("x0*x1^2 + x0^2*x1", 3, lambda X: X[0] * X[1] ** 2 + X[0] ** 2 * X[1]),
+            ("sqrt(x0+x1+x2+4) - x0*x1*x2^2", 4,
+             lambda X: mc.sqrt(X[0] + X[1] + X[2] + 4.) - X[0] * X[1] * X[2] ** 2)):
+        env = Model(order)
+        Y = fct([Var(env, i, b) for i, b in enumerate(box)])
+        err = {}
+        for scaled in (True, False):
+            coefmon = Y.to_monomial(scaled)
+            err[scaled] = 0.
+            for x in itertools.product(*grid):
+                s = [(2. * xi - b.l - b.u) / (b.u - b.l) for xi, b in zip(x, box)] if scaled else x
+                val = sum(mid(c) * math.prod(s[i] ** e for i, e in mon.expr) for mon, c in coefmon.items())
+                err[scaled] = max(err[scaled], abs(val - mid(Y.P(dict(enumerate(x))))))
+        check("%s at order %d: the monomial form takes the values of the polynomial part on the grid, within %.1e in "
+              "the scaled variables and %.1e in the model variables" % (tag, order, err[True], err[False]),
+              err[True] <= 1e-9 and err[False] <= 1e-9)
 
 print("\n" + ("FAILED: %d check(s)" % nfail if nfail else "All checks passed"))
 sys.exit(1 if nfail else 0)

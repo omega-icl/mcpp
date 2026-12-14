@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Sparse polynomial models: monomial form in the model variables
+
+`SCVar::to_monomial( false )`, `SCVar::unscale` and `SCVar::scale` -- and the same of `SICVar` -- compose the
+coefficients of each variable, which are polynomials in the other variables, with that variable rescaled.  These
+coefficients did not carry their participating variables, which the product needs to go through the variables in
+order: from order 2 in a variable other than the first, with a coefficient that depends on an earlier variable,
+**the polynomial returned was wrong** -- an assertion (`_slift1D`) in a build with assertions.  The smallest case
+is `x0*x1^2` at order 3.  The form in the scaled variables, the models themselves and their bounds were not
+affected; a model in one variable was not either.  CANON's Chebyshev cuts in the monomial basis without scaling
+(`SCPOLY.BASIS = MONOM`, `SCPOLY.SCALE` off; not a default) took this form.  Test: `src/pymcpp/check_scmodel.py`,
+on both models (2 checks each).
+
 ### Documentation
 
 The API reference on Read the Docs, rendered from the same docstrings (`docs/conf.py` only; no change to the module):
