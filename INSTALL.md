@@ -145,9 +145,9 @@ MC++'s `mc` CMake target (`MC__USE_THREAD MC__USE_TADIFF MC__USE_ARMADILLO`, the
 
 ## Releasing
 
-A module built on `pymcpp` (CRONOS's `cronos` requires `pymcpp~=5.2.0`: any 5.2.x) is compiled against
-MC++'s headers and then uses objects created by a separately compiled `pymcpp`.  That holds only if the two agree on
-those classes' binary layout, hence the rule for **patch releases** (x.y.z to x.y.z+1):
+A module built on `pymcpp` (CRONOS's `cronos` and CANON's `canon` require `pymcpp~=5.2.1`: 5.2.1 or a later 5.2.x)
+is compiled against MC++'s headers and then uses objects created by a separately compiled `pymcpp`.  That holds only
+if the two agree on those classes' binary layout, hence the rule for **patch releases** (x.y.z to x.y.z+1):
 
 * **allowed**: bug fixes inside functions, new free functions, new classes, documentation;
 * **a new minor version** (x.y+1.0) for anything else that a dependent module can see: a member added, removed or
@@ -177,6 +177,17 @@ build-abi --target abi_fingerprint && python3 tools/abi/check_abi.py build-abi/a
 recorded: a source change shows on any platform.  The fingerprint cannot see everything -- a virtual function
 reordered without a size change, a member's type changed to one of the same size -- so the rule still applies where
 the check is silent.
+
+**The steps of a release.**
+
+1. Write the new version in the files that `tools/ci/check_version.py` lists -- it names each file and the value it
+   holds -- and the date of the tag in the heading of `CHANGES.md` and in `date-released` of `CITATION.cff`.
+2. `cmake --build build --target check` passes; push the branch and let the workflows `check` and `wheels` pass on it.
+3. Tag that commit `vX.Y.Z` (an annotated tag) and push the tag.  The workflow `wheels` runs again and its job
+   `publish` uploads the wheels and the source distribution to PyPI, once the version of every file is the tag's and
+   the ABI fingerprint holds.
+4. Read the Docs installs the release that `docs/requirements.txt` pins, so its builds fail from the push of the
+   bump until the wheels are on PyPI.  Once they are, rebuild `latest`, and build the version of the new tag.
 
 ## Troubleshooting
 

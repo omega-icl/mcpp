@@ -1,18 +1,19 @@
 [project]
-name = "mcpp"
+name = "mcpp-notebooks"
 version = "0.1.0"
-description = "Add your description here"
+description = "The tutorial notebooks of MC++ and PyMC++ (pymcpp): the packages they import besides pymcpp"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
+# pymcpp is not listed: the notebooks take the module on the Python path or linked in this folder (README.md),
+# which may be a local build of the checkout.
 dependencies = [
-    "graphviz>=0.21",
+    "graphviz>=0.21",          # ffunc: DAG drawings (also needs the Graphviz executables)
     "matplotlib>=3.11.0",
-    "onnx>=1.23.2",
+    "numpy",
+    "onnx>=1.23.2",            # ffann: PyTorch's ONNX export
     "onnxscript>=0.5",
-    "scipy>=1.17.1",
-    "torch>=2.11",
-    "torchaudio>=2.11.0",
-    "torchvision>=0.27.0",
+    "scipy>=1.17.1",           # LPs over the cuts (polimage, ffspoly), ffunc, ffann, ffkan
+    "torch>=2.11",             # ffann, ffkan: Adam
 ]
 
 [dependency-groups]

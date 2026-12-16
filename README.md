@@ -96,6 +96,9 @@ test/                C++ test and example programs
 notebook/            Jupyter notebooks
 docs/                the documentation: the Python pages (Sphinx), docs/doxygen/ the C++ reference (Doxygen),
                      docs/images/ the logos
+tools/               the release checks: version, ABI fingerprint, third-party notices
+extern/pybind11/     pybind11, a git submodule at the release the wheels are built with
+paper/               the JOSS paper
 ```
 
 ## Contacts
@@ -112,7 +115,7 @@ If MC++ or PyMC++ supports your research, please cite it.  A paper describing th
 @software{mcpp,
   author  = {Chachuat, Beno{\^i}t and Ruth, Kai and Sandrin, Marco},
   title   = {{MC++}: a toolkit for the construction, manipulation and bounding of factorable functions},
-  version = {5.2.1},
+  version = {5.2.2},
   year    = {2026},
   url     = {https://github.com/omega-icl/mcpp}
 }

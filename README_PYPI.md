@@ -99,6 +99,8 @@ folder, one per module:
 * [ffunc](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffunc.ipynb) -- expression graphs:
   construction, differentiation, evaluation;
 * [ffdep](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffdep.ipynb) -- dependence and sparsity;
+* [dag_incidence](https://github.com/omega-icl/mcpp/blob/version-5/notebook/dag_incidence.ipynb) -- the incidence
+  pattern of the operands and operations of a graph;
 * [interval](https://github.com/omega-icl/mcpp/blob/version-5/notebook/interval.ipynb),
   [mccormick](https://github.com/omega-icl/mcpp/blob/version-5/notebook/mccormick.ipynb),
   [specbnd](https://github.com/omega-icl/mcpp/blob/version-5/notebook/specbnd.ipynb) -- interval bounds,
@@ -111,6 +113,15 @@ folder, one per module:
 * [polimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/polimage.ipynb),
   [ellimage](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ellimage.ipynb) -- polyhedral
   relaxations, ellipsoidal enclosures;
+* [slift](https://github.com/omega-icl/mcpp/blob/version-5/notebook/slift.ipynb) -- expressions lifted into
+  polynomial and transcendental subexpressions;
+* [ffcustom](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffcustom.ipynb),
+  [fflin](https://github.com/omega-icl/mcpp/blob/version-5/notebook/fflin.ipynb) -- an operation written in
+  Python, a linear combination as one operation;
+* [ffdet](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffdet.ipynb),
+  [ffsymmat](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffsymmat.ipynb) -- the determinant of a
+  matrix, and the log-determinant, trace of the inverse and extreme eigenvalues of a symmetric matrix, for optimal
+  experimental design;
 * [ffspoly](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffspoly.ipynb) -- sparse
   polynomials: building them, bounding their range, inserting them in a graph as one operation;
 * [ffann](https://github.com/omega-icl/mcpp/blob/version-5/notebook/ffann.ipynb),
@@ -147,7 +158,7 @@ If MC++ or PyMC++ supports your research, please cite it.  A paper describing th
 @software{mcpp,
   author  = {Chachuat, Beno{\^i}t and Ruth, Kai and Sandrin, Marco},
   title   = {{MC++}: a toolkit for the construction, manipulation and bounding of factorable functions},
-  version = {5.2.1},
+  version = {5.2.2},
   year    = {2026},
   url     = {https://github.com/omega-icl/mcpp}
 }

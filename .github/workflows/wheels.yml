@@ -193,7 +193,9 @@ jobs:
     # MC++'s patch-release rule (INSTALL.md, "Releasing"): a patch release keeps the binary layout of the classes that
     # modules built on pymcpp share with it, and the pybind11 version.  The fingerprint is built with pymcpp's own
     # definitions and compared with the one recorded for this minor version (tools/abi/).  publish needs it.
-    name: ABI fingerprint (patch releases keep the shared layout)
+    # The job also checks the version: the same in every file that writes it, and on a tag, the tag's -- a tag
+    # pushed before the bump would otherwise publish wheels that report the previous version.
+    name: Version and ABI fingerprint (patch releases keep the shared layout)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -202,6 +204,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: The version agrees everywhere, and with the tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            python tools/ci/check_version.py --expect "${GITHUB_REF#refs/tags/v}"
+          else
+            python tools/ci/check_version.py
+          fi
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y libboost-dev libarmadillo-dev libopenblas-dev
       - name: Build the fingerprint

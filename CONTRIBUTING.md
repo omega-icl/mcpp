@@ -43,7 +43,7 @@ to the project lead (see the repository's Contacts section).
    cmake --build build --target check
    ```
 
-   This gates the version written in three places, the recorded ABI
+   This gates the version written in each file that holds it, the recorded ABI
    fingerprint, the Python checks in `src/pymcpp/`, and a warning-free Doxygen
    build.  Install Doxygen to get the last of these; without it the step is
    skipped.

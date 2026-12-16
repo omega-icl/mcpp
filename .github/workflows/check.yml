@@ -3,9 +3,10 @@
 # The release gate (CMakeLists.txt, `check`) run on every push and pull request,
 # so the thing that otherwise only runs when someone types it locally runs in CI.
 #
-# `check` covers, stopping at the first failure: the version agreeing in three
-# places, the ABI fingerprint against the recorded one, src/pymcpp/check_*.py
-# against the freshly built module, and Doxygen with no warning allowed.  The
+# `check` covers, stopping at the first failure: the version agreeing in every
+# file that writes it, the ABI fingerprint against the recorded one,
+# src/pymcpp/check_*.py against the freshly built module, and Doxygen with no
+# warning allowed.  The
 # last step here adds the JOSS paper's companion notebook, whose final cell
 # asserts every figure the paper quotes -- so a change that would make the paper
 # wrong fails the build.

@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased
+## 5.2.2 (2026-12-16)
+
+A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
+layout and pybind11 is still 3.0.4, so the 5.2 ABI fingerprint holds, and CRONOS's `cronos` and CANON's `canon`,
+which require `pymcpp~=5.2.1`, take 5.2.2 without a rebuild.  The fixes below are in the headers: such a module
+keeps the behaviour of the MC++ it was compiled with until it is rebuilt -- CANON's flattening of real powers and
+its monomial form in the model variables among them.
 
 ### Sparse polynomials: the power of a real or negative exponent is refused
 
@@ -50,6 +56,24 @@ The API reference on Read the Docs, rendered from the same docstrings (`docs/con
   "Name of the value.".  The docstrings of properties written `type: description` (444) keep their type; the 37
   written in prose -- options of `SQuad`, members of the polynomial and model classes -- are no longer cut at their
   first colon, the text before it shown as a type.
+
+### Releases
+
+* **The version is checked in eight files** (`tools/ci/check_version.py`, and so `make check`): `src/makefile`,
+  `CITATION.cff` and the bibtex entries of `README.md` and `README_PYPI.md` join the four it checked, which were
+  bumped by hand until now.
+* **A tag must name the version of the files**: the job `abi` of the workflow `wheels`, which `publish` needs, runs
+  `check_version.py --expect` with the version of the tag.  A tag pushed before the bump would have published
+  wheels that report the previous version.
+* `INSTALL.md`'s "Releasing" lists the steps of a release, Read the Docs included: it installs the release that
+  `docs/requirements.txt` pins, so its builds fail between the push of the bump and the upload of the wheels.
+  The PyPI page lists every tutorial notebook (six were missing: `dag_incidence`, `slift`, `ffcustom`, `fflin`,
+  `ffdet`, `ffsymmat`).
+* `notebook/pyproject.toml`, the environment of the notebooks (`uv run --with jupyter jupyter lab`), is named
+  `mcpp-notebooks` and described; it takes Python 3.11 or later, as matplotlib 3.11 and SciPy 1.17 do (it asked for
+  3.14), and no longer installs torchaudio and torchvision, which no notebook imports.  `notebook/uv.lock` follows.
+* The file `CHANGES`, with short notes on the versions from 2.1 to 5.0, is removed: `CHANGES.md` holds the
+  releases from 5.0.3 on, and the git history keeps the file.
 
 ## 5.2.1 (2026-12-11)
 
