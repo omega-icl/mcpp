@@ -1,5 +1,22 @@
 # Changes
 
+## Unreleased
+
+### Networks read from torch.save: types "ANN" and "KAN", a single set of bounds
+
+`mc::NETIO::read_dict` (and with it `ANN::read_data`, `KAN::read_data`, `NETIO.read_dict` in Python) refused the
+dense networks of the updated files of `test/ML/CPWL-KAN-Models`, whose `model_type` is `"ANN"`: "unknown model
+type 'ANN'".  It now takes `"ANN"` and `"KAN"` as `"ANNmodel"` and `"KANmodel"`, the names that `Dict::type` keeps,
+so that `ANN::set_data`, `KAN::set_data` and the fits take these files unchanged.  The activation of the hidden
+layers is still recognised from the bounds held in the file where `config` does not name it, now also from a single
+set of bounds -- entry `bounds` itself holding `layers`, as in these files -- besides the named sets, each with its
+own entry `bounds`.  The six dense networks of `CPWL-KAN-Models` read (ReLU, named in `config`), and their values
+in a DAG (`mc::FFANN`) equal a forward pass in double precision to 1e-15, their interval bounds on the input box
+those of the file; the ten KANs, unchanged, read as before.  Tests: `test/ML/test_KAN.cpp`, with a KAN of type
+`"KAN"` and two dense networks of type `"ANN"` with a single set of bounds, before and after the activations
+(sigmoid) or before only (ReLU) (`dict_kan_short.pt`, `dict_ann_flatsigmoid.pt`, `dict_ann_prereluflat.pt`, from
+`test_KAN_dict.py`).
+
 ## 5.2.2 (2026-12-16)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed

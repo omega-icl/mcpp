@@ -258,7 +258,8 @@ class NETIO
       size_t nin = 0, nout = 0, R = 0;
       std::vector<double> c, v, a, w, b;
     };
-    //! @brief Type of the model: "KANmodel" or "ANNmodel"
+    //! @brief Type of the model: "KANmodel" or "ANNmodel", also for a file
+    //! that names it "KAN" or "ANN"
     std::string type;
     //! @brief Numbers of inputs, of nodes in each hidden layer, and of outputs
     std::vector<size_t> widths;
@@ -290,7 +291,8 @@ class NETIO
 
   //! @brief Read the network saved as a dictionary by torch.save in the file
   //! filename, without Torch. The dictionary holds
-  //! - model_type: "KANmodel" or "ANNmodel";
+  //! - model_type: "KANmodel" or "ANNmodel" ("KAN" or "ANN" also: type
+  //!   then holds the long names);
   //! - config: widths, the numbers of inputs, of nodes of each hidden layer
   //!   and of outputs; for a KANmodel, intervals, the number R+1 of intervals
   //!   of the edges of each layer; for an ANNmodel, optionally activation,
@@ -306,8 +308,10 @@ class NETIO
   //!   the lists lower and upper of a min-max scaling.
   //! Where an ANNmodel does not name its activation function, it is the one
   //! given by activ (RELU, TANH or SIGMOID), or, with activ negative, the one
-  //! that matches the bounds held in the file (entry bounds): the tensors pre
-  //! and post of the first layer of a bound set; otherwise, in a bound set
+  //! that matches the bounds held in the file (entry bounds: sets of bounds,
+  //! each with an entry bounds holding layers, or a single set, bounds
+  //! itself holding layers): the tensors pre and post of the first layer of
+  //! a set; otherwise, in a set
   //! whose layers hold pre only and that was not tightened (no entry obbt,
   //! or None), the one activation for which interval arithmetic through each
   //! layer, from the pre-activation bounds of the layer before, gives back
@@ -1905,7 +1909,8 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
   if (!type || type->kind != PValue::STR || !config || !state || state->kind != PValue::DICT)
     return fail("not a dictionary with entries model_type, config and state_dict");
   D.type = type->s;
-  if (D.type != "KANmodel" && D.type != "ANNmodel") return fail("unknown model type '" + D.type + "'");
+  if (D.type == "KAN" || D.type == "ANN") D.type += "model";
+  if (D.type != "KANmodel" && D.type != "ANNmodel") return fail("unknown model type '" + type->s + "'");
   std::vector<double> widths, intervals;
   if (!config->at("widths") || !config->at("widths")->numbers(widths) || widths.size() < 2)
     return fail("no list widths of at least two numbers in config");
@@ -1975,10 +1980,20 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
     else if (act != RELU && act != TANH && act != SIGMOID && nlay > 1)
     {
       act = -1;
-      PValue const* bounds = root.at("bounds");
-      for (size_t s = 0; act < 0 && bounds && bounds->kind == PValue::DICT && s < bounds->dict.size(); ++s)
+      // Sets of bounds, each with its entry of bounds: in an entry bounds of each entry, or a
+      // single set, entry bounds itself holding layers
+      std::vector<std::pair<PValue const*, PValue const*>> sets;
+      if (PValue const* bounds = root.at("bounds"); bounds && bounds->kind == PValue::DICT)
       {
-        PValue const* b = bounds->dict[s].second ? bounds->dict[s].second->at("bounds") : nullptr;
+        if (bounds->at("layers"))
+          sets.push_back({bounds, bounds});
+        else
+          for (auto const& e : bounds->dict)
+            if (e.second) sets.push_back({e.second.get(), e.second->at("bounds")});
+      }
+      for (size_t s = 0; act < 0 && s < sets.size(); ++s)
+      {
+        PValue const* b = sets[s].second;
         PValue const* L = b ? b->at("layers") : nullptr;
         if (!L || L->kind != PValue::LIST || L->list.empty() || !L->list[0]) continue;
         PValue const *pre = L->list[0]->at("pre"), *post = L->list[0]->at("post");
@@ -2006,11 +2021,10 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
       // each layer, without post): the activation for which interval arithmetic through each
       // layer, from the pre-activations of the layer before, gives back those of the file. Only
       // a set that was not tightened (no obbt entry, or None) can match; one candidate only must.
-      for (size_t s = 0; act < 0 && bounds && bounds->kind == PValue::DICT && s < bounds->dict.size(); ++s)
+      for (size_t s = 0; act < 0 && s < sets.size(); ++s)
       {
-        PValue const* set = bounds->dict[s].second.get();
-        if (!set || (set->at("obbt") && set->at("obbt")->kind != PValue::NONE)) continue;
-        PValue const* b = set->at("bounds");
+        PValue const *set = sets[s].first, *b = sets[s].second;
+        if (set->at("obbt") && set->at("obbt")->kind != PValue::NONE) continue;
         PValue const* L = b ? b->at("layers") : nullptr;
         if (!L || L->kind != PValue::LIST || L->list.size() != nlay) continue;
         std::vector<PValue const*> pre(nlay, nullptr);

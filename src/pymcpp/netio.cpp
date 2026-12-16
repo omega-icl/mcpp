@@ -43,7 +43,8 @@ turned into a network by :meth:`KAN.set_data` or :meth:`ANN.set_data`.
 )doc")
       .def_readonly("type", &Dict::type, R"doc(
 str: Type of the network, ``"KANmodel"`` (for a :class:`KAN`) or
-``"ANNmodel"`` (for an :class:`ANN`).
+``"ANNmodel"`` (for an :class:`ANN`), also for a file that names it
+``"KAN"`` or ``"ANN"``.
 )doc")
       .def_readonly("widths", &Dict::widths, R"doc(
 list of int: Numbers of inputs, of nodes of each hidden layer, and of
@@ -88,9 +89,9 @@ where the outputs are not scaled.
       py::arg("filename"), py::arg("activ") = -1, R"doc(
 Read a network saved as a dictionary by torch.save.
 
-The dictionary holds ``model_type`` (``"KANmodel"`` or ``"ANNmodel"``),
-``config``, ``state_dict`` and ``normalization``; it is read with no other
-library.
+The dictionary holds ``model_type`` (``"KANmodel"`` or ``"ANNmodel"``,
+or ``"KAN"`` or ``"ANN"``), ``config``, ``state_dict`` and
+``normalization``; it is read with no other library.
 
 Parameters
 ----------

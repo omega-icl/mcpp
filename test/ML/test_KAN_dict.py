@@ -4,8 +4,8 @@
 # needs torch and numpy. Networks that mc::NETIO::read_dict reads (dict_*.pt, values and bounds in
 # dict_values.txt), and files that it must refuse (dict_bad_*.pt).
 # A dictionary holds model_type, config, state_dict, normalization and bounds: a Kolmogorov-Arnold
-# network with edges c + v u + sum_r a_r relu(w_r u + b_r) ("KANmodel"), or a dense network
-# ("ANNmodel"). The values are computed here in double precision, and the bounds of a KAN are the
+# network with edges c + v u + sum_r a_r relu(w_r u + b_r) ("KANmodel", or "KAN"), or a dense
+# network ("ANNmodel", or "ANN"). The values are computed here in double precision, and the bounds of a KAN are the
 # exact ranges of its edges on the ranges of their inputs, summed over the edges entering a node.
 import zipfile
 import numpy as np
@@ -76,7 +76,7 @@ def record(name, widths, norm, forward, bound=None, npts=4):
                                + [repr(float(v)) for v in bound[:, 1]]))
 
 
-def make_kan(name, widths, intervals, norm, zero_terms=False):
+def make_kan(name, widths, intervals, norm, zero_terms=False, short=False):
     state = {}
     for l in range(len(widths) - 1):
         no, ni, R = widths[l + 1], widths[l], intervals[l] - 1
@@ -95,7 +95,7 @@ def make_kan(name, widths, intervals, norm, zero_terms=False):
     layers = kan_layers(state, widths)
     box = [[0.0, 1.0]] * widths[0]
     lb = kan_bounds(layers, box)
-    payload = {"model_type": "KANmodel",
+    payload = {"model_type": "KAN" if short else "KANmodel",
                "config": {"widths": widths, "intervals": intervals},
                "state_dict": state,
                "normalization": norm,
@@ -106,7 +106,7 @@ def make_kan(name, widths, intervals, norm, zero_terms=False):
     return payload
 
 
-def make_ann(name, widths, activ, norm, named=True, with_bounds=True, pre_only=False):
+def make_ann(name, widths, activ, norm, named=True, with_bounds=True, pre_only=False, short=False, flat=False):
     g = {"relu": lambda z: np.maximum(z, 0), "tanh": np.tanh, "sigmoid": lambda z: 1 / (1 + np.exp(-z))}[activ]
     state = {}
     for l in range(len(widths) - 1):
@@ -131,8 +131,16 @@ def make_ann(name, widths, activ, norm, named=True, with_bounds=True, pre_only=F
     config = {"widths": widths}
     if named:
         config["activation"] = activ
-    payload = {"model_type": "ANNmodel", "config": config, "state_dict": state, "normalization": norm}
-    if with_bounds and not pre_only:
+    payload = {"model_type": "ANN" if short else "ANNmodel", "config": config, "state_dict": state,
+               "normalization": norm}
+    if flat:
+        # a single set of interval bounds, entry bounds itself holding input and layers, and the input
+        # box of the raw inputs, as the later files of the CPWL-KAN-Models directory
+        xl, xu = scale(norm, "x", widths[0])
+        payload["input_box"] = [[float(l), float(u)] for l, u in zip(xl, xu)]
+        payload["bounds"] = {"input": torch.tensor([[0.0, 1.0]] * widths[0], dtype=torch.float64),
+                             "layers": [{"pre": d["pre"]} for d in lb] if pre_only else lb}
+    elif with_bounds and not pre_only:
         payload["bounds"] = {"IA": {"input_box": [[0.0, 1.0]] * widths[0], "constraints": None,
                                     "bounds": {"layers": lb}}}
     elif with_bounds:
@@ -174,6 +182,13 @@ make_ann("dict_ann_plain.pt", [2, 3, 1], "relu", xz, named=False, with_bounds=Fa
 make_ann("dict_ann_prerelu.pt", [2, 5, 4, 1], "relu", xz, named=False, pre_only=True)
 make_ann("dict_ann_pretanh.pt", [3, 4, 4, 2], "tanh", {"method": "min_max", "x": None, "z": None}, named=False,
          pre_only=True)
+# Short names of the types ("KAN", "ANN") and a single set of bounds, entry bounds itself holding the
+# layers, with the pre- and post-activations or the pre-activations only, as the later files of the
+# CPWL-KAN-Models directory (generated after the others, which keep their values)
+make_kan("dict_kan_short.pt", [2, 3, 1], [3, 4], xz, short=True)
+make_ann("dict_ann_flatsigmoid.pt", [2, 4, 3, 1], "sigmoid", xz, named=False, short=True, flat=True)
+make_ann("dict_ann_prereluflat.pt", [3, 5, 4, 2], "relu", {"method": "min_max", "x": None, "z": None}, named=False,
+         short=True, flat=True, pre_only=True)
 
 # Files that must be refused: unknown type of model; tensor of the wrong shape; missing tensor;
 # scaling with upper not above lower; a tensor alone, not a dictionary; an unknown activation;

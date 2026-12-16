@@ -395,11 +395,21 @@ main()
           {
             // bounds of the pre-activations only: the activation is recognised by interval
             // arithmetic through the layers, passing over the set tightened by OBBT
-            int const expected = (name == "dict_ann_prerelu.pt" ? mc::NETIO::RELU : mc::NETIO::TANH);
+            int const expected = (name.find("relu") != std::string::npos ? mc::NETIO::RELU : mc::NETIO::TANH);
             bool same          = D.ann.back().second == mc::NETIO::LINEAR;
             for (size_t l = 0; l + 1 < D.ann.size(); ++l) same = same && D.ann[l].second == expected;
             check(same, name + ": activation recognised from the bounds of the pre-activations alone");
           }
+          if (read && name == "dict_ann_flatsigmoid.pt")
+          {
+            // a single set of bounds, entry bounds itself holding the layers
+            bool same = D.ann.back().second == mc::NETIO::LINEAR;
+            for (size_t l = 0; l + 1 < D.ann.size(); ++l) same = same && D.ann[l].second == mc::NETIO::SIGMOID;
+            check(same, name + ": activation recognised from a single set of bounds, entry bounds itself");
+          }
+          if (name == "dict_kan_short.pt" || name == "dict_ann_flatsigmoid.pt")
+            check(read && D.type == (iskan ? "KANmodel" : "ANNmodel"),
+                  name + ": short name of the type (" + (iskan ? "KAN" : "ANN") + "), held as " + D.type);
           if (read && iskan)
           {
             std::vector<mc::KAN<I>::Layer> L(D.kan.size());
