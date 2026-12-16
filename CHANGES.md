@@ -15,6 +15,18 @@ than an integer and 0.5, an `IPOW` for an integer one, so the expressions affect
 negative integer powers.  CANON's flattening met them in the functions of a model with parameters: `pow(p,0.3)*x`
 was flattened to `x`.  Test: `test/POLYSYMB/SPOLY-CHECK.cpp` (2 checks).
 
+### Networks read from torch.save: activation recognised from pre-activation bounds alone
+
+`mc::NETIO::read_dict` (and with it `ANN::read_data`, `NETIO.read_dict` in Python) recognises the activation of the
+hidden layers of an `ANNmodel` that does not name it from the bounds held in the file.  It needed the bounds before
+and after the activation of a layer (`pre` and `post`); files that keep the pre-activation bounds only -- those of
+`test/ML/CPWL-KAN-Models`, for instance -- were refused.  When no set holds `post`, the activation is now the one
+for which interval arithmetic through each layer, from the pre-activation bounds of the layer before, gives back
+those of the file, in a bound set that was not tightened (no entry `obbt`, or None); one activation only must
+match.  `config["activation"]`, where present, still decides.  Tests: `test/ML/test_KAN.cpp`, with two networks
+whose bounds hold the pre-activations only (ReLU and tanh) and a file whose only such bounds were tightened, which
+is refused (`dict_ann_prerelu.pt`, `dict_ann_pretanh.pt`, `dict_bad_preobbt.pt`, from `test_KAN_dict.py`).
+
 ### Sparse polynomial models: monomial form in the model variables
 
 `SCVar::to_monomial( false )`, `SCVar::unscale` and `SCVar::scale` -- and the same of `SICVar` -- compose the

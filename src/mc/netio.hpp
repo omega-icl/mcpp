@@ -306,10 +306,13 @@ class NETIO
   //!   the lists lower and upper of a min-max scaling.
   //! Where an ANNmodel does not name its activation function, it is the one
   //! given by activ (RELU, TANH or SIGMOID), or, with activ negative, the one
-  //! that matches the bounds of the first hidden layer in the file (entry
-  //! bounds, tensors pre and post of the first layer of a bound set). False,
-  //! with the reason in msg, where the file cannot be read or holds anything
-  //! else
+  //! that matches the bounds held in the file (entry bounds): the tensors pre
+  //! and post of the first layer of a bound set; otherwise, in a bound set
+  //! whose layers hold pre only and that was not tightened (no entry obbt,
+  //! or None), the one activation for which interval arithmetic through each
+  //! layer, from the pre-activation bounds of the layer before, gives back
+  //! those of the file. False, with the reason in msg, where the file cannot
+  //! be read or holds anything else
   static bool read_dict(std::string const& filename, Dict& dict, std::string& msg,
                         int const activ = -1);
 
@@ -1949,8 +1952,18 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
   }
   else
   {
-    // Activation of the hidden layers: named in config, given, or matching the bounds of the
-    // first hidden layer
+    // Weights and biases of each layer
+    std::vector<std::vector<double>> Wl(nlay), bl(nlay);
+    for (size_t l = 0; l < nlay; ++l)
+    {
+      std::string const k = "layers." + std::to_string(l) + ".";
+      if (!tensor(k + "weight", {D.widths[l + 1], D.widths[l]}, Wl[l]) ||
+          !tensor(k + "bias", {D.widths[l + 1]}, bl[l]))
+        return false;
+    }
+
+    // Activation of the hidden layers: named in config, given, or matching the bounds held in
+    // the file
     int act = activ;
     if (PValue const* a = config->at("activation"); a && a->kind == PValue::STR)
     {
@@ -1989,6 +2002,62 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
           }
         }
       }
+      // Otherwise from a set of interval bounds holding the pre-activations only (entry pre of
+      // each layer, without post): the activation for which interval arithmetic through each
+      // layer, from the pre-activations of the layer before, gives back those of the file. Only
+      // a set that was not tightened (no obbt entry, or None) can match; one candidate only must.
+      for (size_t s = 0; act < 0 && bounds && bounds->kind == PValue::DICT && s < bounds->dict.size(); ++s)
+      {
+        PValue const* set = bounds->dict[s].second.get();
+        if (!set || (set->at("obbt") && set->at("obbt")->kind != PValue::NONE)) continue;
+        PValue const* b = set->at("bounds");
+        PValue const* L = b ? b->at("layers") : nullptr;
+        if (!L || L->kind != PValue::LIST || L->list.size() != nlay) continue;
+        std::vector<PValue const*> pre(nlay, nullptr);
+        bool valid = true;
+        for (size_t l = 0; valid && l < nlay; ++l)
+        {
+          pre[l] = L->list[l] ? L->list[l]->at("pre") : nullptr;
+          valid  = pre[l] && pre[l]->kind == PValue::TENSOR &&
+                  pre[l]->dims == std::vector<size_t>{D.widths[l + 1], 2};
+          for (size_t k = 0; valid && k < (pre[l] ? pre[l]->val.size() : 0); ++k)
+            valid = std::isfinite(pre[l]->val[k]);
+        }
+        if (!valid) continue;
+        int found = -1, nfound = 0;
+        for (int cand : {(int)RELU, (int)TANH, (int)SIGMOID})
+        {
+          auto g = [cand](double const z) {
+            return cand == RELU ? std::max(z, 0.) : cand == TANH ? std::tanh(z) : 1. / (1. + std::exp(-z));
+          };
+          bool match = true;
+          for (size_t l = 1; match && l < nlay; ++l)
+          {
+            size_t const nin = D.widths[l], nout = D.widths[l + 1];
+            for (size_t j = 0; match && j < nout; ++j)
+            {
+              // the activation is nondecreasing: the image of [lo,up] is [g(lo),g(up)]
+              double lo = bl[l][j], up = bl[l][j];
+              for (size_t i = 0; i < nin; ++i)
+              {
+                double const w = Wl[l][j * nin + i], gl = g(pre[l - 1]->val[2 * i]),
+                             gu = g(pre[l - 1]->val[2 * i + 1]);
+                lo += std::min(w * gl, w * gu);
+                up += std::max(w * gl, w * gu);
+              }
+              double const fl = pre[l]->val[2 * j], fu = pre[l]->val[2 * j + 1];
+              match = std::fabs(lo - fl) <= 1e-6 * (1. + std::fabs(fl)) &&
+                      std::fabs(up - fu) <= 1e-6 * (1. + std::fabs(fu));
+            }
+          }
+          if (match)
+          {
+            found = cand;
+            ++nfound;
+          }
+        }
+        if (nfound == 1) act = found;
+      }
       if (act < 0)
         return fail("activation of the hidden layers neither named in config nor recognised from the "
                     "bounds in the file");
@@ -1996,9 +2065,7 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
     for (size_t l = 0; l < nlay; ++l)
     {
       size_t const nin = D.widths[l], nout = D.widths[l + 1];
-      std::string const k = "layers." + std::to_string(l) + ".";
-      std::vector<double> W, b;
-      if (!tensor(k + "weight", {nout, nin}, W) || !tensor(k + "bias", {nout}, b)) return false;
+      std::vector<double> const &W = Wl[l], &b = bl[l];
       std::vector<std::vector<double>> layer(nout);
       for (size_t j = 0; j < nout; ++j)
       {

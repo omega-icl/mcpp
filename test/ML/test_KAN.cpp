@@ -391,6 +391,15 @@ main()
           mc::NETIO::Dict D;
           std::string msg;
           read = mc::NETIO::read_dict(name, D, msg);
+          if (read && name.find("_ann_pre") != std::string::npos)
+          {
+            // bounds of the pre-activations only: the activation is recognised by interval
+            // arithmetic through the layers, passing over the set tightened by OBBT
+            int const expected = (name == "dict_ann_prerelu.pt" ? mc::NETIO::RELU : mc::NETIO::TANH);
+            bool same          = D.ann.back().second == mc::NETIO::LINEAR;
+            for (size_t l = 0; l + 1 < D.ann.size(); ++l) same = same && D.ann[l].second == expected;
+            check(same, name + ": activation recognised from the bounds of the pre-activations alone");
+          }
           if (read && iskan)
           {
             std::vector<mc::KAN<I>::Layer> L(D.kan.size());
@@ -476,7 +485,8 @@ main()
   {
     for (std::string const name : {"dict_bad_type.pt", "dict_bad_shape.pt", "dict_bad_missing.pt",
                                    "dict_bad_scaling.pt", "dict_bad_tensor.pt", "dict_bad_activ.pt",
-                                   "dict_bad_truncated.pt", "dict_bad_deflated.pt", "dict_missing.pt",
+                                   "dict_bad_truncated.pt", "dict_bad_deflated.pt", "dict_bad_preobbt.pt",
+                                   "dict_missing.pt",
                                    "torch_tanh.pt", "onnx_torch_tanh.onnx"})
     {
       mc::NETIO::Dict D;

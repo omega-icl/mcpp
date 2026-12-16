@@ -106,7 +106,7 @@ def make_kan(name, widths, intervals, norm, zero_terms=False):
     return payload
 
 
-def make_ann(name, widths, activ, norm, named=True, with_bounds=True):
+def make_ann(name, widths, activ, norm, named=True, with_bounds=True, pre_only=False):
     g = {"relu": lambda z: np.maximum(z, 0), "tanh": np.tanh, "sigmoid": lambda z: 1 / (1 + np.exp(-z))}[activ]
     state = {}
     for l in range(len(widths) - 1):
@@ -132,9 +132,22 @@ def make_ann(name, widths, activ, norm, named=True, with_bounds=True):
     if named:
         config["activation"] = activ
     payload = {"model_type": "ANNmodel", "config": config, "state_dict": state, "normalization": norm}
-    if with_bounds:
+    if with_bounds and not pre_only:
         payload["bounds"] = {"IA": {"input_box": [[0.0, 1.0]] * widths[0], "constraints": None,
                                     "bounds": {"layers": lb}}}
+    elif with_bounds:
+        # pre-activation bounds only, as the files of the CPWL-KAN-Models directory: first a set
+        # tightened by OBBT (each range narrowed by a tenth on both sides), which the reader must
+        # pass over, then the interval bounds
+        pre = [{"pre": d["pre"]} for d in lb]
+        tight = [{"pre": d["pre"] + 0.1 * (d["pre"][:, 1:] - d["pre"][:, :1]) * torch.tensor([1.0, -1.0])} for d in lb]
+        payload["bounds"] = {"IA_bigM_prune_obbt": {"input_box": [[0.0, 1.0]] * widths[0], "propagation": "IA",
+                                                    "source": "IA", "formulation": "bigM",
+                                                    "obbt": {"rounds": 1, "solver": "gurobi"}, "constraints": None,
+                                                    "bounds": {"layers": tight}},
+                             "IA": {"input_box": [[0.0, 1.0]] * widths[0], "propagation": "IA", "source": None,
+                                    "formulation": None, "obbt": None, "constraints": None,
+                                    "bounds": {"layers": pre}}}
     torch.save(payload, name)
     record(name, widths, norm, forward, lb[-1]["post"].numpy())
     return payload
@@ -156,10 +169,15 @@ make_ann("dict_ann_tanh.pt", [3, 4, 2], "tanh", {"method": "min_max", "x": None,
 make_ann("dict_ann_relu.pt", [2, 5, 5, 1], "relu", xz, named=False)
 make_ann("dict_ann_sigmoid.pt", [2, 3, 1], "sigmoid", xz, named=False)
 make_ann("dict_ann_plain.pt", [2, 3, 1], "relu", xz, named=False, with_bounds=False)
+# Dense networks whose bounds hold the pre-activations only: activation recognised by interval
+# arithmetic through the layers (generated after the others, which keep their values)
+make_ann("dict_ann_prerelu.pt", [2, 5, 4, 1], "relu", xz, named=False, pre_only=True)
+make_ann("dict_ann_pretanh.pt", [3, 4, 4, 2], "tanh", {"method": "min_max", "x": None, "z": None}, named=False,
+         pre_only=True)
 
 # Files that must be refused: unknown type of model; tensor of the wrong shape; missing tensor;
 # scaling with upper not above lower; a tensor alone, not a dictionary; an unknown activation;
-# truncated file; compressed archive
+# no activation and pre-activation bounds tightened by OBBT only; truncated file; compressed archive
 q = dict(p); q["model_type"] = "RBFmodel"; torch.save(q, "dict_bad_type.pt")
 q = dict(p); q["state_dict"] = dict(p["state_dict"])
 q["state_dict"]["layers.0.relu_bias"] = q["state_dict"]["layers.0.relu_bias"][:, :, :2].clone()
@@ -171,6 +189,8 @@ torch.save(q, "dict_bad_scaling.pt")
 torch.save(torch.zeros(3), "dict_bad_tensor.pt")
 q = torch.load("dict_ann_tanh.pt", weights_only=True); q["config"]["activation"] = "softplus"
 torch.save(q, "dict_bad_activ.pt")
+q = torch.load("dict_ann_prerelu.pt", weights_only=True); del q["bounds"]["IA"]   # tightened bounds alone
+torch.save(q, "dict_bad_preobbt.pt")
 raw = open("dict_kan_single.pt", "rb").read()
 open("dict_bad_truncated.pt", "wb").write(raw[:len(raw) // 2])
 with zipfile.ZipFile("dict_kan_single.pt") as zin, zipfile.ZipFile("dict_bad_deflated.pt", "w", zipfile.ZIP_DEFLATED) as zout:
