@@ -6,7 +6,11 @@
 #ifndef MC__SPOLY_H
 #define MC__SPOLY_H
 
+#include <cmath>
+#include <limits>
 #include <set>
+#include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "smon.hpp"
@@ -1881,11 +1885,31 @@ struct Op<mc::SPoly<KEY, COMP>>
   {
     throw std::runtime_error("operation not permitted");
   }
+  // A sparse polynomial has the powers of non-negative integer exponents only
+  // (mc::pow takes an unsigned exponent): a negative or real exponent is
+  // refused, as the operations that do not give a polynomial are. Such an
+  // exponent was converted to unsigned, a real one losing its fractional part
+  // and a negative one wrapping round -- x^0.3 was 1 and x^-3 was x^4294967293
+  // in the evaluation of a DAG (DPOW and IPOW operations), without an exception
   template <typename EXP>
   static T
   pow(const T& x, const EXP& y)
   {
-    return mc::pow(x, y);
+    if constexpr (std::is_integral_v<EXP>)
+    {
+      if constexpr (std::is_signed_v<EXP>)
+        if (y < 0) throw std::runtime_error("operation not permitted");
+      return mc::pow(x, static_cast<unsigned>(y));
+    }
+    else if constexpr (std::is_floating_point_v<EXP>)
+    {
+      if (!(y >= 0.) || y != std::floor(y) ||
+          y > static_cast<EXP>(std::numeric_limits<unsigned>::max()))
+        throw std::runtime_error("operation not permitted");
+      return mc::pow(x, static_cast<unsigned>(y));
+    }
+    else
+      return mc::pow(x, y);
   }
   static T
   cheb(const T& x, const unsigned n)

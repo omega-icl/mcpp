@@ -422,6 +422,38 @@ main()
     check("monom without: x0^2 x1^3 x2", errM < 1e-13);
   }
 
-  std::cout << "\n" << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)" : "All checks passed") << std::endl;
+  // Powers through mc::Op, as in the evaluation of a DAG: a non-negative
+  // integer exponent, given as an integer or a real, gives the power; a
+  // negative or real exponent is refused -- it was converted to unsigned, and
+  // x^0.3 gave 1, x^2.7 gave x^2 and x^-3 gave x^4294967293
+  {
+    typedef mc::Op<t_SPoly> OP;
+    t_SPoly const X0(0u), S = X0 + t_SPoly(1u);
+    auto refused = [](auto const& f)
+    {
+      try
+      {
+        f();
+      }
+      catch (std::runtime_error const&)
+      {
+        return true;
+      }
+      return false;
+    };
+    check("Op::pow with the exponents 3 and 3.0: the cube",
+          OP::pow(S, 3) == S * S * S && OP::pow(S, 3.) == S * S * S &&
+              OP::pow(S, 0) == t_SPoly(1.));
+    check("Op::pow with the exponents 0.3, 2.7 and -3: refused",
+          refused([&] { OP::pow(X0, 0.3); }) &&
+              refused([&] { OP::pow(S, 2.7); }) &&
+              refused([&] { OP::pow(X0, -3); }) &&
+              refused([&] { OP::pow(X0, -3.); }));
+  }
+
+  std::cout << "\n"
+            << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)"
+                      : "All checks passed")
+            << std::endl;
   return nfail ? 1 : 0;
 }

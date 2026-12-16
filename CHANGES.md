@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Sparse polynomials: the power of a real or negative exponent is refused
+
+`mc::Op<mc::SPoly>::pow`, through which the evaluation of a DAG in sparse polynomials takes the operations `IPOW`
+and `DPOW`, converted the exponent to `unsigned`, the type of `mc::pow( SPoly, n )`: **a real exponent lost its
+fractional part and a negative one wrapped round, without an exception** -- `pow(x,0.3)` gave 1, `pow(x,2.7)` gave
+`x^2`, `pow(x+y,2.7)` gave `(x+y)^2` expanded, and `pow(x,-3)` gave `x^4294967293`.  These operations now throw
+`std::runtime_error` ("operation not permitted") as the square root, the exponential and the division do, so that a
+caller expanding an expression in sparse polynomials can tell that it is not a polynomial; a real exponent that is
+a non-negative integer (`pow(x,3.)`) gives the power.  The DAG makes a `DPOW` for a positive real exponent other
+than an integer and 0.5, an `IPOW` for an integer one, so the expressions affected are the real powers and the
+negative integer powers.  CANON's flattening met them in the functions of a model with parameters: `pow(p,0.3)*x`
+was flattened to `x`.  Test: `test/POLYSYMB/SPOLY-CHECK.cpp` (2 checks).
+
 ### Sparse polynomial models: monomial form in the model variables
 
 `SCVar::to_monomial( false )`, `SCVar::unscale` and `SCVar::scale` -- and the same of `SICVar` -- compose the
