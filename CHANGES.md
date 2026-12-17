@@ -1,30 +1,5 @@
 # Changes
 
-## Unreleased
-
-### Networks read from torch.save: types "ANN" and "KAN", a single set of bounds
-
-`mc::NETIO::read_dict` (and with it `ANN::read_data`, `KAN::read_data`, `NETIO.read_dict` in Python) refused the
-dense networks of the updated files of `test/ML/CPWL-KAN-Models`, whose `model_type` is `"ANN"`: "unknown model
-type 'ANN'".  It now takes `"ANN"` and `"KAN"` as `"ANNmodel"` and `"KANmodel"`, the names that `Dict::type` keeps,
-so that `ANN::set_data`, `KAN::set_data` and the fits take these files unchanged.  The activation of the hidden
-layers is still recognised from the bounds held in the file where `config` does not name it, now also from a single
-set of bounds -- entry `bounds` itself holding `layers`, as in these files -- besides the named sets, each with its
-own entry `bounds`.  The six dense networks of `CPWL-KAN-Models` read (ReLU, named in `config`), and their values
-in a DAG (`mc::FFANN`) equal a forward pass in double precision to 1e-15, their interval bounds on the input box
-those of the file; the ten KANs, unchanged, read as before.  Tests: `test/ML/test_KAN.cpp`, with a KAN of type
-`"KAN"` and two dense networks of type `"ANN"` with a single set of bounds, before and after the activations
-(sigmoid) or before only (ReLU) (`dict_kan_short.pt`, `dict_ann_flatsigmoid.pt`, `dict_ann_prereluflat.pt`, from
-`test_KAN_dict.py`).
-
-### Documentation
-
-* **Encodings of a piecewise-linear function** (`mc::FFPWLU::Options::ENCODING`, and `KAN.Options.ENCODING` in
-  Python): the page of `FFPWLU` called every encoding of a polyhedral relaxation exact.  `BIN` and `SOS2` are, while
-  `HULL` and `CONT` relax the graph of the functions by a convex hull -- of each function, or of the functions of the
-  operation jointly -- which tightens only as the range of the operand narrows.  The page, the enumeration and the
-  docstrings of `KAN.Options` now say so.
-
 ## 5.2.2 (2026-12-16)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
@@ -58,6 +33,21 @@ match.  `config["activation"]`, where present, still decides.  Tests: `test/ML/t
 whose bounds hold the pre-activations only (ReLU and tanh) and a file whose only such bounds were tightened, which
 is refused (`dict_ann_prerelu.pt`, `dict_ann_pretanh.pt`, `dict_bad_preobbt.pt`, from `test_KAN_dict.py`).
 
+### Networks read from torch.save: types "ANN" and "KAN", a single set of bounds
+
+`mc::NETIO::read_dict` (and with it `ANN::read_data`, `KAN::read_data`, `NETIO.read_dict` in Python) refused the
+dense networks of the updated files of `test/ML/CPWL-KAN-Models`, whose `model_type` is `"ANN"`: "unknown model
+type 'ANN'".  It now takes `"ANN"` and `"KAN"` as `"ANNmodel"` and `"KANmodel"`, the names that `Dict::type` keeps,
+so that `ANN::set_data`, `KAN::set_data` and the fits take these files unchanged.  The activation of the hidden
+layers is still recognised from the bounds held in the file where `config` does not name it, now also from a single
+set of bounds -- entry `bounds` itself holding `layers`, as in these files -- besides the named sets, each with its
+own entry `bounds`.  The six dense networks of `CPWL-KAN-Models` read (ReLU, named in `config`), and their values
+in a DAG (`mc::FFANN`) equal a forward pass in double precision to 1e-15, their interval bounds on the input box
+those of the file; the ten KANs, unchanged, read as before.  Tests: `test/ML/test_KAN.cpp`, with a KAN of type
+`"KAN"` and two dense networks of type `"ANN"` with a single set of bounds, before and after the activations
+(sigmoid) or before only (ReLU) (`dict_kan_short.pt`, `dict_ann_flatsigmoid.pt`, `dict_ann_prereluflat.pt`, from
+`test_KAN_dict.py`).
+
 ### Sparse polynomial models: monomial form in the model variables
 
 `SCVar::to_monomial( false )`, `SCVar::unscale` and `SCVar::scale` -- and the same of `SICVar` -- compose the
@@ -81,6 +71,14 @@ The API reference on Read the Docs, rendered from the same docstrings (`docs/con
   "Name of the value.".  The docstrings of properties written `type: description` (444) keep their type; the 37
   written in prose -- options of `SQuad`, members of the polynomial and model classes -- are no longer cut at their
   first colon, the text before it shown as a type.
+
+In the headers and the docstrings of the module:
+
+* **Encodings of a piecewise-linear function** (`mc::FFPWLU::Options::ENCODING`, and `KAN.Options.ENCODING` in
+  Python): the page of `FFPWLU` called every encoding of a polyhedral relaxation exact.  `BIN` and `SOS2` are, while
+  `HULL` and `CONT` relax the graph of the functions by a convex hull -- of each function, or of the functions of the
+  operation jointly -- which tightens only as the range of the operand narrows.  The page, the enumeration and the
+  docstrings of `KAN.Options` now say so.
 
 ### Releases
 
