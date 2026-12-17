@@ -38,11 +38,13 @@ The operation is evaluated:
   of the range of each result;
 - in McCormick relaxations, with the convex and concave envelopes of each function on the range of
   the operand (mc::PWLU::hull);
-- in polyhedral relaxations (mc::PolImg), by an exact encoding of each function on the range of its
-  operand, chosen by FFPWLU::Options::ENCODING: the convex hull of the graph by cuts, without
+- in polyhedral relaxations (mc::PolImg), on the range of the operand, by the encoding chosen by
+  FFPWLU::Options::ENCODING: the convex hull of the graph of each function by cuts, without
   auxiliary variables (HULL); or on a subdivision of the operand at the breakpoints, with
   continuous (CONT), binary (BIN) or SOS2 (SOS2) auxiliary variables (see
-  mc::PolImg::add_subdivision). The functions of an operation share one subdivision, at the union
+  mc::PolImg::add_subdivision). BIN and SOS2 encode the graph of each function exactly; HULL and
+  CONT relax it, by a convex hull, and an exact bound then needs the range of the operand to be
+  narrowed, e.g. by branching. The functions of an operation share one subdivision, at the union
   of their breakpoints, unless FFPWLU::Options::SEPARATE is set: one set of auxiliary variables
   for all of them, and, with CONT, the convex hull of their graphs jointly, where HULL and
   SEPARATE give the convex hull of each. The polyhedral image leaves out of a subdivision the
@@ -115,10 +117,10 @@ class FFPWLU : public FFOp
     enum ENCODING_TYPE
     {
       DEFAULT = -1,  //!< As set by mc::PolImg::Options::BREAKPOINT_TYPE, with HULL for NONE
-      HULL    = 0,   //!< Convex hull of the graph of each function by cuts, without auxiliary variables
-      CONT,          //!< Subdivision with continuous auxiliary variables: convex hull of the graph of the functions jointly -- of each function with SEPARATE, which is HULL with auxiliary variables
-      BIN,           //!< Subdivision with binary auxiliary variables: the graph of the functions
-      SOS2           //!< Subdivision with SOS2 auxiliary variables: the graph of the functions
+      HULL    = 0,   //!< Convex hull of the graph of each function by cuts, without auxiliary variables: a relaxation
+      CONT,          //!< Subdivision with continuous auxiliary variables: convex hull of the graph of the functions jointly -- of each function with SEPARATE, which is HULL with auxiliary variables: a relaxation
+      BIN,           //!< Subdivision with binary auxiliary variables: the graph of the functions, exactly
+      SOS2           //!< Subdivision with SOS2 auxiliary variables: the graph of the functions, exactly
     };
     //! @brief Reset to default options
     void

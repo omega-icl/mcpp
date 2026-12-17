@@ -276,8 +276,10 @@ Reset all options to their default values.
           "(as set by the BREAKPOINT_TYPE option of the polyhedral image), "
           "HULL (convex hull of each edge by cuts, no auxiliary variables), "
           "or a subdivision at the breakpoints with continuous (CONT), "
-          "binary (BIN) or SOS2 (SOS2) auxiliary variables. Default is "
-          "DEFAULT.")
+          "binary (BIN) or SOS2 (SOS2) auxiliary variables. BIN and SOS2 "
+          "encode the edges exactly; HULL and CONT relax them by a convex "
+          "hull, which tightens as the ranges of the inputs narrow. Default "
+          "is DEFAULT.")
       .def_readwrite("SEPARATE", &KAN::Options::SEPARATE,
                      "bool: Whether each edge leaving an input is encoded on "
                      "its own subdivision, rather than all on one, at the "
@@ -309,10 +311,12 @@ Reset all options to their default values.
 
   py::enum_<ENC::ENCODING_TYPE>(pyKANOptions, "ENCODING_TYPE")
       .value("DEFAULT", ENC::DEFAULT, "As set by the polyhedral image")
-      .value("HULL", ENC::HULL, "Convex hull of each edge by cuts")
-      .value("CONT", ENC::CONT, "Subdivision with continuous variables")
-      .value("BIN", ENC::BIN, "Subdivision with binary variables")
-      .value("SOS2", ENC::SOS2, "Subdivision with SOS2 variables")
+      .value("HULL", ENC::HULL,
+             "Convex hull of each edge by cuts: a relaxation")
+      .value("CONT", ENC::CONT,
+             "Subdivision with continuous variables: a relaxation")
+      .value("BIN", ENC::BIN, "Subdivision with binary variables: exact")
+      .value("SOS2", ENC::SOS2, "Subdivision with SOS2 variables: exact")
       .export_values();
 
   py::enum_<KAN::Options::AD_TYPE>(pyKANOptions, "AD_TYPE")

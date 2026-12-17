@@ -17,6 +17,14 @@ those of the file; the ten KANs, unchanged, read as before.  Tests: `test/ML/tes
 (sigmoid) or before only (ReLU) (`dict_kan_short.pt`, `dict_ann_flatsigmoid.pt`, `dict_ann_prereluflat.pt`, from
 `test_KAN_dict.py`).
 
+### Documentation
+
+* **Encodings of a piecewise-linear function** (`mc::FFPWLU::Options::ENCODING`, and `KAN.Options.ENCODING` in
+  Python): the page of `FFPWLU` called every encoding of a polyhedral relaxation exact.  `BIN` and `SOS2` are, while
+  `HULL` and `CONT` relax the graph of the functions by a convex hull -- of each function, or of the functions of the
+  operation jointly -- which tightens only as the range of the operand narrows.  The page, the enumeration and the
+  docstrings of `KAN.Options` now say so.
+
 ## 5.2.2 (2026-12-16)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
