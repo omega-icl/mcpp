@@ -75,7 +75,7 @@ class ANN
   }
 
   //! @brief Read ANN data from an ONNX file (name ending with .onnx), from a
-  //! dictionary saved by torch.save (model of type "ANNmodel", see
+  //! dictionary saved by torch.save (model of type "ANNmodel" or "ANN", see
   //! mc::NETIO::read_dict; read without Torch), or from a TorchScript Module
   //! (with Torch). A network read from a Torch Module may be evaluated by
   //! Torch (Options::EVALTORCH); the network of an ONNX file or of a

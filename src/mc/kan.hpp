@@ -157,15 +157,15 @@ class KAN
   bool append_data(std::vector<std::vector<PWLU>> const& layer, bool const reset = false);
 
   //! @brief Read KAN data from a file: a dictionary saved by torch.save, with
-  //! entries model_type ("KANmodel"), config (widths, intervals), state_dict
-  //! (for each layer l, the tensors layers.l.edge_bias c, linear_weight v,
-  //! relu_output_weight a, relu_weight w and relu_bias b of the edges \f$c + v
-  //! u + \sum_r a_r \max(w_r u + b_r, 0)\f$) and normalization (see
-  //! mc::NETIO::read_dict), read without Torch. The min-max scalings of the
-  //! file are folded into the first and last layers: the network maps the raw
-  //! inputs to the raw outputs. False, with the network unchanged, where the
-  //! file cannot be read or holds anything else; the reason is displayed with
-  //! <a>disp</a>
+  //! entries model_type ("KANmodel" or "KAN"), config (widths, intervals),
+  //! state_dict (for each layer l, the tensors layers.l.edge_bias c,
+  //! linear_weight v, relu_output_weight a, relu_weight w and relu_bias b of
+  //! the edges \f$c + v u + \sum_r a_r \max(w_r u + b_r, 0)\f$) and
+  //! normalization (see mc::NETIO::read_dict), read without Torch. The
+  //! min-max scalings of the file are folded into the first and last layers:
+  //! the network maps the raw inputs to the raw outputs. False, with the
+  //! network unchanged, where the file cannot be read or holds anything else;
+  //! the reason is displayed with <a>disp</a>
   bool read_data(std::string const& filename, bool const disp = false);
 
   //! @brief Layer of piecewise-linear edges from the parameters of the form

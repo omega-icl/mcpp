@@ -60,7 +60,8 @@ leaving it, and one linear operation per output.
 The network data can be populated in two ways:
 
 - :meth:`read_data` imports a network saved as a dictionary by
-  ``torch.save`` (model of type ``"KANmodel"``), with no other library;
+  ``torch.save`` (model of type ``"KANmodel"`` or ``"KAN"``), with no other
+  library;
 - :meth:`set_data`/:meth:`append_data` supply the layers explicitly, each
   as its edges: ``layer[j][i]`` is the :class:`PWLU` from input ``i`` to
   output ``j``.
@@ -189,11 +190,11 @@ ValueError
           py::arg("filename"), py::arg("disp") = false, R"doc(
 Load the network data from a dictionary saved by torch.save.
 
-Reads a dictionary with entries ``model_type`` (``"KANmodel"``),
-``config`` (``widths``, ``intervals``), ``state_dict`` -- for each layer
-``l``, the tensors ``layers.l.edge_bias`` (c), ``linear_weight`` (v),
-``relu_output_weight`` (a), ``relu_weight`` (w) and ``relu_bias`` (b) of
-the edges ``c + v u + sum_r a_r max(w_r u + b_r, 0)`` -- and
+Reads a dictionary with entries ``model_type`` (``"KANmodel"`` or
+``"KAN"``), ``config`` (``widths``, ``intervals``), ``state_dict`` -- for
+each layer ``l``, the tensors ``layers.l.edge_bias`` (c), ``linear_weight``
+(v), ``relu_output_weight`` (a), ``relu_weight`` (w) and ``relu_bias`` (b)
+of the edges ``c + v u + sum_r a_r max(w_r u + b_r, 0)`` -- and
 ``normalization``, with no other library. The min-max scalings of the
 file are folded into the first and last layers: the network maps the raw
 inputs to the raw outputs.

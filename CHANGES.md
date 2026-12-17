@@ -46,7 +46,8 @@ in a DAG (`mc::FFANN`) equal a forward pass in double precision to 1e-15, their 
 those of the file; the ten KANs, unchanged, read as before.  Tests: `test/ML/test_KAN.cpp`, with a KAN of type
 `"KAN"` and two dense networks of type `"ANN"` with a single set of bounds, before and after the activations
 (sigmoid) or before only (ReLU) (`dict_kan_short.pt`, `dict_ann_flatsigmoid.pt`, `dict_ann_prereluflat.pt`, from
-`test_KAN_dict.py`).
+`test_KAN_dict.py`).  The documentation of `read_data`, in C++ and Python, names both types; `test/ML/sim_NN` reads
+the ten Ackley networks of `CPWL-KAN-Models` unchanged (RMS error 0.003 to 0.028 at 2000 random points).
 
 ### Sparse polynomial models: monomial form in the model variables
 

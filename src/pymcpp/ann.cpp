@@ -222,10 +222,11 @@ network: from an ONNX file (name ending with ``.onnx``) -- a chain of dense
 layers (Gemm, or MatMul and Add, with BatchNormalization folded in) and
 Relu, Tanh or Sigmoid activations -- with no other library; from a
 dictionary saved with ``torch.save`` -- entries ``model_type``
-(``"ANNmodel"``), ``config``, ``state_dict`` (tensors ``layers.l.weight``
-and ``layers.l.bias``) and ``normalization``, whose min-max scalings are
-folded into the first and last layers so that the network maps the raw
-inputs to the raw outputs -- with no other library either; or from a
+(``"ANNmodel"`` or ``"ANN"``), ``config``, ``state_dict`` (tensors
+``layers.l.weight`` and ``layers.l.bias``) and ``normalization``, whose
+min-max scalings are folded into the first and last layers so that the
+network maps the raw inputs to the raw outputs -- with no other library
+either; or from a
 network saved with PyTorch (``torch.jit.script(model).save(...)``), whose
 attribute ``net`` is a Sequential of Linear layers and ReLU, Tanh or
 Sigmoid activations, where pymcpp was built with Torch. The supported

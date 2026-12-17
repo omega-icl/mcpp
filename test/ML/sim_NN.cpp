@@ -13,7 +13,7 @@
 //  3. The DAG is evaluated at N random points of [0,1]^2, written to <file>.out with the values of the
 //     Ackley function: x1, x2, network, Ackley. For gnuplot:
 //       gnuplot -p -e 'file="ackley2d_KAN-TITO-h5-g8x8.out"' sim_NN.gnu
-// notebook/sim_NN.ipynb does the same in Python.
+// A file of model type "KAN" or "ANN" is read as one of type "KANmodel" or "ANNmodel" (mc::NETIO::Dict::type).
 //
 // Usage: ./sim_NN <file.pt> [N=1000]
 
