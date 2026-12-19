@@ -2229,6 +2229,18 @@ class PolImg
   //! constant operand, whose value is copied to <a>cst</a>
   PolVar<T> const* _find_operand(PolVar<T> const& Var, double& cst) const;
 
+  //! @brief Whether the range <a>I</a> contains zero, an end included. A
+  //! quotient by such a range, or a negative integer power of it, has two
+  //! branches there or one that is unbounded: its range is unbounded, as the
+  //! interval type returns it (or the interval type refuses it), and the cuts
+  //! of a range of one sign do not hold. No cut is appended for the operation
+  //! then: its result keeps its bounds alone
+  static bool
+  _has_zero(T const& I)
+  {
+    return Op<T>::l(I) <= 0. && Op<T>::u(I) >= 0.;
+  }
+
   //! @brief List of linear-quadratic expressions in polytopic image
   t_LQExpr _LQExpr;
   //! @brief Appends new term to linear-quadratic expression in polytopic image
@@ -3886,6 +3898,11 @@ PolImg<T>::_add_cuts_DIV(const PolVar<T>* VarR, FFVar* pVar1, FFVar* pVar2)
       auto itCut = add_cut(VarR->_var->opdef().first, PolCut<T>::EQ, Cst1);
       (*itCut)->append(*VarR, *itVar2->second, 1.);
     }
+    // -- Unbounded Case: zero in the range of the denominator, no cut (the
+    //    cuts below are those of a range of one sign, which would exclude the
+    //    graph of the quotient)
+    else if (_has_zero(itVar2->second->_range))
+      return;
     // -- Convex Case
     else if ((pVar1->num().val() >= 0. &&
               Op<T>::l(itVar2->second->_range) > 0.) ||
@@ -3931,6 +3948,10 @@ PolImg<T>::_add_cuts_DIV(const PolVar<T>* VarR, FFVar* pVar1, FFVar* pVar2)
   {
     auto itVar1 = _Vars.find(pVar1->id());
     auto itVar2 = _Vars.find(pVar2->id());
+    // Zero in the range of the denominator: the range of the quotient is
+    // unbounded, no cut (those of its product with the denominator would have
+    // coefficients that are not finite)
+    if (_has_zero(itVar2->second->_range)) return;
 #ifndef MC__POLIMG_PWMCCORMICK_1D
     if (options.BREAKPOINT_TYPE == Options::NONE ||
         !_pwmccormick_cuts(VarR->_var->opdef().first, *VarR,
@@ -5080,6 +5101,8 @@ PolImg<T>::_add_cuts_IPOW(const PolVar<T>* VarR, const PolVar<T>* Var1,
   // Negative exponent term
   else if (iExp < 0)
   {
+    // -- Unbounded Case: zero in the range, no cut (as for a quotient)
+    if (_has_zero(Var1->_range)) return;
     // -- Convex Case
     if (!(iExp % 2) || Op<T>::l(Var1->_range) > 0.)
     {

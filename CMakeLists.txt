@@ -719,6 +719,7 @@ endif()
 find_package(Doxygen QUIET OPTIONAL_COMPONENTS dot)
 set(_mc_check_scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffgraph.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_polimage.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffextern.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffmap.py
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pymcpp/check_ffdet.py

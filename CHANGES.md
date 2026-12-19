@@ -1,5 +1,31 @@
 # Changes
 
+## Unreleased
+
+### Polyhedral images: a quotient or a negative power over a range that contains zero
+
+`PolImg` gave `c/x`, `x/y` and `pow(x,-n)`, over a range of the denominator that contains zero, the cuts of a range
+of one sign: the test read "convex if `c >= 0` and the range is positive, or `c <= 0` and it is negative, concave
+otherwise", so that a range with zero inside or at an end was taken as concave -- the tangents at its two ends and
+the secant through the two branches of the hyperbola.  **These cuts exclude the graph.**  For `1/x` over
+`[-0.82,0.053]` the image held `R + 1.487 x <= -2.439`, `R + 356.0 x <= 37.74` and `0.873 R - 20.09 x >= 15.41`,
+the last of which no point of the graph with `x < 0` satisfies; a quotient `x/y`, or a range that starts or ends at
+zero, also gave cuts with a right-hand side that is infinite or not a number.  The range of the result was right:
+unbounded, as the Boost intervals return it for a divisor that holds zero (`mc::Interval` throws there, so that an
+image over `mc::Interval` did not reach these cuts).
+
+The image now holds no cut for such an operation, whose result keeps its bounds alone: a quotient has two
+branches over such a range, or one that is unbounded, and no linear cut besides these bounds holds on it.  Nothing
+changes over a range of one sign, nor with `options.ALLOW_QUAD`, where the image holds the product in place of
+the quotient, nor with `IPOW` in `options.ALLOW_NLIN`, where it holds the power as it is.
+
+Found with CANON: the relaxation `AUX` of the reduced-space operation (`FFDAGEXT`) relaxes the inverses of its
+expression tree over the interval ranges of intermediate terms, which may hold zero where the terms do not, and
+the root node of `ex8_4_3` of MINLPLib was declared infeasible.  A model that divides by an expression whose range
+holds zero in the box of its variables was relaxed with such cuts too.  Test: `src/pymcpp/check_polimage.py`, new
+and part of the `check` target -- 70 checks, 22 of which fail with 5.2.2: the cuts hold on the graph and are
+finite, over ranges of one sign and over ranges that contain zero; the two options; `FFDAGEXT` with `AUX`.
+
 ## 5.2.2 (2026-12-16)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed
