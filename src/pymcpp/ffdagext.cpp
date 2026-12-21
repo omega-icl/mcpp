@@ -43,7 +43,8 @@ PYBIND11_MAKE_OPAQUE(std::set<mc::FFDAGEXT<I>::Options::RELAX_TYPE>);
 void
 mc_ffdagext(py::module_& m)
 {
-  py::class_<mc::DAGEXT<I>, std::shared_ptr<mc::DAGEXT<I>>> pyDAGEXT(m, "DAGEXT", R"doc(
+  py::class_<mc::DAGEXT<I>, std::shared_ptr<mc::DAGEXT<I>>> pyDAGEXT(
+      m, "DAGEXT", R"doc(
 Subgraph of a DAG packaged for embedding as a single external operation.
 
 A ``DAGEXT`` object copies a set of expressions -- given by input
@@ -69,8 +70,7 @@ Examples
 >>> G = Op(Y, fun)  # embed as single node; list of 2 dependents
 )doc");
 
-  py::class_<mc::DAGEXT<I>::Options> pyDAGEXTOptions(
-      pyDAGEXT, "Options", R"doc(
+  py::class_<mc::DAGEXT<I>::Options> pyDAGEXTOptions(pyDAGEXT, "Options", R"doc(
 Options controlling evaluation of the encapsulated expression tree.
 
 Set the fields on the :attr:`DAGEXT.options` attribute of an existing
@@ -152,7 +152,6 @@ int: Number of output (dependent) variables of the operation.
           py::return_value_policy::reference_internal, R"doc(
 list of FFVar: Output (dependent) variables in the internal DAG.
 )doc");
-
 
   pyDAGEXTOptions
       .def(py::init<>(), R"doc(
@@ -311,8 +310,7 @@ str: Name of this operation as displayed in the DAG.
              return Oss.str();
            })
       .def_property(
-          "options",
-          [](mc::FFDAGEXT<I>& self) { return self.share_options(); },
+          "options", [](mc::FFDAGEXT<I>& self) { return self.share_options(); },
           [](mc::FFDAGEXT<I>& self, mc::FFDAGEXT<I>::Options const& opt)
           { self.home_options() = opt; },
           R"doc(
@@ -327,8 +325,7 @@ first in the DAG keeps the options of that one; they are the ones
 returned here.)
 )doc")
       .def_property_readonly(
-          "DAGEXT",
-          [](mc::FFDAGEXT<I>& self) { return self.share_object(); },
+          "DAGEXT", [](mc::FFDAGEXT<I>& self) { return self.share_object(); },
           R"doc(
 DAGEXT or None: The copy held by the DAG of the object inserted last,
 None before the first call.
@@ -346,7 +343,6 @@ operation, with a copy of its own.
           R"doc(
 bool: Whether the object has inserted an operation in a DAG.
 )doc");
-
 
   py::enum_<mc::FFDAGEXT<I>::Options::RELAX_TYPE>(pyFFDAGEXTOptions,
                                                   "RELAX_TYPE")

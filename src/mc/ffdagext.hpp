@@ -42,19 +42,19 @@ class DAGEXT
   size_t _uid;
 
   //! @brief Intermediate storage for DAG evaluation
-  std::vector<double>                    _wkD;
-  std::vector<FADType<double>>           _wkFD;
-  std::vector<BADType<double>>           _wkBD;
-  std::vector<T>                         _wkI;
-  std::vector<T>                         _wkCPI;
-  std::vector<McCormick<T>>              _wkMC;
-  std::vector<Specbnd<T>>                _wkSB;
-  std::vector<SCVar<T>>                  _wkSC;
-  std::vector<SupVar<PWCU>>              _wkPWCS;
-  std::vector<SupVar<PWLU>>              _wkPWLS;
-  std::vector<PolVar<T>>                 _wkPOL;
-  std::vector<OCVar<double>>             _wkOCD;
-  std::vector<OCVar<FADType<double>>>    _wkOCFD;
+  std::vector<double> _wkD;
+  std::vector<FADType<double>> _wkFD;
+  std::vector<BADType<double>> _wkBD;
+  std::vector<T> _wkI;
+  std::vector<T> _wkCPI;
+  std::vector<McCormick<T>> _wkMC;
+  std::vector<Specbnd<T>> _wkSB;
+  std::vector<SCVar<T>> _wkSC;
+  std::vector<SupVar<PWCU>> _wkPWCS;
+  std::vector<SupVar<PWLU>> _wkPWLS;
+  std::vector<PolVar<T>> _wkPOL;
+  std::vector<OCVar<double>> _wkOCD;
+  std::vector<OCVar<FADType<double>>> _wkOCFD;
 
   //! @brief Set expression tree
   void
@@ -561,7 +561,8 @@ class FFDAGEXT
           "FFDAGEXT::_attach_jacobian ** Operation without a home\n");
     std::lock_guard<std::recursive_mutex> lock(this->_mutex());
     Home& home = *parent._home;
-    std::shared_ptr<Jacobian> jac = std::static_pointer_cast<Jacobian>(home.aux);
+    std::shared_ptr<Jacobian> jac =
+        std::static_pointer_cast<Jacobian>(home.aux);
     std::shared_ptr<Home> jachome;
     if (jac) jachome = jac->home.lock();
     if (!jachome || jac->stamp != home.obj->uid() ||
@@ -575,7 +576,7 @@ class FFDAGEXT
       jac->col          = std::get<1>(sdervarout);
       this->_attach_derived(
           parent, new mc::DAGEXT<T>(home.obj->dag(), home.obj->varin(),
-                                std::get<2>(sdervarout)));
+                                    std::get<2>(sdervarout)));
       jac->home = this->_home;
       home.aux  = jac;
     }
@@ -609,8 +610,8 @@ class FFDAGEXT
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
     this->_attach(this->_dag_of(nVar, pVar), pDAG, policy);
-    FFVar** ppRes = this->insert_external_operation(*this, _ptrObj->nout(),
-                                                    nVar, pVar);
+    FFVar** ppRes =
+        this->insert_external_operation(*this, _ptrObj->nout(), nVar, pVar);
     return ppRes;
   }
 
@@ -630,8 +631,8 @@ class FFDAGEXT
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
     this->_attach(dag, pDAG, policy);
-    FFVar** ppRes = this->insert_external_operation(*this, _ptrObj->nout(),
-                                                    ndxVar, pVar);
+    FFVar** ppRes =
+        this->insert_external_operation(*this, _ptrObj->nout(), ndxVar, pVar);
     return ppRes;
   }
 
@@ -639,10 +640,11 @@ class FFDAGEXT
   //! @brief Enumeration type for copy policy of DAGEXT object
   enum POLICY_TYPE
   {
-    SHALLOW  = 0,  //!< The DAG refers to the DAGEXT object, which it does not own
+    SHALLOW =
+        0,  //!< The DAG refers to the DAGEXT object, which it does not own
     COPY     = 1,  //!< The DAG holds a copy of the DAGEXT object: one per DAG
-    TRANSFER = -1  //!< The DAG refers to the DAGEXT object, and deletes it in the
-                   //!< end
+    TRANSFER = -1  //!< The DAG refers to the DAGEXT object, and deletes it in
+                   //!< the end
   };
 
   //! @brief Default constructor
@@ -670,7 +672,8 @@ class FFDAGEXT
   }
 
   std::vector<FFVar>
-  operator()(std::vector<FFVar> const& vVar, mc::DAGEXT<T>* pDAG, int policy = COPY)
+  operator()(std::vector<FFVar> const& vVar, mc::DAGEXT<T>* pDAG,
+             int policy = COPY)
   {
     // return _set( vVar.size(), vVar.data(), pDAG, policy );
     FFVar** ppDep = _set(vVar.size(), vVar.data(), pDAG, policy);
@@ -680,8 +683,8 @@ class FFDAGEXT
   }
 
   FFVar&
-  operator()(size_t const idep, std::vector<FFVar> const& vVar, mc::DAGEXT<T>* pDAG,
-             int policy = COPY)
+  operator()(size_t const idep, std::vector<FFVar> const& vVar,
+             mc::DAGEXT<T>* pDAG, int policy = COPY)
   {
 #ifdef MC__FFDAGEXT_CHECK
     assert(idep < pDAG->nout());
@@ -736,58 +739,58 @@ class FFDAGEXT
   feval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
   {
-    if (mc::same_type( idU, typeid(FFVar) ))
+    if (mc::same_type(idU, typeid(FFVar)))
       return eval(nRes, static_cast<FFVar*>(vRes), nVar,
                   static_cast<FFVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FADType<FFVar>) ))
+    else if (mc::same_type(idU, typeid(FADType<FFVar>)))
       return eval(nRes, static_cast<FADType<FFVar>*>(vRes), nVar,
                   static_cast<FADType<FFVar> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFDep) ))
+    else if (mc::same_type(idU, typeid(FFDep)))
       return eval(nRes, static_cast<FFDep*>(vRes), nVar,
                   static_cast<FFDep const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFInv) ))
+    else if (mc::same_type(idU, typeid(FFInv)))
       return eval(nRes, static_cast<FFInv*>(vRes), nVar,
                   static_cast<FFInv const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(double) ))
+    else if (mc::same_type(idU, typeid(double)))
       return eval(nRes, static_cast<double*>(vRes), nVar,
                   static_cast<double const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FADType<double>) ))
+    else if (mc::same_type(idU, typeid(FADType<double>)))
       return eval(nRes, static_cast<FADType<double>*>(vRes), nVar,
                   static_cast<FADType<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(T) ))
+    else if (mc::same_type(idU, typeid(T)))
       return eval(nRes, static_cast<T*>(vRes), nVar,
                   static_cast<T const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(Specbnd<T>) ))
+    else if (mc::same_type(idU, typeid(Specbnd<T>)))
       return eval(nRes, static_cast<Specbnd<T>*>(vRes), nVar,
                   static_cast<Specbnd<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SCVar<T>) ))
+    else if (mc::same_type(idU, typeid(SCVar<T>)))
       return eval(nRes, static_cast<SCVar<T>*>(vRes), nVar,
                   static_cast<SCVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(McCormick<T>) ))
+    else if (mc::same_type(idU, typeid(McCormick<T>)))
       return eval(nRes, static_cast<McCormick<T>*>(vRes), nVar,
                   static_cast<McCormick<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWCU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
       return eval(nRes, static_cast<SupVar<PWCU>*>(vRes), nVar,
                   static_cast<SupVar<PWCU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWLU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
       return eval(nRes, static_cast<SupVar<PWLU>*>(vRes), nVar,
                   static_cast<SupVar<PWLU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(PolVar<T>) ))
+    else if (mc::same_type(idU, typeid(PolVar<T>)))
       return eval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
                   static_cast<PolVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<double>) ))
+    else if (mc::same_type(idU, typeid(OCVar<double>)))
       return eval(nRes, static_cast<OCVar<double>*>(vRes), nVar,
                   static_cast<OCVar<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FADType<double>>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
       return eval(nRes, static_cast<OCVar<FADType<double>>*>(vRes), nVar,
                   static_cast<OCVar<FADType<double>> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FFDep>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
       return eval(nRes, static_cast<OCVar<FFDep>*>(vRes), nVar,
                   static_cast<OCVar<FFDep> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SLiftVar) ))
+    else if (mc::same_type(idU, typeid(SLiftVar)))
       return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
                   static_cast<SLiftVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFExpr) ))
+    else if (mc::same_type(idU, typeid(FFExpr)))
       return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
                   static_cast<FFExpr const*>(vVar), mVar);
 
@@ -820,9 +823,9 @@ class FFDAGEXT
   reval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void* vVar) const
   {
-    if (mc::same_type( idU, typeid(T) ))
+    if (mc::same_type(idU, typeid(T)))
       return reval(nRes, static_cast<T*>(vRes), nVar, static_cast<T*>(vVar));
-    else if (mc::same_type( idU, typeid(PolVar<T>) ))
+    else if (mc::same_type(idU, typeid(PolVar<T>)))
       return reval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
                    static_cast<PolVar<T>*>(vVar));
 
@@ -973,8 +976,7 @@ FFDAGEXT<T>::deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
 
   // count non-zero dependencies for each output
   for (size_t k = 0; k < nRes; ++k) nnz[k] = 0;
-  for (size_t ie = 0; ie < jac->row.size(); ++ie)
-    ++nnz[jac->row[ie]];
+  for (size_t ie = 0; ie < jac->row.size(); ++ie) ++nnz[jac->row[ie]];
 
   // resize each derivative and component arrays
   for (size_t k = 0; k < nRes; ++k)
@@ -1071,7 +1073,8 @@ FFDAGEXT<T>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   size_t i = 0;
   while (i < nVar && !vVar[i].image()) ++i;
   if (i == nVar)
-    throw std::runtime_error("FFDAGEXT::eval ** No operand in a polyhedral image\n");
+    throw std::runtime_error(
+        "FFDAGEXT::eval ** No operand in a polyhedral image\n");
   PolImg<T>* img = vVar[i].image();
   FFBase* dag    = vVar[i].var().dag();
 #ifdef MC__FFDAGEXT_CHECK

@@ -708,7 +708,6 @@ lin : list of float
       "intersection of the enclosures x and y; returns False if the "
       "intersection is empty.");
 
-
   pyTModelOptions.def(py::init<>(), "Construct options with default values.")
       .def(py::init<TM::Options const&>(), "Copy constructor.")
       .def("reset", &TM::Options::reset, R"doc(
@@ -767,7 +766,6 @@ Number of digits used when printing Taylor model coefficients (int).
 Default is 7.
 )doc");
 
-
   // Nested class Exceptions
   py::class_<TM::Exceptions> pyTModelExceptions(pyTModel, "Exceptions", R"doc(
 Exception data thrown by Taylor model arithmetic.
@@ -806,5 +804,6 @@ Carries an error code (``ierr``) and a description (``what``); see the
 
   pyTModelExceptions.def(py::init<TM::Exceptions::TYPE>())
       .def("ierr", &TM::Exceptions::ierr, "Return the error code (int).")
-      .def("what", &TM::Exceptions::what, "Return the error description (str).");
+      .def("what", &TM::Exceptions::what,
+           "Return the error description (str).");
 }

@@ -1103,7 +1103,6 @@ operator>(Interval const& I1, Interval const& I2)
 
 }  // namespace mc
 
-
 #ifdef MC__USE_FADBAD
 
 #include "mcfadbad.hpp"
@@ -1291,8 +1290,7 @@ struct Op<mc::Interval>
 
 }  // end namespace fadbad
 
-#endif // MC__USE_FADBAD
-
+#endif  // MC__USE_FADBAD
 
 #include "mcop.hpp"
 

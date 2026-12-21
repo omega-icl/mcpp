@@ -624,18 +624,15 @@ val : FFVar
              return oss.str();
            });
 
-  m.def(
-      "sqr", [](SP const& s) { return mc::sqr(s); }, R"doc(
+  m.def("sqr", [](SP const& s) { return mc::sqr(s); }, R"doc(
 SPoly overload: square of a sparse polynomial, in the basis of the
 polynomial.
 )doc");
-  m.def(
-      "pow", [](SP const& s, unsigned n) { return mc::pow(s, n); }, R"doc(
+  m.def("pow", [](SP const& s, unsigned n) { return mc::pow(s, n); }, R"doc(
 SPoly overload: n-th power of a sparse polynomial for a
 nonnegative integer n, in the basis of the polynomial.
 )doc");
-  m.def(
-      "cheb", [](SP const& s, unsigned n) { return mc::cheb(s, n); }, R"doc(
+  m.def("cheb", [](SP const& s, unsigned n) { return mc::cheb(s, n); }, R"doc(
 SPoly overload: Chebyshev polynomial of the first kind T_n applied to a
 sparse polynomial, using the recurrence T_n = 2*s*T_{n-1} - T_{n-2}.
 )doc");

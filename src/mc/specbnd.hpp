@@ -426,11 +426,11 @@ class Specbnd
 
  public:
   using FT = FADType<T>;
-//#ifndef MC__USE_FADBAD
-//  typedef mc::F<T> FT;
-//#else
-//  typedef fadbad::F<T> FT;
-//#endif
+  //#ifndef MC__USE_FADBAD
+  //  typedef mc::F<T> FT;
+  //#else
+  //  typedef fadbad::F<T> FT;
+  //#endif
 
  private:
   //! @brief Number of independent variables
@@ -602,8 +602,7 @@ class Specbnd
 
   //! @brief Set function and first derivative bounds as well as spectral bounds
   //! to, respectively, <tt>FB</tt> and <tt>SB</tt>
-  Specbnd<T>& set(std::set<unsigned> const& D, FT const& FB,
-                  T const& SB);
+  Specbnd<T>& set(std::set<unsigned> const& D, FT const& FB, T const& SB);
 
   //! @brief Set the number <a>n</a> of independent variables, the dependencies
   //! <a>D</a> and nonlinear dependencies <a>N</a>, the bounds <a>FB</a> on the
@@ -611,8 +610,8 @@ class Specbnd
   //! on the nonlinear dependencies -- the result of an operation whose bounds
   //! are computed otherwise, such as an external operation
   Specbnd<T>&
-  set(unsigned const n, std::set<unsigned> const& D, std::set<unsigned> const& N,
-      FT const& FB, T const& SB)
+  set(unsigned const n, std::set<unsigned> const& D,
+      std::set<unsigned> const& N, FT const& FB, T const& SB)
   {
     _n  = n;
     _D  = D;
@@ -2232,9 +2231,8 @@ template <class T>
 inline Specbnd<T>&&
 xlog(Specbnd<T>&& y)
 {
-  using FT = typename Specbnd<T>::FT;
-  auto const f = [](FT const& x)
-  { return x * mc::Op<FT>::log(x); };
+  using FT       = typename Specbnd<T>::FT;
+  auto const f   = [](FT const& x) { return x * mc::Op<FT>::log(x); };
   auto const Df  = [](T const& x) { return 1. + Op<T>::log(x); };
   auto const D2f = [](T const& x) { return Op<T>::inv(x); };
   Specbnd<T>::compose(y, f, Df, D2f);
@@ -2348,9 +2346,8 @@ template <class T>
 inline Specbnd<T>&&
 cos(Specbnd<T>&& y)
 {
-  using FT = typename Specbnd<T>::FT;
-  auto const f = [](FT const& x)
-  { return Op<FT>::cos(x); };
+  using FT       = typename Specbnd<T>::FT;
+  auto const f   = [](FT const& x) { return Op<FT>::cos(x); };
   auto const Df  = [](T const& x) -> T { return -Op<T>::sin(x); };
   auto const D2f = [](T const& x) -> T { return -Op<T>::cos(x); };
   Specbnd<T>::compose(y, f, Df, D2f);
@@ -2369,9 +2366,8 @@ template <class T>
 inline Specbnd<T>&&
 sin(Specbnd<T>&& y)
 {
-  using FT = typename Specbnd<T>::FT;
-  auto const f = [](FT const& x)
-  { return Op<FT>::sin(x); };
+  using FT       = typename Specbnd<T>::FT;
+  auto const f   = [](FT const& x) { return Op<FT>::sin(x); };
   auto const Df  = [](T const& x) -> T { return Op<T>::cos(x); };
   auto const D2f = [](T const& x) -> T { return -Op<T>::sin(x); };
   Specbnd<T>::compose(y, f, Df, D2f);
@@ -2458,9 +2454,8 @@ template <class T>
 inline Specbnd<T>&&
 cosh(Specbnd<T>&& y)
 {
-  using FT = typename Specbnd<T>::FT;
-  auto const f = [](FT const& x)
-  { return Op<FT>::cosh(x); };
+  using FT       = typename Specbnd<T>::FT;
+  auto const f   = [](FT const& x) { return Op<FT>::cosh(x); };
   auto const Df  = [](T const& x) { return Op<T>::sinh(x); };
   auto const D2f = [](T const& x) { return Op<T>::cosh(x); };
   Specbnd<T>::compose(y, f, Df, D2f);
@@ -2479,9 +2474,8 @@ template <class T>
 inline Specbnd<T>&&
 sinh(Specbnd<T>&& y)
 {
-  using FT = typename Specbnd<T>::FT;
-  auto const f = [](FT const& x)
-  { return Op<FT>::sinh(x); };
+  using FT       = typename Specbnd<T>::FT;
+  auto const f   = [](FT const& x) { return Op<FT>::sinh(x); };
   auto const Df  = [](T const& x) { return Op<T>::cosh(x); };
   auto const D2f = [](T const& x) { return Op<T>::sinh(x); };
   Specbnd<T>::compose(y, f, Df, D2f);
@@ -2517,9 +2511,8 @@ template <class T>
 inline Specbnd<T>&&
 erf(Specbnd<T>&& y)
 {
-  using FT = typename Specbnd<T>::FT;
-  auto const f = [](FT const& x)
-  { return mc::Op<FT>::erf(x); };
+  using FT      = typename Specbnd<T>::FT;
+  auto const f  = [](FT const& x) { return mc::Op<FT>::erf(x); };
   auto const Df = [](T const& x)
   { return (2. / std::sqrt(PI)) * Op<T>::exp(-Op<T>::sqr(x)); };
   auto const D2f = [](T const& x)
@@ -2551,7 +2544,6 @@ erfc(Specbnd<T> const& y)
 }
 
 }  // namespace mc
-
 
 #ifdef MC__USE_FADBAD
 namespace fadbad
@@ -2739,8 +2731,7 @@ struct Op<mc::Specbnd<T>>
 
 }  // end namespace fadbad
 
-#endif // #ifdef MC__USE_FADBAD
-
+#endif  // #ifdef MC__USE_FADBAD
 
 // #include "mcop.hpp"
 

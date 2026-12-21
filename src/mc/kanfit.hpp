@@ -103,10 +103,12 @@ class KANFit
   //! @brief Forms of a structure: the parameters of an edge with R terms
   enum FORM_TYPE
   {
-    RELU = 0,  //!< c, v, and a_r, w_r, b_r of each term (2+3R): the form of the dictionaries
+    RELU = 0,  //!< c, v, and a_r, w_r, b_r of each term (2+3R): the form of the
+               //!< dictionaries
     RELU1,     //!< c, v, and a_r, b_r of each term (2+2R), with w_r = 1
     KNOT,      //!< Values at R+2 uniform knots, normalised within the map
-    KNOTFREE   //!< Values at R+2 knots and the R parameters of their gaps (2R+2), normalised likewise
+    KNOTFREE   //!< Values at R+2 knots and the R parameters of their gaps
+               //!< (2R+2), normalised likewise
   };
 
   //! @brief KANFit options
@@ -142,9 +144,11 @@ class KANFit
     //! @brief Enumeration type for the starting parameters (initial)
     enum INIT_TYPE
     {
-      GRID = 0,  //!< Breakpoints on a uniform grid over the range of the input of each edge (forms KNOT, KNOTFREE: values on a line across it)
-      RANDOM,    //!< Every parameter uniform in +/-0.5
-      ZERO       //!< Every parameter at zero
+      GRID =
+          0,   //!< Breakpoints on a uniform grid over the range of the input of
+               //!< each edge (forms KNOT, KNOTFREE: values on a line across it)
+      RANDOM,  //!< Every parameter uniform in +/-0.5
+      ZERO     //!< Every parameter at zero
     };
 
     //! @brief Enumeration type for the function from a parameter to the
@@ -154,7 +158,8 @@ class KANFit
     {
       TANH = 0,  //!< tanh: values within [-1,1] for any parameter
       CLIP,      //!< The parameter, brought back to [-1,1] where it is outside
-      NONE       //!< The parameter itself: values within [-1,1] for parameters within bounds()
+      NONE       //!< The parameter itself: values within [-1,1] for parameters
+                 //!< within bounds()
     };
 
     //! @brief Whether to write max(z,0) as (z+|z|)/2 (true) or as the max
@@ -277,9 +282,12 @@ class KANFit
   {
     switch (options.SQUASH)
     {
-      case Options::NONE: return x;
-      case Options::CLIP: return Op<U>::min(Op<U>::max(x, -1.), 1.);
-      default: return Op<U>::tanh(x);
+      case Options::NONE:
+        return x;
+      case Options::CLIP:
+        return Op<U>::min(Op<U>::max(x, -1.), 1.);
+      default:
+        return Op<U>::tanh(x);
     }
   }
 
@@ -290,9 +298,12 @@ class KANFit
   {
     switch (options.SQUASH)
     {
-      case Options::NONE: return U(1.);
-      case Options::CLIP: return Op<U>::fstep(x + 1.) * Op<U>::fstep(x * (-1.) + 1.);
-      default: return Op<U>::sqr(y) * (-1.) + 1.;
+      case Options::NONE:
+        return U(1.);
+      case Options::CLIP:
+        return Op<U>::fstep(x + 1.) * Op<U>::fstep(x * (-1.) + 1.);
+      default:
+        return Op<U>::sqr(y) * (-1.) + 1.;
     }
   }
 
@@ -311,7 +322,10 @@ class KANFit
   size_t
   _nedge(size_t const R) const
   {
-    return _form == KNOT ? R + 2 : _form == KNOTFREE ? 2 * R + 2 : _form == RELU1 ? 2 + 2 * R : 2 + 3 * R;
+    return _form == KNOT       ? R + 2
+           : _form == KNOTFREE ? 2 * R + 2
+           : _form == RELU1    ? 2 + 2 * R
+                               : 2 + 3 * R;
   }
 
   //! @brief Whether the form has values at knots for parameters
@@ -324,7 +338,8 @@ class KANFit
   //! @brief Lower end and step of the knots of the edges from input i of
   //! layer l with R breakpoints (form KNOT)
   void
-  _knots(size_t const l, size_t const i, size_t const R, double& lo, double& h) const
+  _knots(size_t const l, size_t const i, size_t const R, double& lo,
+         double& h) const
   {
     lo = l ? -1. : _xlo[i];
     h  = ((l ? 1. : _xup[i]) - lo) / double(R + 1);
@@ -351,8 +366,8 @@ class KANFit
   //! the values y at R+2 knots from lo with the gaps d, times the gain g
   template <typename U>
   static void
-  _coef_free(U const* y, U const* d, size_t const R, double const lo, double const g, U& c, U& v,
-             U* a, U* b)
+  _coef_free(U const* y, U const* d, size_t const R, double const lo,
+             double const g, U& c, U& v, U* a, U* b)
   {
     U slope = (y[1] - y[0]) / d[0], t(lo);
     v       = slope * g;
@@ -379,7 +394,8 @@ class KANFit
   //! @brief As _param, with the derivative dpar of the parameters in the form
   //! RELU along the direction dwei
   template <typename U>
-  void _param_tang(U const* wei, U const* dwei, std::vector<U>& par, std::vector<U>& dpar) const;
+  void _param_tang(U const* wei, U const* dwei, std::vector<U>& par,
+                   std::vector<U>& dpar) const;
 
   //! @brief Adjoints adjwei of the parameters from those adjpar of the
   //! parameters in the form RELU: the transpose of _param_tang
@@ -391,12 +407,13 @@ class KANFit
   //! to tangents as well
   template <typename U>
   static void
-  _coef(U const* y, size_t const R, double const lo, double const h, double const g, U& c, U& v,
-        U* a)
+  _coef(U const* y, size_t const R, double const lo, double const h,
+        double const g, U& c, U& v, U* a)
   {
     v = (y[1] - y[0]) * (g / h);
     c = y[0] * (g * (1. + lo / h)) - y[1] * (g * lo / h);
-    for (size_t r = 1; r <= R; ++r) a[r - 1] = (y[r + 1] - y[r] * 2. + y[r - 1]) * (g / h);
+    for (size_t r = 1; r <= R; ++r)
+      a[r - 1] = (y[r + 1] - y[r] * 2. + y[r - 1]) * (g / h);
   }
 
   //! @brief Parameters in the form RELU1 from those in the form RELU: the
@@ -419,7 +436,8 @@ class KANFit
 
   //! @brief Take a structure in the form RELU with its parameters, in the
   //! form asked for; the options are kept
-  void _take(KANFit<T> const& fit, std::vector<double> const& wei, int const form);
+  void _take(KANFit<T> const& fit, std::vector<double> const& wei,
+             int const form);
 
   //! @brief Evaluate KANFit at the operands valin, in the form of the
   //! structure
@@ -442,14 +460,16 @@ class KANFit
   //! values and the tangents of the nodes, for the parameters par in the
   //! form RELU and their tangents dpar
   template <typename U>
-  void _tang(U const* x, U const* par, U const* dx, U const* dpar, U* tanout, U* valout) const;
+  void _tang(U const* x, U const* par, U const* dx, U const* dpar, U* tanout,
+             U* valout) const;
 
   //! @brief Evaluate KANFit adjoint: forward pass keeping the values of the
   //! nodes, then backward pass through the layers, for the parameters par in
   //! the form RELU; adjx and adjpar are the adjoints of the inputs and of
   //! these parameters (those of w not set in the other forms)
   template <typename U>
-  void _adj(U const* x, U const* par, U const* wout, U* adjx, U* adjpar, U* valout) const;
+  void _adj(U const* x, U const* par, U const* wout, U* adjx, U* adjpar,
+            U* valout) const;
 
   //! @brief Evaluate KANFit Jacobian in forward mode, with the FADType of U
   template <typename U>
@@ -458,12 +478,20 @@ class KANFit
  public:
   //! @brief Default constructor
   KANFit()
-      : _nin(0), _nout(0), _nwei(0), _form(RELU), _nrelu(0), _uid(ffhome_uid()), _dag(nullptr), _update(false)
+      : _nin(0),
+        _nout(0),
+        _nwei(0),
+        _form(RELU),
+        _nrelu(0),
+        _uid(ffhome_uid()),
+        _dag(nullptr),
+        _update(false)
   {
   }
 
   //! @brief Constructor of a structure: see set_structure
-  KANFit(size_t const nin, t_Layers const& layers, int const form = RELU) : KANFit()
+  KANFit(size_t const nin, t_Layers const& layers, int const form = RELU)
+      : KANFit()
   {
     set_structure(nin, layers, form);
   }
@@ -579,11 +607,13 @@ class KANFit
   //! do not have the size nin, are not finite, or have a lower bound that is
   //! not below the upper one
   bool
-  set_range(std::vector<double> const& xlower, std::vector<double> const& xupper)
+  set_range(std::vector<double> const& xlower,
+            std::vector<double> const& xupper)
   {
     if (!_nin || xlower.size() != _nin || xupper.size() != _nin) return false;
     for (size_t i = 0; i < _nin; ++i)
-      if (!std::isfinite(xlower[i]) || !std::isfinite(xupper[i]) || !(xlower[i] < xupper[i]))
+      if (!std::isfinite(xlower[i]) || !std::isfinite(xupper[i]) ||
+          !(xlower[i] < xupper[i]))
         return false;
     _xlo = xlower;
     _xup = xupper;
@@ -625,7 +655,8 @@ class KANFit
   //! kept. False, with the KANFit unchanged, where the layers do not fit one
   //! another or have other than piecewise-linear edges, and for the forms
   //! KNOT and KNOTFREE
-  bool set_data(std::vector<typename KAN<T>::Layer> const& kan, int const form = RELU);
+  bool set_data(std::vector<typename KAN<T>::Layer> const& kan,
+                int const form = RELU);
 
   //! @brief Set the structure and the parameters from a dictionary read by
   //! mc::NETIO::read_dict, as mc::KAN::set_data does, in the form RELU or
@@ -635,8 +666,8 @@ class KANFit
   //! unchanged and the reason in <a>msg</a>, where the dictionary does not
   //! hold a KANmodel, and for the forms KNOT and KNOTFREE (a template only so that
   //! set_data({}) remains a call with layers)
-  template <typename DICT,
-            typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  template <typename DICT, typename = typename std::enable_if<
+                               std::is_same<DICT, NETIO::Dict>::value>::type>
   bool
   set_data(DICT const& dict, std::string* msg = nullptr, int const form = RELU)
   {
@@ -649,7 +680,8 @@ class KANFit
   //! KANFit unchanged, where the file cannot be read or holds anything else
   //! (see mc::NETIO), and for the forms KNOT and KNOTFREE; the reason is displayed with
   //! disp
-  bool read_data(std::string const& filename, bool const disp = false, int const form = RELU);
+  bool read_data(std::string const& filename, bool const disp = false,
+                 int const form = RELU);
 
   //! @brief Parameters taken or read with the structure (set_data,
   //! read_data), in the ordering of the operands; empty if none
@@ -687,7 +719,8 @@ class KANFit
   {
     if (xlower.size() != _nin || xupper.size() != _nin) return {};
     for (size_t i = 0; i < _nin; ++i)
-      if (!std::isfinite(xlower[i]) || !std::isfinite(xupper[i]) || xlower[i] > xupper[i])
+      if (!std::isfinite(xlower[i]) || !std::isfinite(xupper[i]) ||
+          xlower[i] > xupper[i])
         return {};
     if (_knotted() && (xlower != _xlo || xupper != _xup)) return {};
     std::vector<double> wei(_nwei, 0.);
@@ -730,11 +763,13 @@ class KANFit
   bounds() const
   {
     double const inf = std::numeric_limits<double>::infinity();
-    std::pair<std::vector<double>, std::vector<double>> bnd(std::vector<double>(_nwei, -inf),
-                                                           std::vector<double>(_nwei, inf));
+    std::pair<std::vector<double>, std::vector<double>> bnd(
+        std::vector<double>(_nwei, -inf), std::vector<double>(_nwei, inf));
     if (_knotted() && options.SQUASH == Options::NONE)
       for (size_t l = 0; l + 1 < _layers.size(); ++l)
-        for (size_t k = _off[l]; k < _off[l] + _layers[l].first * _nprv(l) * (_layers[l].second + 2); ++k)
+        for (size_t k = _off[l]; k < _off[l] + _layers[l].first * _nprv(l) *
+                                                   (_layers[l].second + 2);
+             ++k)
         {
           bnd.first[k]  = -1.;
           bnd.second[k] = 1.;
@@ -756,10 +791,11 @@ class KANFit
     std::vector<typename KAN<T>::Layer> kan(_layers.size());
     for (size_t l = 0; l < _layers.size(); ++l)
     {
-      size_t const nnod = _layers[l].first, R = _layers[l].second, E = nnod * _nprv(l);
+      size_t const nnod = _layers[l].first, R = _layers[l].second,
+                   E  = nnod * _nprv(l);
       double const* c = wei + _roff[l];
-      kan[l].pwl      = KAN<T>::relu_layer(nnod, _nprv(l), R, c, c + E, c + 2 * E, c + 2 * E + E * R,
-                                           c + 2 * E + 2 * E * R);
+      kan[l].pwl = KAN<T>::relu_layer(nnod, _nprv(l), R, c, c + E, c + 2 * E,
+                                      c + 2 * E + E * R, c + 2 * E + 2 * E * R);
     }
     return kan;
   }
@@ -769,8 +805,8 @@ class KANFit
   {
     if (wei.size() != _nwei)
       throw std::runtime_error("KANFit::data: " + std::to_string(wei.size()) +
-                               " parameters where the structure has " + std::to_string(_nwei) +
-                               "\n");
+                               " parameters where the structure has " +
+                               std::to_string(_nwei) + "\n");
     return data(wei.data());
   }
 
@@ -851,12 +887,19 @@ class KANFit
   offsets(size_t const l) const
   {
     if (l >= _layers.size())
-      throw std::runtime_error("KANFit::offsets: no layer " + std::to_string(l) + "\n");
-    size_t const E = _layers[l].first * _nprv(l), ER = E * _layers[l].second, o = _nin + _off[l];
+      throw std::runtime_error("KANFit::offsets: no layer " +
+                               std::to_string(l) + "\n");
+    size_t const E = _layers[l].first * _nprv(l), ER = E * _layers[l].second,
+                 o = _nin + _off[l];
     if (_form == KNOT) return {o, o + 2 * E + ER};
     if (_form == KNOTFREE) return {o, o + 2 * E + ER, o + 2 * E + 2 * ER};
     size_t const EW = (_form == RELU ? ER : 0);
-    return {o, o + E, o + 2 * E, o + 2 * E + ER, o + 2 * E + ER + EW, o + 2 * E + 2 * ER + EW};
+    return {o,
+            o + E,
+            o + 2 * E,
+            o + 2 * E + ER,
+            o + 2 * E + ER + EW,
+            o + 2 * E + 2 * ER + EW};
   }
 
   //! @brief Stamp of the structure -- its layers, its form, the ranges of its
@@ -902,8 +945,8 @@ class KANFit
   eval(PolVar<T> const* valin, PolVar<T>* valout)
   {
     _set_dag();
-    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), valout, _varin.size(),
-               _varin.data(), valin);
+    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), valout,
+               _varin.size(), _varin.data(), valin);
   }
 
   template <typename U>
@@ -919,7 +962,8 @@ class KANFit
   void
   grad(U const* valin, U* gradout, U* const valout = nullptr)
   {
-    if (options.AUTODIFF == Options::AD_TYPE::F) return _jacfad(valin, gradout, valout);
+    if (options.AUTODIFF == Options::AD_TYPE::F)
+      return _jacfad(valin, gradout, valout);
     // one backward pass per output
     size_t const nvar = _nin + _nwei;
     std::vector<U> wout(_nout);
@@ -936,7 +980,8 @@ class KANFit
   void
   tang(U const* valin, U const* dirin, U* tanout, U* const valout = nullptr)
   {
-    if (_form == RELU) return _tang(valin, valin + _nin, dirin, dirin + _nin, tanout, valout);
+    if (_form == RELU)
+      return _tang(valin, valin + _nin, dirin, dirin + _nin, tanout, valout);
     std::vector<U> par, dpar;
     _param_tang(valin + _nin, dirin + _nin, par, dpar);
     _tang(valin, par.data(), dirin, dpar.data(), tanout, valout);
@@ -950,7 +995,8 @@ class KANFit
   void
   adj(U const* valin, U const* wout, U* adjin, U* const valout = nullptr)
   {
-    if (_form == RELU) return _adj(valin, valin + _nin, wout, adjin, adjin + _nin, valout);
+    if (_form == RELU)
+      return _adj(valin, valin + _nin, wout, adjin, adjin + _nin, valout);
     std::vector<U> par, adjpar(_nrelu, U(0.));
     _param(valin + _nin, par);
     _adj(valin, par.data(), wout, adjin, adjpar.data(), valout);
@@ -963,8 +1009,9 @@ class KANFit
   {
     _set_dag();
     int const flag =
-        _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(), valout, _varin.size(),
-                    _varin.data(), valin, options.CPINF * T(-1, 1), options.CPMAX, options.CPTHRES);
+        _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(), valout,
+                    _varin.size(), _varin.data(), valin,
+                    options.CPINF * T(-1, 1), options.CPMAX, options.CPTHRES);
     return flag >= 0;
   }
 };
@@ -990,14 +1037,17 @@ KANFit<T>::_resize()
 
 template <typename T>
 inline bool
-KANFit<T>::set_data(std::vector<typename KAN<T>::Layer> const& kan, int const form)
+KANFit<T>::set_data(std::vector<typename KAN<T>::Layer> const& kan,
+                    int const form)
 {
-  if (kan.empty() || !kan.front().nin() || (form != RELU && form != RELU1)) return false;
+  if (kan.empty() || !kan.front().nin() || (form != RELU && form != RELU1))
+    return false;
   t_Layers layers(kan.size());
   for (size_t l = 0; l < kan.size(); ++l)
   {
     size_t const nin = kan[l].nin();
-    if (kan[l].type != KAN<T>::PWL || !kan[l].nout() || (l && nin != kan[l - 1].nout()))
+    if (kan[l].type != KAN<T>::PWL || !kan[l].nout() ||
+        (l && nin != kan[l - 1].nout()))
       return false;
     size_t R = 0;
     for (auto const& row : kan[l].pwl)
@@ -1012,20 +1062,25 @@ KANFit<T>::set_data(std::vector<typename KAN<T>::Layer> const& kan, int const fo
   std::vector<double> wei(fit._nwei, 0.);
   for (size_t l = 0; l < kan.size(); ++l)
   {
-    size_t const nnod = layers[l].first, R = layers[l].second, nin = kan[l].nin(), E = nnod * nin;
-    double *c = wei.data() + fit._off[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    size_t const nnod = layers[l].first, R = layers[l].second,
+                 nin = kan[l].nin(), E = nnod * nin;
+    double *c = wei.data() + fit._off[l], *v = c + E, *a = v + E,
+           *w = a + E * R, *b = w + E * R;
     for (size_t j = 0; j < nnod; ++j)
       for (size_t i = 0; i < nin; ++i)
       {
-        PWLU const& f = kan[l].pwl[j][i];
-        size_t const e = j * nin + i;
+        PWLU const& f                = kan[l].pwl[j][i];
+        size_t const e               = j * nin + i;
         std::vector<double> const bk = f.bkpts();
         // slope before the first breakpoint, then one term per breakpoint
         // with the jump of the slope there
         double const x0 = (bk.empty() ? 0. : bk.front());
-        double slope    = f.slope(bk.empty() ? 0. : 2. * bk.front() - (bk.size() > 1 ? bk[1] : bk.front() + 1.));
-        v[e]            = slope;
-        c[e]            = f.val(x0, true) - slope * x0;
+        double slope =
+            f.slope(bk.empty() ? 0.
+                               : 2. * bk.front() -
+                                     (bk.size() > 1 ? bk[1] : bk.front() + 1.));
+        v[e] = slope;
+        c[e] = f.val(x0, true) - slope * x0;
         for (size_t r = 0; r < R; ++r)
         {
           w[e * R + r] = 1.;
@@ -1044,7 +1099,8 @@ KANFit<T>::set_data(std::vector<typename KAN<T>::Layer> const& kan, int const fo
 
 template <typename T>
 inline void
-KANFit<T>::_take(KANFit<T> const& fit, std::vector<double> const& wei, int const form)
+KANFit<T>::_take(KANFit<T> const& fit, std::vector<double> const& wei,
+                 int const form)
 {
   Options const opt = options;
   *this             = fit;
@@ -1071,7 +1127,8 @@ KANFit<T>::_to_relu1(std::vector<double> const& wei) const
   for (size_t l = 0; l < _layers.size(); ++l)
   {
     size_t const R = _layers[l].second, E = _layers[l].first * _nprv(l);
-    double const *c = wei.data() + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    double const *c = wei.data() + _roff[l], *v = c + E, *a = v + E,
+                 *w = a + E * R, *b = w + E * R;
     std::vector<double> lay(c, c + 2 * E + 2 * E * R);
     double *c1 = lay.data(), *v1 = c1 + E, *a1 = v1 + E, *b1 = a1 + E * R;
     for (size_t e = 0; e < E; ++e)
@@ -1105,7 +1162,8 @@ KANFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg, int const form)
   }
   if (dict.type != "KANmodel" || dict.kan.empty())
   {
-    if (msg) *msg = "model of type '" + dict.type + "' where KANmodel is expected";
+    if (msg)
+      *msg = "model of type '" + dict.type + "' where KANmodel is expected";
     return false;
   }
 
@@ -1124,7 +1182,8 @@ KANFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg, int const form)
   std::vector<double> wei;
   wei.reserve(fit._nwei);
   for (auto const& K : dict.kan)
-    for (auto const* p : {&K.c, &K.v, &K.a, &K.w, &K.b}) wei.insert(wei.end(), p->begin(), p->end());
+    for (auto const* p : {&K.c, &K.v, &K.a, &K.w, &K.b})
+      wei.insert(wei.end(), p->begin(), p->end());
   if (wei.size() != fit._nwei)
   {
     if (msg) *msg = "inconsistent layers";
@@ -1136,13 +1195,15 @@ KANFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg, int const form)
   // + t has v s and w s for v and w, and c + v t and b + w t for c and b
   if (!dict.xlower.empty())
   {
-    size_t const nnod = layers[0].first, R = layers[0].second, nin = fit._nin, E = nnod * nin;
+    size_t const nnod = layers[0].first, R = layers[0].second, nin = fit._nin,
+                 E = nnod * nin;
     double *c = wei.data(), *v = c + E, *w = v + E + E * R, *b = w + E * R;
     for (size_t j = 0; j < nnod; ++j)
       for (size_t i = 0; i < nin; ++i)
       {
         size_t const e = j * nin + i;
-        double const s = 1. / (dict.xupper[i] - dict.xlower[i]), t = -dict.xlower[i] * s;
+        double const s = 1. / (dict.xupper[i] - dict.xlower[i]),
+                     t = -dict.xlower[i] * s;
         c[e] += v[e] * t;
         v[e] *= s;
         for (size_t r = 0; r < R; ++r)
@@ -1157,8 +1218,8 @@ KANFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg, int const form)
   // edges of the last layer, the constant in the first edge
   if (!dict.zlower.empty())
   {
-    size_t const l = layers.size() - 1, nnod = layers[l].first, R = layers[l].second,
-                 nin = fit._nprv(l), E = nnod * nin;
+    size_t const l = layers.size() - 1, nnod = layers[l].first,
+                 R = layers[l].second, nin = fit._nprv(l), E = nnod * nin;
     double *c = wei.data() + fit._off[l], *v = c + E, *a = v + E;
     for (size_t j = 0; j < nnod; ++j)
     {
@@ -1175,19 +1236,23 @@ KANFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg, int const form)
   }
 
   _take(fit, wei, form);
-  if (dict.xlower.size() == _nin && dict.xupper.size() == _nin) set_range(dict.xlower, dict.xupper);
+  if (dict.xlower.size() == _nin && dict.xupper.size() == _nin)
+    set_range(dict.xlower, dict.xupper);
   return true;
 }
 
 template <typename T>
 inline bool
-KANFit<T>::read_data(std::string const& filename, bool const disp, int const form)
+KANFit<T>::read_data(std::string const& filename, bool const disp,
+                     int const form)
 {
   NETIO::Dict dict;
   std::string msg;
   if (!NETIO::read_dict(filename, dict, msg) || !set_data(dict, &msg, form))
   {
-    if (disp) std::cerr << "KANFit::read_data: " << filename << ": " << msg << std::endl;
+    if (disp)
+      std::cerr << "KANFit::read_data: " << filename << ": " << msg
+                << std::endl;
     return false;
   }
   return true;
@@ -1199,7 +1264,9 @@ KANFit<T>::_set_dag()
 {
   // Nothing to be updated: the same network, the same form of max(z,0) and
   // the same function to the values at the knots
-  if (_dag && !_update && _dagopt == options.RELU2ABS && _dagsq == options.SQUASH) return;
+  if (_dag && !_update && _dagopt == options.RELU2ABS &&
+      _dagsq == options.SQUASH)
+    return;
   _dagopt = options.RELU2ABS;
   _dagsq  = options.SQUASH;
 
@@ -1211,8 +1278,8 @@ KANFit<T>::_set_dag()
   _update = false;
   if (!_nin || !_nout) return;
 
-  _dag   = new FFGraph;
-  _varin = _dag->add_vars(_nin, "X");
+  _dag                       = new FFGraph;
+  _varin                     = _dag->add_vars(_nin, "X");
   std::vector<FFVar> const W = _dag->add_vars(_nwei, "W");
   _varin.insert(_varin.end(), W.begin(), W.end());
   _varout.resize(_nout);
@@ -1229,11 +1296,13 @@ KANFit<T>::_eval(U const* valin, U const* par, U* valout) const
   bool const unit = (_form != RELU);  // w = 1
   for (size_t l = 0; l < _layers.size(); ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
     prv.swap(cur);
     cur.resize(nnod);
     U const* x = (l ? prv.data() : valin);
-    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R,
+            *b = w + E * R;
     for (size_t j = 0; j < nnod; ++j)
     {
       U val = c[j * nin];
@@ -1254,22 +1323,25 @@ KANFit<T>::_eval(U const* valin, U const* par, U* valout) const
 template <typename T>
 template <typename U>
 inline void
-KANFit<T>::_tang(U const* valin, U const* par, U const* dirin, U const* dpar, U* tanout,
-                 U* valout) const
+KANFit<T>::_tang(U const* valin, U const* par, U const* dirin, U const* dpar,
+                 U* tanout, U* valout) const
 {
   // Values and tangents of the nodes of two consecutive layers
   std::vector<U> cur, prv, dcur, dprv;
   bool const unit = (_form != RELU);  // w = 1, and no tangent of w
   for (size_t l = 0; l < _layers.size(); ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
     prv.swap(cur);
     dprv.swap(dcur);
     cur.resize(nnod);
     dcur.resize(nnod);
     U const *x = (l ? prv.data() : valin), *dx = (l ? dprv.data() : dirin);
-    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
-    U const *dc = dpar + _roff[l], *dv = dc + E, *da = dv + E, *dw = da + E * R, *db = dw + E * R;
+    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R,
+            *b  = w + E * R;
+    U const *dc = dpar + _roff[l], *dv = dc + E, *da = dv + E, *dw = da + E * R,
+            *db = dw + E * R;
     for (size_t j = 0; j < nnod; ++j)
     {
       U val = c[j * nin], tan = dc[j * nin];
@@ -1288,8 +1360,9 @@ KANFit<T>::_tang(U const* valin, U const* par, U const* dirin, U const* dpar, U*
           U const z = (unit ? x[i] + b[k] : x[i] * w[k] + b[k]);
           U const h = _relu(z);
           val += h * a[k];
-          tan += h * da[k] + (unit ? dx[i] + db[k] : dx[i] * w[k] + x[i] * dw[k] + db[k]) *
-                                 Op<U>::fstep(z) * a[k];
+          tan += h * da[k] +
+                 (unit ? dx[i] + db[k] : dx[i] * w[k] + x[i] * dw[k] + db[k]) *
+                     Op<U>::fstep(z) * a[k];
         }
       }
       cur[j]  = val;
@@ -1306,8 +1379,8 @@ KANFit<T>::_tang(U const* valin, U const* par, U const* dirin, U const* dpar, U*
 template <typename T>
 template <typename U>
 inline void
-KANFit<T>::_adj(U const* valin, U const* par, U const* wout, U* adjin, U* adjpar,
-                U* valout) const
+KANFit<T>::_adj(U const* valin, U const* par, U const* wout, U* adjin,
+                U* adjpar, U* valout) const
 {
   size_t const nlay = _layers.size();
   bool const unit   = (_form != RELU);  // w = 1, and no adjoint of w
@@ -1316,10 +1389,12 @@ KANFit<T>::_adj(U const* valin, U const* par, U const* wout, U* adjin, U* adjpar
   std::vector<std::vector<U>> val(nlay);
   for (size_t l = 0; l < nlay; ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
     val[l].resize(nnod);
     U const* x = (l ? val[l - 1].data() : valin);
-    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R,
+            *b = w + E * R;
     for (size_t j = 0; j < nnod; ++j)
     {
       U y = c[j * nin];
@@ -1342,18 +1417,21 @@ KANFit<T>::_adj(U const* valin, U const* par, U const* wout, U* adjin, U* adjpar
   std::vector<U> adj(wout, wout + _nout), adjprv;
   for (size_t l = nlay; l-- > 0;)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
-    U const* x = (l ? val[l - 1].data() : valin);
-    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
-    U *gc = adjpar + _roff[l], *gv = gc + E, *ga = gv + E, *gw = ga + E * R, *gb = gw + E * R;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
+    U const* x     = (l ? val[l - 1].data() : valin);
+    U const *c = par + _roff[l], *v = c + E, *a = v + E, *w = a + E * R,
+            *b = w + E * R;
+    U *gc = adjpar + _roff[l], *gv = gc + E, *ga = gv + E, *gw = ga + E * R,
+      *gb = gw + E * R;
     adjprv.assign(nin, U(0.));
     for (size_t j = 0; j < nnod; ++j)
       for (size_t i = 0; i < nin; ++i)
       {
         size_t const e = j * nin + i;
-        gc[e] = adj[j];
-        gv[e] = adj[j] * x[i];
-        U der = v[e];  // derivative of the edge in its input
+        gc[e]          = adj[j];
+        gv[e]          = adj[j] * x[i];
+        U der          = v[e];  // derivative of the edge in its input
         for (size_t k = e * R; k < (e + 1) * R; ++k)
         {
           U const z = (unit ? x[i] + b[k] : x[i] * w[k] + b[k]);
@@ -1404,9 +1482,11 @@ KANFit<T>::_param(U const* wei, std::vector<U>& par) const
   std::vector<U> y, d;
   for (size_t l = 0; l < _layers.size(); ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
-    U const* p = wei + _off[l];
-    U *c = par.data() + _roff[l], *v = c + E, *a = v + E, *w = a + E * R, *b = w + E * R;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
+    U const* p     = wei + _off[l];
+    U *c = par.data() + _roff[l], *v = c + E, *a = v + E, *w = a + E * R,
+      *b = w + E * R;
     if (_form == RELU1)
     {
       // c, v, a and b as they are, w at one
@@ -1428,17 +1508,21 @@ KANFit<T>::_param(U const* wei, std::vector<U>& par) const
     {
       double lo, h;
       _knots(l, e % nin, R, lo, h);
-      for (size_t k = 0; k < R + 2; ++k) y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
+      for (size_t k = 0; k < R + 2; ++k)
+        y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
       for (size_t r = 0; r < R; ++r) w[e * R + r] = U(1.);
       if (_form == KNOTFREE)
       {
         // knots from the parameters of their gaps, after the values of the layer
         _gaps(p + E * (R + 2) + e * R, R, h * double(R + 1), d.data());
-        _coef_free(y.data(), d.data(), R, lo, hid ? 1. / double(nin) : 1., c[e], v[e], a + e * R, b + e * R);
+        _coef_free(y.data(), d.data(), R, lo, hid ? 1. / double(nin) : 1., c[e],
+                   v[e], a + e * R, b + e * R);
         continue;
       }
-      _coef(y.data(), R, lo, h, hid ? 1. / double(nin) : 1., c[e], v[e], a + e * R);
-      for (size_t r = 0; r < R; ++r) b[e * R + r] = U(-(lo + double(r + 1) * h));
+      _coef(y.data(), R, lo, h, hid ? 1. / double(nin) : 1., c[e], v[e],
+            a + e * R);
+      for (size_t r = 0; r < R; ++r)
+        b[e * R + r] = U(-(lo + double(r + 1) * h));
     }
   }
 }
@@ -1446,16 +1530,19 @@ KANFit<T>::_param(U const* wei, std::vector<U>& par) const
 template <typename T>
 template <typename U>
 inline void
-KANFit<T>::_param_tang(U const* wei, U const* dwei, std::vector<U>& par, std::vector<U>& dpar) const
+KANFit<T>::_param_tang(U const* wei, U const* dwei, std::vector<U>& par,
+                       std::vector<U>& dpar) const
 {
   _param(wei, par);
   dpar.assign(_nrelu, U(0.));
   std::vector<U> dy, y, d, dd, ds;
   for (size_t l = 0; l < _layers.size(); ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
     U const *p = wei + _off[l], *dp = dwei + _off[l];
-    U *dc = dpar.data() + _roff[l], *dv = dc + E, *da = dv + E, *db = da + 2 * E * R;
+    U *dc = dpar.data() + _roff[l], *dv = dc + E, *da = dv + E,
+      *db = da + 2 * E * R;
     if (_form == RELU1)
     {
       for (size_t k = 0; k < 2 * E + E * R; ++k) dc[k] = dp[k];
@@ -1486,13 +1573,15 @@ KANFit<T>::_param_tang(U const* wei, U const* dwei, std::vector<U>& par, std::ve
       d.resize(R + 1);
       dd.resize(R + 1);
       ds.resize(R + 1);
-      for (size_t k = 0; k < R + 2; ++k) y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
+      for (size_t k = 0; k < R + 2; ++k)
+        y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
       _gaps(gam, R, wid, d.data());
       U sum(0.);
       for (size_t r = 0; r < R; ++r) sum += d[r] * dgam[r] * (1. / wid);
       for (size_t r = 0; r < R; ++r) dd[r] = d[r] * (dgam[r] - sum);
       dd[R] = d[R] * sum * (-1.);
-      for (size_t k = 0; k <= R; ++k) ds[k] = ((dy[k + 1] - dy[k]) - (y[k + 1] - y[k]) / d[k] * dd[k]) / d[k];
+      for (size_t k = 0; k <= R; ++k)
+        ds[k] = ((dy[k + 1] - dy[k]) - (y[k + 1] - y[k]) / d[k] * dd[k]) / d[k];
       dv[e] = ds[0] * gain;
       dc[e] = (dy[0] - ds[0] * lo) * gain;
       U dt(0.);
@@ -1514,8 +1603,10 @@ KANFit<T>::_param_adj(U const* wei, U const* adjpar, U* adjwei) const
   std::vector<U> gy, y, d, gs, gd;
   for (size_t l = 0; l < _layers.size(); ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l), E = nnod * nin;
-    U const *p = wei + _off[l], *gc = adjpar + _roff[l], *gv = gc + E, *ga = gv + E, *gb = ga + 2 * E * R;
+    size_t const nnod = _layers[l].first, R = _layers[l].second, nin = _nprv(l),
+                 E = nnod * nin;
+    U const *p = wei + _off[l], *gc = adjpar + _roff[l], *gv = gc + E,
+            *ga = gv + E, *gb = ga + 2 * E * R;
     U* g = adjwei + _off[l];
     if (_form == RELU1)
     {
@@ -1537,11 +1628,12 @@ KANFit<T>::_param_adj(U const* wei, U const* adjpar, U* adjwei) const
         // those of c, v, a and b; then those of the values and of the
         // parameters of the gaps
         double const wid = h * double(R + 1);
-        U const* gam = p + E * (R + 2) + e * R;
-        U* gg        = g + E * (R + 2) + e * R;
+        U const* gam     = p + E * (R + 2) + e * R;
+        U* gg            = g + E * (R + 2) + e * R;
         y.resize(R + 2);
         d.resize(R + 1);
-        for (size_t k = 0; k < R + 2; ++k) y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
+        for (size_t k = 0; k < R + 2; ++k)
+          y[k] = (hid ? _squash(p[e * (R + 2) + k]) : p[e * (R + 2) + k]);
         _gaps(gam, R, wid, d.data());
         gs.assign(R + 1, U(0.));
         gd.assign(R + 1, U(0.));
@@ -1591,7 +1683,8 @@ KANFit<T>::_param_adj(U const* wei, U const* adjpar, U* adjwei) const
 
 template <typename T>
 inline std::vector<double>
-KANFit<T>::_initial_grid(std::vector<double> const& xlower, std::vector<double> const& xupper,
+KANFit<T>::_initial_grid(std::vector<double> const& xlower,
+                         std::vector<double> const& xupper,
                          unsigned long long const seed) const
 {
   std::vector<double> wei(_nrelu, 0.);
@@ -1603,12 +1696,14 @@ KANFit<T>::_initial_grid(std::vector<double> const& xlower, std::vector<double> 
   NETIO::Random pts(~seed);
   std::vector<double> U(N * _nin), Y, lo = xlower, up = xupper;
   for (size_t k = 0; k < N; ++k)
-    for (size_t i = 0; i < _nin; ++i) U[k * _nin + i] = pts.uniform(xlower[i], xupper[i]);
+    for (size_t i = 0; i < _nin; ++i)
+      U[k * _nin + i] = pts.uniform(xlower[i], xupper[i]);
 
   for (size_t l = 0; l < _layers.size(); ++l)
   {
-    size_t const nnod = _layers[l].first, R = _layers[l].second, nprv = _nprv(l);
-    size_t const E = nnod * nprv;
+    size_t const nnod = _layers[l].first, R = _layers[l].second,
+                 nprv = _nprv(l);
+    size_t const E    = nnod * nprv;
     if (l)
     {
       lo.assign(nprv, DBL_MAX);
@@ -1627,7 +1722,8 @@ KANFit<T>::_initial_grid(std::vector<double> const& xlower, std::vector<double> 
     double* const b = w + E * R;
     double const sv = 1. / std::sqrt(double(nprv));
     double const sa = R ? options.INITA / std::sqrt(double(nprv * R)) : 0.;
-    auto hw         = [&](size_t const i) { return up[i] > lo[i] ? 0.5 * (up[i] - lo[i]) : 1.; };
+    auto hw         = [&](size_t const i)
+    { return up[i] > lo[i] ? 0.5 * (up[i] - lo[i]) : 1.; };
     for (size_t e = 0; e < E; ++e)
     {
       size_t const i = e % nprv;
@@ -1641,7 +1737,8 @@ KANFit<T>::_initial_grid(std::vector<double> const& xlower, std::vector<double> 
       {
         a[e * R + r] = sa ? sa * rnd.normal() / hw(i) : 0.;
         w[e * R + r] = 1.;
-        b[e * R + r] = 0. - (lo[i] + (up[i] - lo[i]) * double(r + 1) / double(R + 1));
+        b[e * R + r] =
+            0. - (lo[i] + (up[i] - lo[i]) * double(r + 1) / double(R + 1));
       }
     }
     if (l + 1 == _layers.size()) break;
@@ -1653,7 +1750,8 @@ KANFit<T>::_initial_grid(std::vector<double> const& xlower, std::vector<double> 
       {
         double const u = U[k * nprv + e % nprv];
         double f       = c[e] + v[e] * u;
-        for (size_t r = 0; r < R; ++r) f += a[e * R + r] * std::max(u + b[e * R + r], 0.);
+        for (size_t r = 0; r < R; ++r)
+          f += a[e * R + r] * std::max(u + b[e * R + r], 0.);
         Y[k * nnod + e / nprv] += f;
       }
     U.swap(Y);
@@ -1689,7 +1787,9 @@ KANFit<T>::_initial_knot(unsigned long long const seed) const
         // The parameter that gives the value, kept within [-1,1]
         y = std::min(std::max(y, -1.), 1.);
         p[e * (R + 2) + k] =
-            (options.SQUASH == Options::TANH ? std::atanh(std::min(std::max(y, -0.999), 0.999)) : y);
+            (options.SQUASH == Options::TANH
+                 ? std::atanh(std::min(std::max(y, -0.999), 0.999))
+                 : y);
       }
     }
   }

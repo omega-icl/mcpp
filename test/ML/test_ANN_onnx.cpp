@@ -65,7 +65,7 @@ main()
                                 name.find("matmul") != std::string::npos
                             ? 1e-12
                             : 2e-6);
-    double err = 0.;
+    double err       = 0.;
     for (size_t k = 0; k < nout; ++k)
       err = std::max(err, std::fabs(v[k] - y[k]) / (1. + std::fabs(y[k])));
     std::ostringstream os;
@@ -75,8 +75,9 @@ main()
 
   std::cout << "\nModels refused\n";
   for (std::string const name :
-       {"onnx_bad_leakyrelu.onnx", "onnx_bad_skip.onnx", "onnx_bad_twoinputs.onnx",
-        "onnx_bad_size.onnx", "onnx_bad_external.onnx", "onnx_bad_truncated.onnx",
+       {"onnx_bad_leakyrelu.onnx", "onnx_bad_skip.onnx",
+        "onnx_bad_twoinputs.onnx", "onnx_bad_size.onnx",
+        "onnx_bad_external.onnx", "onnx_bad_truncated.onnx",
         "onnx_missing.onnx"})
   {
     mc::NETIO::t_Data data;
@@ -89,17 +90,19 @@ main()
   mc::ANN<I> ann2;
   ann2.read_data("onnx_torch_tanh.onnx");
   size_t const uid = ann2.uid();
-  check(!ann2.read_data("onnx_bad_skip.onnx") && ann2.uid() == uid && ann2.nin() == 3,
+  check(!ann2.read_data("onnx_bad_skip.onnx") && ann2.uid() == uid &&
+            ann2.nin() == 3,
         "a refused file leaves the network as it was");
 
   // The network of an ONNX file has no Torch Module: EVALTORCH has no effect
   ann2.options.EVALTORCH = true;
-  std::vector<double> x = {0.1, -0.2, 0.3}, y1(2), y2(2);
+  std::vector<double> x  = {0.1, -0.2, 0.3}, y1(2), y2(2);
   ann2.eval(x.data(), y1.data());
   ann2.options.EVALTORCH = false;
   ann2.eval(x.data(), y2.data());
   check(y1 == y2, "no Torch Module with an ONNX file: EVALTORCH has no effect");
 
-  std::cout << "\n=== Results: " << npass << "/" << npass + nfail << " passed ===\n";
+  std::cout << "\n=== Results: " << npass << "/" << npass + nfail
+            << " passed ===\n";
   return nfail ? 1 : 0;
 }

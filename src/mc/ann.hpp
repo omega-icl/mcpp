@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <type_traits>
 #if defined(MC__USE_TORCH)
-  #include <torch/script.h>  // One-stop header for TorchScript
+#include <torch/script.h>    // One-stop header for TorchScript
                              // #include <ATen/cuda/CUDAContext.h>
-  #include <torch/autograd.h>  // torch::autograd::grad, forward-mode AD
+#include <torch/autograd.h>  // torch::autograd::grad, forward-mode AD
 #endif
 
 #include "ffextern.hpp"
@@ -67,7 +67,8 @@ class ANN
   //! by read_data. False, with the ANN unchanged and the reason in <a>msg</a>
   //! if given, where the dictionary holds anything else
   //! (a template only so that set_data({}) remains a call with layers)
-  template <typename DICT, typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  template <typename DICT, typename = typename std::enable_if<
+                               std::is_same<DICT, NETIO::Dict>::value>::type>
   bool
   set_data(DICT const& dict, std::string* msg = nullptr)
   {
@@ -361,10 +362,10 @@ class ANN
   _check(torch::Tensor const& t, size_t const n)
   {
     if (!t.defined() || (size_t)t.numel() != n)
-      throw std::runtime_error(
-          "ANN: Torch Module returns " +
-          std::to_string(t.defined() ? t.numel() : 0) + " values where " +
-          std::to_string(n) + " are expected\n");
+      throw std::runtime_error("ANN: Torch Module returns " +
+                               std::to_string(t.defined() ? t.numel() : 0) +
+                               " values where " + std::to_string(n) +
+                               " are expected\n");
   }
 
   //! @brief Copy the n elements of a Torch tensor into an array of doubles
@@ -494,8 +495,7 @@ class ANN
         // One forward pass on as many copies of the inputs as there are
         // outputs, and one backward pass from the sum of output i of copy i:
         // the gradient in copy i is the gradient of output i
-        torch::Tensor tensin =
-            _tensor(valin, _nin).repeat({(int64_t)_nout, 1});
+        torch::Tensor tensin = _tensor(valin, _nin).repeat({(int64_t)_nout, 1});
         tensin.set_requires_grad(true);
         torch::Tensor tensout = _module.forward({tensin}).toTensor();
         _check(tensout, _nout * _nout);
@@ -650,12 +650,12 @@ class ANN
       _check(tensout, _nout);
       tensout = tensout.view({-1});
       if (valout) _copy(tensout, _nout, valout);
-      torch::Tensor v = torch::zeros({(int64_t)_nout},
-                                     torch::TensorOptions().dtype(_dtype));
+      torch::Tensor v =
+          torch::zeros({(int64_t)_nout}, torch::TensorOptions().dtype(_dtype));
       v.set_requires_grad(true);
-      torch::Tensor const adj = torch::autograd::grad(
-          {tensout}, {tensin}, {v}, /*retain_graph=*/true,
-          /*create_graph=*/true)[0];
+      torch::Tensor const adj =
+          torch::autograd::grad({tensout}, {tensin}, {v}, /*retain_graph=*/true,
+                                /*create_graph=*/true)[0];
       _copy(torch::autograd::grad({adj}, {v}, {_tensor(dirin, _nin)})[0], _nout,
             tanout);
       return;
@@ -688,9 +688,9 @@ class ANN
       _check(tensout, _nout);
       tensout = tensout.view({-1});
       if (valout) _copy(tensout, _nout, valout);
-      _copy(torch::autograd::grad({tensout}, {tensin},
-                                  {_tensor(wout, _nout)})[0],
-            _nin, adjin);
+      _copy(
+          torch::autograd::grad({tensout}, {tensin}, {_tensor(wout, _nout)})[0],
+          _nin, adjin);
       return;
     }
 #endif
@@ -901,7 +901,7 @@ ANN<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
 {
   std::string why;
   NETIO::t_Data data = dict.ann;
-  bool ok = (dict.type == "ANNmodel");
+  bool ok            = (dict.type == "ANNmodel");
   if (!ok)
     why = "model of type '" + dict.type + "' where ANNmodel is expected";
   else if (!(ok = NETIO::fold_scaling(data, dict, why)))
@@ -926,7 +926,8 @@ inline bool
 ANN<T>::read_data(std::string const& filename, bool const disp)
 {
   bool const onnx = NETIO::is_onnx(filename);
-  if (!onnx && !NETIO::is_torch_dict(filename)) return _read_torch(filename, disp);
+  if (!onnx && !NETIO::is_torch_dict(filename))
+    return _read_torch(filename, disp);
 
   // The network of an ONNX file or of a dictionary of torch.save, without Torch Module
   NETIO::t_Data data;
@@ -947,11 +948,13 @@ ANN<T>::read_data(std::string const& filename, bool const disp)
     NETIO::Dict dict;
     if (!NETIO::read_dict(filename, dict, msg) || !set_data(dict, &msg))
     {
-      if (disp) std::cerr << "Error reading " << filename << ": " << msg << "\n";
+      if (disp)
+        std::cerr << "Error reading " << filename << ": " << msg << "\n";
       return false;
     }
     if (disp)
-      std::cout << "Network read from " << filename << ": " << dict.ann.size() << " dense layers\n";
+      std::cout << "Network read from " << filename << ": " << dict.ann.size()
+                << " dense layers\n";
     return true;
   }
   if (!set_data(data)) return false;
@@ -1391,7 +1394,7 @@ ANN<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
   for (size_t l = 0; l < nlay; ++l)
   {
     auto const& [layer, activ] = _data[l];
-    size_t const nneu = layer.size();
+    size_t const nneu          = layer.size();
     wkval.swap(wkvalprv);
     wktan.swap(wktanprv);
     wkval.resize(nneu);
@@ -1454,7 +1457,7 @@ ANN<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
   for (size_t l = 0; l < nlay; ++l)
   {
     auto const& [layer, activ] = _data[l];
-    size_t const nneu = layer.size();
+    size_t const nneu          = layer.size();
     wkval[l].resize(nneu);
     wkder[l].resize(nneu);
     for (size_t i = 0; i < nneu; ++i)
@@ -1532,7 +1535,7 @@ ANN<T>::_jacrev(double const* valin, double* gradout, double* valout) const
   for (size_t l = 0; l < nlay; ++l)
   {
     auto const& [layer, activ] = _data[l];
-    size_t const nneu = layer.size();
+    size_t const nneu          = layer.size();
     wkval[l].resize(nneu);
     wkder[l].resize(nneu);
     double const* prv = (l ? wkval[l - 1].data() : valin);
@@ -1600,8 +1603,8 @@ ANN<T>::_jacfwd(double const* valin, double* gradout, double* valout) const
     double const* prv = (l ? wkprv.data() : valin);
     for (size_t i = 0; i < nneu; ++i)
     {
-      double val  = layer[i][0];  // bias term
-      double* tan = wktan.data() + i * _nin;
+      double val           = layer[i][0];  // bias term
+      double* tan          = wktan.data() + i * _nin;
       double const* weight = layer[i].data() + 1;
       for (size_t j = 0; j < nprv; ++j)
       {

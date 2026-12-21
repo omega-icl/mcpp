@@ -205,8 +205,8 @@ the model.
 )doc")
       .def(
           "min", [](PWLSM& self, PWLSV& var, double const& minval)
-          { return self.min(var, minval); }, py::arg("var"),
-          py::arg("minval"), R"doc(
+          { return self.min(var, minval); }, py::arg("var"), py::arg("minval"),
+          R"doc(
 Intersect a superposition relaxation with the lower bound `minval`.
 
 Cuts the relaxation stored in `var` off from below at level `minval`,
@@ -222,8 +222,8 @@ minval : float
 )doc")
       .def(
           "max", [](PWLSM& self, PWLSV& var, double const& maxval)
-          { return self.max(var, maxval); }, py::arg("var"),
-          py::arg("maxval"), R"doc(
+          { return self.max(var, maxval); }, py::arg("var"), py::arg("maxval"),
+          R"doc(
 Intersect a superposition relaxation with the upper bound `maxval`.
 
 Cuts the relaxation stored in `var` off from above at level `maxval`,
@@ -239,7 +239,8 @@ maxval : float
 )doc")
       .def(
           "uref", [](PWLSM& self, PWLSV& var, double const& lbd)
-          { return self.uref(var, lbd); }, py::arg("var"), py::arg("lbd"), R"doc(
+          { return self.uref(var, lbd); }, py::arg("var"), py::arg("lbd"),
+          R"doc(
 Refine the superposition underestimator with a natural lower bound.
 
 Tightens the underestimator of `var` so that it is consistent with the
@@ -312,8 +313,7 @@ is True.
       .def_readwrite("DISPLAY_DIGITS", &PWLSM::Options::DISPLAY_DIGITS, R"doc(
 Number of significant digits used when printing a variable. Default is 5.
 )doc")
-      .def(
-          "reset", [](PWLSM::Options& self) { return self.reset(); }, R"doc(
+      .def("reset", [](PWLSM::Options& self) { return self.reset(); }, R"doc(
 Reset all options to their default values.
 )doc");
 
@@ -838,10 +838,9 @@ f : PWLU
     The function, with breakpoints at ``-b[r] / w[r]``.
 )doc")
       .def(
-          "val",
-          [](PWLU const& self, double const& x, bool const extend)
-          { return self.val(x, extend); },
-          py::arg("x"), py::arg("extend") = false, R"doc(
+          "val", [](PWLU const& self, double const& x, bool const extend)
+          { return self.val(x, extend); }, py::arg("x"),
+          py::arg("extend") = false, R"doc(
 Evaluate the function at abscissa x.
 
 Parameters
@@ -858,8 +857,8 @@ y : float
     Function value at x.
 )doc")
       .def(
-          "slope", [](PWLU const& self, double const& x) { return self.slope(x); },
-          py::arg("x"), R"doc(
+          "slope", [](PWLU const& self, double const& x)
+          { return self.slope(x); }, py::arg("x"), R"doc(
 Slope of the function at abscissa x -- its right derivative at a
 breakpoint -- the function being extended beyond its range by its end
 segments.
@@ -1086,9 +1085,8 @@ est : PWLU
     The updated estimator (the object itself is modified in place).
 )doc")
       .def(
-          "clean",
-          [](PWLU& self, bool const under) { return self.clean(under); },
-          py::arg("under"), R"doc(
+          "clean", [](PWLU& self, bool const under)
+          { return self.clean(under); }, py::arg("under"), R"doc(
 Remove partition segments narrower than the breakpoint tolerances.
 
 Segments with width below ``options.BKPTATOL`` / ``options.BKPTRTOL``
@@ -1107,9 +1105,8 @@ est : PWLU
     The updated estimator (the object itself is modified in place).
 )doc")
       .def(
-          "merge",
-          [](PWLU& self, bool const under) { return self.merge(under); },
-          py::arg("under"), R"doc(
+          "merge", [](PWLU& self, bool const under)
+          { return self.merge(under); }, py::arg("under"), R"doc(
 Merge adjacent partition segments with identical slope.
 
 Slopes equal within the tolerances ``options.BKPTATOL`` /
@@ -1129,7 +1126,8 @@ est : PWLU
 )doc")
       .def(
           "reduce", [](PWLU& self, bool const under, size_t const nseg)
-          { return self.reduce(under, nseg); }, py::arg("under"), py::arg("nseg"),
+          { return self.reduce(under, nseg); }, py::arg("under"),
+          py::arg("nseg"),
           R"doc(
 Reduce the partition to at most `nseg` segments by successive relaxation.
 
@@ -1174,8 +1172,7 @@ whenever the number of segments exceeds the target by this threshold.
 Number of significant digits used when printing an estimator. Default
 is 5.
 )doc")
-      .def(
-          "reset", [](PWLU::Options& self) { return self.reset(); }, R"doc(
+      .def("reset", [](PWLU::Options& self) { return self.reset(); }, R"doc(
 Reset all options to their default values.
 )doc");
 
@@ -1275,8 +1272,8 @@ the model.
 )doc")
       .def(
           "min", [](PWCSM& self, PWCSV& var, double const& minval)
-          { return self.min(var, minval); }, py::arg("var"),
-          py::arg("minval"), R"doc(
+          { return self.min(var, minval); }, py::arg("var"), py::arg("minval"),
+          R"doc(
 Intersect a superposition relaxation with the lower bound `minval`.
 
 Cuts the relaxation stored in `var` off from below at level `minval`.
@@ -1291,8 +1288,8 @@ minval : float
 )doc")
       .def(
           "max", [](PWCSM& self, PWCSV& var, double const& maxval)
-          { return self.max(var, maxval); }, py::arg("var"),
-          py::arg("maxval"), R"doc(
+          { return self.max(var, maxval); }, py::arg("var"), py::arg("maxval"),
+          R"doc(
 Intersect a superposition relaxation with the upper bound `maxval`.
 
 Cuts the relaxation stored in `var` off from above at level `maxval`.
@@ -1307,7 +1304,8 @@ maxval : float
 )doc")
       .def(
           "uref", [](PWCSM& self, PWCSV& var, double const& lbd)
-          { return self.uref(var, lbd); }, py::arg("var"), py::arg("lbd"), R"doc(
+          { return self.uref(var, lbd); }, py::arg("var"), py::arg("lbd"),
+          R"doc(
 Refine the superposition underestimator with a natural lower bound.
 
 Tightens the underestimator of `var` so that it is consistent with the
@@ -1380,8 +1378,7 @@ is True.
       .def_readwrite("DISPLAY_DIGITS", &PWCSM::Options::DISPLAY_DIGITS, R"doc(
 Number of significant digits used when printing a variable. Default is 5.
 )doc")
-      .def(
-          "reset", [](PWCSM::Options& self) { return self.reset(); }, R"doc(
+      .def("reset", [](PWCSM::Options& self) { return self.reset(); }, R"doc(
 Reset all options to their default values.
 )doc");
 
@@ -2029,8 +2026,7 @@ Relative tolerance for managing breakpoints. Default is
 Number of significant digits used when printing an estimator. Default
 is 5.
 )doc")
-      .def(
-          "reset", [](PWCU::Options& self) { return self.reset(); }, R"doc(
+      .def("reset", [](PWCU::Options& self) { return self.reset(); }, R"doc(
 Reset all options to their default values.
 )doc");
 }

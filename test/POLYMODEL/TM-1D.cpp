@@ -1,4 +1,4 @@
-#define TEST_EXP     // <-- select test function here
+#define TEST_EXP      // <-- select test function here
 const int NTE = 4;    // <-- select Taylor expansion order here
 const int NX  = 500;  // <-- select X discretization here
 #define SAVE_RESULTS  // <-- specify whether to save results to file

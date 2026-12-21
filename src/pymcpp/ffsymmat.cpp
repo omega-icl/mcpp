@@ -50,8 +50,12 @@ std::vector<mc::FFVar>
 symmat_entries(py::sequence const& A, bool const lower, std::string const& who)
 {
   auto entry = [](py::handle const& h)
-  { return py::isinstance<mc::FFVar>(h) ? h.cast<mc::FFVar>() : mc::FFVar(h.cast<double>()); };
-  bool const nested = py::len(A) && py::isinstance<py::sequence>(A[0]) && !py::isinstance<py::str>(A[0]) &&
+  {
+    return py::isinstance<mc::FFVar>(h) ? h.cast<mc::FFVar>()
+                                        : mc::FFVar(h.cast<double>());
+  };
+  bool const nested = py::len(A) && py::isinstance<py::sequence>(A[0]) &&
+                      !py::isinstance<py::str>(A[0]) &&
                       !py::isinstance<mc::FFVar>(A[0]);
   std::vector<mc::FFVar> v;
   if (nested)
@@ -62,7 +66,9 @@ symmat_entries(py::sequence const& A, bool const lower, std::string const& who)
     {
       rows.push_back(row.cast<py::sequence>());
       if (py::len(rows.back()) != n)
-        throw std::invalid_argument(who + ".__call__: the matrix must be square (n lists of n entries)");
+        throw std::invalid_argument(
+            who +
+            ".__call__: the matrix must be square (n lists of n entries)");
     }
     v.resize(n * (n + 1) / 2);
     for (size_t i = 0; i < n; ++i)
@@ -72,14 +78,16 @@ symmat_entries(py::sequence const& A, bool const lower, std::string const& who)
         bool sym;
         if (py::isinstance<mc::FFVar>(aij) && py::isinstance<mc::FFVar>(aji))
           sym = aij.cast<mc::FFVar>() == aji.cast<mc::FFVar>();
-        else if (!py::isinstance<mc::FFVar>(aij) && !py::isinstance<mc::FFVar>(aji))
+        else if (!py::isinstance<mc::FFVar>(aij) &&
+                 !py::isinstance<mc::FFVar>(aji))
           sym = aij.cast<double>() == aji.cast<double>();
         else
           sym = false;
         if (!sym)
-          throw std::invalid_argument(who + ".__call__: the matrix must be symmetric: entries (" + std::to_string(i) +
-                                      "," + std::to_string(j) + ") and (" + std::to_string(j) + "," +
-                                      std::to_string(i) + ") differ");
+          throw std::invalid_argument(
+              who + ".__call__: the matrix must be symmetric: entries (" +
+              std::to_string(i) + "," + std::to_string(j) + ") and (" +
+              std::to_string(j) + "," + std::to_string(i) + ") differ");
         v[mc::SymMat::pos(n, i, j)] = entry(aij);
       }
     if (!n) throw std::invalid_argument(who + ".__call__: empty matrix");
@@ -88,13 +96,16 @@ symmat_entries(py::sequence const& A, bool const lower, std::string const& who)
   size_t const m = py::len(A);
   size_t const n = mc::SymMat::size(m);
   if (!n)
-    throw std::invalid_argument(who + ".__call__: a flat list must have the n(n+1)/2 entries of a triangle, row by row");
+    throw std::invalid_argument(who +
+                                ".__call__: a flat list must have the n(n+1)/2 "
+                                "entries of a triangle, row by row");
   std::vector<mc::FFVar> t;
   for (auto const& e : A) t.push_back(entry(e));
   if (!lower) return t;
   v.resize(m);
   for (size_t i = 0; i < n; ++i)
-    for (size_t j = i; j < n; ++j) v[mc::SymMat::pos(n, i, j)] = t[mc::SymMat::pos_lower(j, i)];
+    for (size_t j = i; j < n; ++j)
+      v[mc::SymMat::pos(n, i, j)] = t[mc::SymMat::pos_lower(j, i)];
   return v;
 }
 
@@ -102,7 +113,8 @@ symmat_entries(py::sequence const& A, bool const lower, std::string const& who)
 // options
 template <typename OP>
 void
-bind_symmat(py::module_& m, char const* name, char const* doc, char const* optdoc)
+bind_symmat(py::module_& m, char const* name, char const* doc,
+            char const* optdoc)
 {
   typedef typename OP::Options OPT;
   typedef typename OPT::RELAX_TYPE RELAX;
@@ -111,8 +123,7 @@ bind_symmat(py::module_& m, char const* name, char const* doc, char const* optdo
 
   py::class_<OPT, std::shared_ptr<OPT>> pyOpt(pyOp, "Options", optdoc);
 
-  pyOp
-      .def(py::init<>(), R"doc(
+  pyOp.def(py::init<>(), R"doc(
 Construct an unattached operation.
 
 Call the resulting object with a symmetric matrix of DAG variables to insert
@@ -126,8 +137,8 @@ Copy constructor.
           // a copy of the dependent: a reference into the DAG would outlive the DAG in Python, and a later
           // object at its address would be taken for it (pybind11 looks up the registered instances first)
           [name](OP& self, py::sequence const& A, bool const lower) -> mc::FFVar
-          { return self(symmat_entries(A, lower, name)); },
-          py::arg("A"), py::arg("lower") = false, R"doc(
+          { return self(symmat_entries(A, lower, name)); }, py::arg("A"),
+          py::arg("lower") = false, R"doc(
 Insert the function of the symmetric matrix `A` into the DAG of its
 entries.
 
@@ -191,9 +202,11 @@ bool: Whether the object has inserted an operation in a DAG.
 )doc");
 
   // the enumeration of the relaxation strategies, registered with FFDet.Options
-  py::object const relax_type = m.attr("FFDet").attr("Options").attr("RELAX_TYPE");
+  py::object const relax_type =
+      m.attr("FFDet").attr("Options").attr("RELAX_TYPE");
   pyOpt.attr("RELAX_TYPE") = relax_type;
-  for (char const* e : {"INT", "AUX", "MC", "SB", "SCM", "PWCS", "PWLS"}) pyOpt.attr(e) = relax_type.attr(e);
+  for (char const* e : {"INT", "AUX", "MC", "SB", "SCM", "PWCS", "PWLS"})
+    pyOpt.attr(e) = relax_type.attr(e);
 
   pyOpt
       .def(py::init<>(), R"doc(
@@ -221,7 +234,9 @@ Reset all options to their default values.
               for (auto item : val) self.RELAX.insert(item.cast<RELAX>());
               return;
             }
-            throw py::type_error("Cannot assign to RELAX: Expected RELAX_FFDET or iterable of RELAX_TYPE enums");
+            throw py::type_error(
+                "Cannot assign to RELAX: Expected RELAX_FFDET or iterable of "
+                "RELAX_TYPE enums");
           },
           R"doc(
 RELAX_FFDET: Relaxation strategies applied when building polyhedral cuts for
@@ -317,7 +332,6 @@ assigned. Default is {MC, SB}.
                      "with adaptive piecewise-linear univariate estimators.");
 }
 }  // namespace
-
 
 void
 mc_ffsymmat(py::module_& m)
@@ -465,7 +479,7 @@ Examples
 >>> round(DAG.eval([E], X, [2.0, 2.0])[0], 12)
 3.0
 )doc",
-                              R"doc(
+                               R"doc(
 Options of an FFEigMax operation: those of the eigenvalue (``CENTRED``,
 ``MAXHERTZ``, ``REVAL``, ``TANGENT``, ``ADJOINT``) and those of its
 relaxations. The field ``RELAX`` selects one or more relaxation strategies
@@ -510,7 +524,7 @@ Examples
 >>> round(DAG.eval([E], X, [2.0, 2.0])[0], 12)
 1.0
 )doc",
-                              R"doc(
+                               R"doc(
 Options of an FFEigMin operation: those of the eigenvalue (``CENTRED``,
 ``MAXHERTZ``, ``REVAL``, ``TANGENT``, ``ADJOINT``) and those of its
 relaxations. The field ``RELAX`` selects one or more relaxation strategies

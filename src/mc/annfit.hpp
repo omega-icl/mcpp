@@ -22,7 +22,6 @@
 #include "interval.hpp"
 #include "netio.hpp"
 
-
 namespace mc
 {
 
@@ -124,10 +123,12 @@ class ANNFit
     //! the number of inputs of a layer and m its number of neurons
     enum INIT_TYPE
     {
-      TORCH = 0,  //!< Weights and biases uniform in +/-1/sqrt(n), as torch.nn.Linear
-      GLOROT,     //!< Weights uniform in +/-sqrt(6/(n+m)), biases at zero (Glorot and Bengio)
-      HE,         //!< Weights normal with variance 2/n, biases at zero (He et al.)
-      ZERO        //!< Weights and biases at zero
+      TORCH = 0,  //!< Weights and biases uniform in +/-1/sqrt(n), as
+                  //!< torch.nn.Linear
+      GLOROT,  //!< Weights uniform in +/-sqrt(6/(n+m)), biases at zero (Glorot
+               //!< and Bengio)
+      HE,      //!< Weights normal with variance 2/n, biases at zero (He et al.)
+      ZERO     //!< Weights and biases at zero
     };
 
     //! @brief Whether to evaluate the network and its derivatives in
@@ -254,10 +255,10 @@ class ANNFit
   _copy(torch::Tensor const& t, size_t const n, double* val)
   {
     if (!t.defined() || (size_t)t.numel() != n)
-      throw std::runtime_error(
-          "ANNFit: Torch Module returns " +
-          std::to_string(t.defined() ? t.numel() : 0) + " values where " +
-          std::to_string(n) + " are expected\n");
+      throw std::runtime_error("ANNFit: Torch Module returns " +
+                               std::to_string(t.defined() ? t.numel() : 0) +
+                               " values where " + std::to_string(n) +
+                               " are expected\n");
     torch::Tensor const td =
         t.detach().to(torch::kCPU, torch::kFloat64).contiguous();
     std::copy(td.data_ptr<double>(), td.data_ptr<double>() + n, val);
@@ -525,8 +526,8 @@ class ANNFit
   //! of the first and last layers. False, with the ANNFit unchanged and the
   //! reason in <a>msg</a> if given, where the dictionary holds anything else
   //! (a template only so that set_data({}) remains a call with layers)
-  template <typename DICT,
-            typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  template <typename DICT, typename = typename std::enable_if<
+                               std::is_same<DICT, NETIO::Dict>::value>::type>
   bool
   set_data(DICT const& dict, std::string* msg = nullptr)
   {
@@ -558,14 +559,16 @@ class ANNFit
     for (auto const& lay : _layers)
     {
       size_t const nneu = lay.first;
-      double const bnd  = options.INIT == Options::GLOROT ? std::sqrt(6. / double(nprv + nneu))
-                          : options.INIT == Options::HE   ? std::sqrt(2. / double(nprv))
-                                                          : 1. / std::sqrt(double(nprv));
+      double const bnd =
+          options.INIT == Options::GLOROT ? std::sqrt(6. / double(nprv + nneu))
+          : options.INIT == Options::HE   ? std::sqrt(2. / double(nprv))
+                                          : 1. / std::sqrt(double(nprv));
       for (size_t j = 0; j < nneu; ++j)
       {
         *w++ = options.INIT == Options::TORCH ? rnd.uniform(-bnd, bnd) : 0.;
         for (size_t i = 0; i < nprv; ++i)
-          *w++ = options.INIT == Options::HE ? bnd * rnd.normal() : rnd.uniform(-bnd, bnd);
+          *w++ = options.INIT == Options::HE ? bnd * rnd.normal()
+                                             : rnd.uniform(-bnd, bnd);
       }
       nprv = nneu;
     }
@@ -722,7 +725,8 @@ class ANNFit
 
   //! @brief ANNFit Jacobian: gradout (size nout*nvar, row-major) at the
   //! operands valin (size nvar), and the outputs valout if not null
-  void grad(double const* valin, double* gradout, double* const valout = nullptr);
+  void grad(double const* valin, double* gradout,
+            double* const valout = nullptr);
   template <typename U>
   void
   grad(U const* valin, U* gradout, U* const valout = nullptr)
@@ -762,10 +766,10 @@ class ANNFit
   reval(T* valin, T* valout)
   {
     _set_dag();
-    int const flag = _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(),
-                                 valout, _varin.size(), _varin.data(), valin,
-                                 options.CPINF * T(-1, 1), options.CPMAX,
-                                 options.CPTHRES);
+    int const flag =
+        _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(), valout,
+                    _varin.size(), _varin.data(), valin,
+                    options.CPINF * T(-1, 1), options.CPMAX, options.CPTHRES);
     return flag >= 0;
   }
 };
@@ -799,10 +803,12 @@ ANNFit<T>::_set_layers(NETIO::t_Data const& dat, std::string* msg)
   for (auto const& [layer, activ] : dat)
   {
     layers.push_back(std::make_pair(layer.size(), activ));
-    for (auto const& neuron : layer) wei.insert(wei.end(), neuron.begin(), neuron.end());
+    for (auto const& neuron : layer)
+      wei.insert(wei.end(), neuron.begin(), neuron.end());
   }
   ANNFit<T> reg;
-  if (!NETIO::check(dat, why) || !reg.set_structure(dat[0].first[0].size() - 1, layers) ||
+  if (!NETIO::check(dat, why) ||
+      !reg.set_structure(dat[0].first[0].size() - 1, layers) ||
       wei.size() != reg.nwei())
   {
     if (msg) *msg = "inconsistent layers" + (why.empty() ? why : ": " + why);
@@ -832,7 +838,8 @@ ANNFit<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
   NETIO::t_Data dat = dict.ann;
   if (dict.type != "ANNmodel")
   {
-    if (msg) *msg = "model of type '" + dict.type + "' where ANNmodel is expected";
+    if (msg)
+      *msg = "model of type '" + dict.type + "' where ANNmodel is expected";
     return false;
   }
   if (!NETIO::fold_scaling(dat, dict, why))
@@ -857,13 +864,15 @@ ANNFit<T>::read_data(std::string const& filename, bool const disp)
     NETIO::Dict dict;
     if (!NETIO::read_dict(filename, dict, msg) || !_set_dict(dict, &msg))
     {
-      if (disp) std::cerr << "ANNFit::read_data: " << filename << ": " << msg << std::endl;
+      if (disp)
+        std::cerr << "ANNFit::read_data: " << filename << ": " << msg
+                  << std::endl;
       return false;
     }
     if (disp)
-      std::cout << "Network read from " << filename << ": " << _nin << " inputs, "
-                << _layers.size() << " layers, " << _nout << " outputs, " << _nwei
-                << " weights\n";
+      std::cout << "Network read from " << filename << ": " << _nin
+                << " inputs, " << _layers.size() << " layers, " << _nout
+                << " outputs, " << _nwei << " weights\n";
     return true;
   }
 #if defined(MC__USE_TORCH)
@@ -918,7 +927,8 @@ ANNFit<T>::read_data(std::string const& filename, bool const disp)
   for (auto const& [layer, activ] : dat)
   {
     layers.push_back(std::make_pair(layer.size(), activ));
-    for (auto const& neuron : layer) wei.insert(wei.end(), neuron.begin(), neuron.end());
+    for (auto const& neuron : layer)
+      wei.insert(wei.end(), neuron.begin(), neuron.end());
   }
   ANNFit<T> reg;
   reg.options           = options;
@@ -943,12 +953,14 @@ ANNFit<T>::read_data(std::string const& filename, bool const disp)
       torch::NoGradGuard nograd;
       for (size_t k = 0; k < 2; ++k)
       {
-        for (size_t i = 0; i < nin; ++i) valin[i] = (k ? 0.5 * std::cos(i + 1.) : 0.);
+        for (size_t i = 0; i < nin; ++i)
+          valin[i] = (k ? 0.5 * std::cos(i + 1.) : 0.);
         reg.eval(valin.data(), refout.data());
         _copy(module.forward({_tensor(valin.data(), nin)}).toTensor(), nout,
               valout.data());
         for (size_t j = 0; j < nout; ++j)
-          if (!(std::fabs(valout[j] - refout[j]) <= 1e-8 * (1. + std::fabs(refout[j]))))
+          if (!(std::fabs(valout[j] - refout[j]) <=
+                1e-8 * (1. + std::fabs(refout[j]))))
           {
             if (disp)
               std::cerr << "Module does not evaluate as its 'net' submodule: "
@@ -959,7 +971,8 @@ ANNFit<T>::read_data(std::string const& filename, bool const disp)
     }
     catch (std::exception const& e)
     {
-      if (disp) std::cerr << "Error evaluating Torch Module: " << e.what() << "\n";
+      if (disp)
+        std::cerr << "Error evaluating Torch Module: " << e.what() << "\n";
       return false;
     }
   }
@@ -998,8 +1011,8 @@ ANNFit<T>::_set_dag()
   _update = false;
   if (!_nin || !_nout) return;
 
-  _dag = new FFGraph;
-  _varin = _dag->add_vars(_nin, "X");
+  _dag                       = new FFGraph;
+  _varin                     = _dag->add_vars(_nin, "X");
   std::vector<FFVar> const W = _dag->add_vars(_nwei, "W");
   _varin.insert(_varin.end(), W.begin(), W.end());
 
@@ -1028,7 +1041,8 @@ ANNFit<T>::_set_dag()
           val = tanh(val);
           break;
         case SIGMOID:
-          val = (options.SIG2EXP ? 1. / (exp(-val) + 1.) : tanh(val * 0.5) * 0.5 + 0.5);
+          val = (options.SIG2EXP ? 1. / (exp(-val) + 1.)
+                                 : tanh(val * 0.5) * 0.5 + 0.5);
           break;
       }
       cur[i] = val;
@@ -1272,7 +1286,8 @@ ANNFit<T>::_jacrev(U const* valin, U* gradout, U* valout) const
     ncur = nprv;
   }
   for (size_t k = 0; k < _nout; ++k)
-    for (size_t i = 0; i < _nin; ++i) gradout[k * nvar + i] = wkadj[k * _nin + i];
+    for (size_t i = 0; i < _nin; ++i)
+      gradout[k * nvar + i] = wkadj[k * _nin + i];
   if constexpr (!std::is_arithmetic<U>::value)
   {
     wkval.clear();
@@ -1412,14 +1427,16 @@ ANNFit<T>::_slot() const
       slot->param.push_back(bias);
     }
     if (slot->lin.size() != _layers.size())
-      throw std::runtime_error("ANNFit: Torch Module does not match the structure\n");
+      throw std::runtime_error(
+          "ANNFit: Torch Module does not match the structure\n");
   }
   return *slot;
 }
 
 template <typename T>
 inline void
-ANNFit<T>::_torch_load(TorchSlot& slot, double const* wei, bool const grad) const
+ANNFit<T>::_torch_load(TorchSlot& slot, double const* wei,
+                       bool const grad) const
 {
   torch::NoGradGuard nograd;
   static thread_local std::vector<double> wkW, wkB;
@@ -1436,8 +1453,9 @@ ANNFit<T>::_torch_load(TorchSlot& slot, double const* wei, bool const grad) cons
       std::copy(w + 1, w + 1 + nprv, wkW.data() + i * nprv);
     }
     auto& [weight, bias] = slot.lin[l];
-    weight.copy_(torch::from_blob(wkW.data(), {(int64_t)nneu, (int64_t)nprv},
-                                  torch::TensorOptions().dtype(torch::kFloat64)));
+    weight.copy_(
+        torch::from_blob(wkW.data(), {(int64_t)nneu, (int64_t)nprv},
+                         torch::TensorOptions().dtype(torch::kFloat64)));
     bias.copy_(torch::from_blob(wkB.data(), {(int64_t)nneu},
                                 torch::TensorOptions().dtype(torch::kFloat64)));
     nprv = nneu;
@@ -1471,7 +1489,8 @@ ANNFit<T>::_torch_row(std::vector<torch::Tensor> const& g, double* row) const
   {
     v.assign(n, 0.);
     if (!t.defined()) return;  // unused: zero
-    torch::Tensor const td = t.detach().to(torch::kCPU, torch::kFloat64).contiguous();
+    torch::Tensor const td =
+        t.detach().to(torch::kCPU, torch::kFloat64).contiguous();
     std::copy(td.data_ptr<double>(), td.data_ptr<double>() + n, v.data());
   };
   static thread_local std::vector<double> gW, gB;

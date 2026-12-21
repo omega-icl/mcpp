@@ -1323,7 +1323,7 @@ class SupModel
       assert(
           !var._uest2.empty());  // domain violation should already be detected
       var._uest = var._uest2;    // overwrite primary underestimator with
-                               // secondary one to comply with domain definition
+          // secondary one to comply with domain definition
       var._lbd = var._lbd2;  // duplicate secondary underestimator bounds
     }
     if (domub.first && var.u(0) > domub.second)
@@ -5714,7 +5714,6 @@ SupVar<Summand> hull
 */
 }  // namespace mc
 
-
 #ifdef MC__USE_FADBAD
 
 #include "mcfadbad.hpp"
@@ -5905,8 +5904,7 @@ struct Op<mc::SupVar<Summand>>
 
 }  // end namespace fadbad
 
-#endif // MC__USE_FADBAD
-
+#endif  // MC__USE_FADBAD
 
 namespace mc
 {

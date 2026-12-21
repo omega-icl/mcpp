@@ -57,7 +57,8 @@ ffdet_entries(py::sequence const& A, size_t& n)
       v.push_back(mc::FFVar(h.cast<double>()));
   };
   bool const nested = py::len(A) && py::isinstance<py::sequence>(A[0]) &&
-                      !py::isinstance<py::str>(A[0]) && !py::isinstance<mc::FFVar>(A[0]);
+                      !py::isinstance<py::str>(A[0]) &&
+                      !py::isinstance<mc::FFVar>(A[0]);
   if (nested)
   {
     n = py::len(A);
@@ -65,7 +66,8 @@ ffdet_entries(py::sequence const& A, size_t& n)
     {
       py::sequence const r = row.cast<py::sequence>();
       if (py::len(r) != n)
-        throw std::invalid_argument("FFDet.__call__: the matrix must be square (n lists of n entries)");
+        throw std::invalid_argument(
+            "FFDet.__call__: the matrix must be square (n lists of n entries)");
       for (auto const& e : r) entry(e);
     }
   }
@@ -74,7 +76,8 @@ ffdet_entries(py::sequence const& A, size_t& n)
     size_t const nn = py::len(A);
     n = static_cast<size_t>(std::llround(std::sqrt(static_cast<double>(nn))));
     if (n * n != nn)
-      throw std::invalid_argument("FFDet.__call__: a flat list must have n*n entries, row by row");
+      throw std::invalid_argument(
+          "FFDet.__call__: a flat list must have n*n entries, row by row");
     for (auto const& e : A) entry(e);
   }
   if (!n) throw std::invalid_argument("FFDet.__call__: empty matrix");
@@ -144,7 +147,8 @@ Examples
 [3.0, 2.0]
 )doc");
 
-  py::class_<FFDET::Options, std::shared_ptr<FFDET::Options>> pyFFDetOptions(pyFFDet, "Options", R"doc(
+  py::class_<FFDET::Options, std::shared_ptr<FFDET::Options>> pyFFDetOptions(
+      pyFFDet, "Options", R"doc(
 Options of an FFDet operation: those of the determinant (``MEANVALUE``,
 ``MAXSIZE``, ``REVAL``, ``TANGENT``, ``ADJOINT``) and those of its
 relaxations. The field ``RELAX`` selects one or more relaxation strategies
@@ -171,7 +175,7 @@ Copy constructor.
           // object at its address would be taken for it (pybind11 looks up the registered instances first)
           [](FFDET& self, py::sequence const& A) -> mc::FFVar
           {
-            size_t n = 0;
+            size_t n                       = 0;
             std::vector<mc::FFVar> const v = ffdet_entries(A, n);
             return self(v);
           },
@@ -218,7 +222,8 @@ str: Name of this operation as displayed in the DAG.
            })
       .def_property(
           "options", [](FFDET& self) { return self.share_options(); },
-          [](FFDET& self, FFDET::Options const& opt) { self.home_options() = opt; }, R"doc(
+          [](FFDET& self, FFDET::Options const& opt)
+          { self.home_options() = opt; }, R"doc(
 FFDet.Options: Options of the determinant and of its relaxations.
 
 Before the first call, the options that the operations inserted through
@@ -237,7 +242,8 @@ bool: Whether the object has inserted an operation in a DAG.
   py::enum_<RELAX>(pyFFDetOptions, "RELAX_TYPE")
       .value("INT", RELAX::INT, "Interval bounds")
       .value("AUX", RELAX::AUX,
-             "Auxiliary variable polyhedral relaxation, through the expression tree of the operation: the Laplace "
+             "Auxiliary variable polyhedral relaxation, through the expression "
+             "tree of the operation: the Laplace "
              "expansion for FFDet, the LDL^T factorization for FFLogDet")
       .value("MC", RELAX::MC, "McCormick relaxation with interval bounds")
       .value("SB", RELAX::SB, "Spectral bounds")
@@ -259,7 +265,8 @@ tuple of RELAX_TYPE values.
 Construct an empty set of relaxation strategies.
 )doc")
       .def(
-          "add", [](std::set<RELAX>& s, RELAX const& k) { s.insert(k); }, py::arg("value"), R"doc(
+          "add", [](std::set<RELAX>& s, RELAX const& k) { s.insert(k); },
+          py::arg("value"), R"doc(
 Add a relaxation strategy to the set; no effect if already present.
 )doc")
       .def(
@@ -273,18 +280,22 @@ Add a relaxation strategy to the set; no effect if already present.
 Remove a relaxation strategy from the set; raises KeyError if absent.
 )doc")
       .def(
-          "discard", [](std::set<RELAX>& s, RELAX const& k) { s.erase(k); }, py::arg("value"), R"doc(
+          "discard", [](std::set<RELAX>& s, RELAX const& k) { s.erase(k); },
+          py::arg("value"), R"doc(
 Remove a relaxation strategy from the set if present.
 )doc")
-      .def("__contains__", [](std::set<RELAX>& s, RELAX const& k) { return s.find(k) != s.end(); })
+      .def("__contains__", [](std::set<RELAX>& s, RELAX const& k)
+           { return s.find(k) != s.end(); })
       .def("__len__", [](std::set<RELAX>& s) { return s.size(); })
       .def(
-          "__iter__", [](std::set<RELAX>& s) { return py::make_iterator(s.begin(), s.end()); },
+          "__iter__", [](std::set<RELAX>& s)
+          { return py::make_iterator(s.begin(), s.end()); },
           py::keep_alive<0, 1>())
       .def("__repr__",
            [](std::set<RELAX>& s)
            {
-             static char const* const names[] = {"INT", "AUX", "MC", "SB", "SCM", "PWCS", "PWLS"};
+             static char const* const names[] = {"INT", "AUX",  "MC",  "SB",
+                                                 "SCM", "PWCS", "PWLS"};
              std::ostringstream oss;
              oss << "{";
              bool first = true;
@@ -310,7 +321,8 @@ Copy constructor.
 Reset all options to their default values.
 )doc")
       .def_property(
-          "RELAX", [](FFDET::Options& self) -> std::set<RELAX>& { return self.RELAX; },
+          "RELAX",
+          [](FFDET::Options& self) -> std::set<RELAX>& { return self.RELAX; },
           [](FFDET::Options& self, py::object const& val)
           {
             if (py::isinstance<std::set<RELAX>>(val))
@@ -324,7 +336,9 @@ Reset all options to their default values.
               for (auto item : val) self.RELAX.insert(item.cast<RELAX>());
               return;
             }
-            throw py::type_error("Cannot assign to RELAX: Expected RELAX_FFDET or iterable of RELAX_TYPE enums");
+            throw py::type_error(
+                "Cannot assign to RELAX: Expected RELAX_FFDET or iterable of "
+                "RELAX_TYPE enums");
           },
           R"doc(
 RELAX_FFDET: Relaxation strategies applied when building polyhedral cuts for

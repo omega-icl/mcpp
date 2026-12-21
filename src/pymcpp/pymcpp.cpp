@@ -124,14 +124,15 @@ distribution (interval.ipynb, mccormick.ipynb, ffunc.ipynb, ...) for
 worked examples of each arithmetic.
 )doc";
 
-  mc_ffunc_declare(m);  // DAG classes first: signatures elsewhere name them (stubgen)
+  mc_ffunc_declare(
+      m);  // DAG classes first: signatures elsewhere name them (stubgen)
   mc_mcfunc(m);
   mc_interval(m);
   mc_mccormick(m);
   mc_specbnd(m);
   mc_tmodel(m);
   mc_cmodel(m);
-  mc_smon(m);   // before scmodel/sicmodel, whose signatures use SMon
+  mc_smon(m);  // before scmodel/sicmodel, whose signatures use SMon
   mc_spoly(m);
   mc_scmodel(m);
   mc_sicmodel(m);

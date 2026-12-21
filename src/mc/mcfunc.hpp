@@ -17,7 +17,6 @@
 namespace mc
 {
 
-
 //! @brief Whether two std::type_info objects denote the same type -- also across shared libraries (MC++ 5.0.4)
 //!
 //! An object created in one Python extension module (e.g. an FFEval built in pymcpp) and used in another (e.g. cronos,
@@ -27,15 +26,16 @@ namespace mc
 //! external operations then failed to recognise the arithmetic they were asked to evaluate in.  This compares with
 //! `==` first, then by mangled name: exact type identity, as types with external linkage have unique mangled names.
 inline bool
-same_type
-( std::type_info const& a, std::type_info const& b )
+same_type(std::type_info const& a, std::type_info const& b)
 {
-  if( a == b ) return true;
+  if (a == b) return true;
   char const* na = a.name();
   char const* nb = b.name();
-  if( *na == '*' ) ++na;     // a leading '*' marks a name to be compared by address (GCC); not part of the name
-  if( *nb == '*' ) ++nb;
-  return std::strcmp( na, nb ) == 0;
+  if (*na == '*')
+    ++na;  // a leading '*' marks a name to be compared by address (GCC); not
+           // part of the name
+  if (*nb == '*') ++nb;
+  return std::strcmp(na, nb) == 0;
 }
 
 //! @brief dynamic_cast to the EXACT class T -- also for an object created in another shared library (see same_type)
@@ -45,12 +45,11 @@ same_type
 //! headers (same layout), which a pinned dependency guarantees.
 template <typename T, typename B>
 inline T*
-type_cast
-( B* p )
+type_cast(B* p)
 {
-  if( !p ) return nullptr;
-  if( auto* q = dynamic_cast<T*>( p ) ) return q;
-  return same_type( typeid( *p ), typeid( T ) )? static_cast<T*>( p ): nullptr;
+  if (!p) return nullptr;
+  if (auto* q = dynamic_cast<T*>(p)) return q;
+  return same_type(typeid(*p), typeid(T)) ? static_cast<T*>(p) : nullptr;
 }
 enum
 {

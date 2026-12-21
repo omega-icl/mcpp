@@ -15,12 +15,10 @@ namespace py = pybind11;
 void
 mc_mcfunc(py::module_& m)
 {
-  m.def(
-      "inv", [](double const& x) { return 1 / x; }, py::arg("x"), R"doc(
+  m.def("inv", [](double const& x) { return 1 / x; }, py::arg("x"), R"doc(
 float overload: reciprocal 1/x in plain floating-point arithmetic.
 )doc");
-  m.def(
-      "sqr", [](double const& x) { return mc::sqr(x); }, py::arg("x"), R"doc(
+  m.def("sqr", [](double const& x) { return mc::sqr(x); }, py::arg("x"), R"doc(
 float overload: square x**2 in plain floating-point arithmetic.
 )doc");
   m.def(
@@ -127,8 +125,7 @@ lmtd(x, y) = (x - y)/(log(x) - log(y)), with lmtd(x, x) = x;
 requires x, y > 0.
 )doc");
   m.def(
-      "rlmtd",
-      [](double const& x, double const& y) { return mc::rlmtd(x, y); },
+      "rlmtd", [](double const& x, double const& y) { return mc::rlmtd(x, y); },
       py::arg("x"), py::arg("y"), R"doc(
 float overload: reciprocal log-mean temperature difference
 rlmtd(x, y) = (log(x) - log(y))/(x - y), with rlmtd(x, x) = 1/x;

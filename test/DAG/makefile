@@ -95,4 +95,3 @@ gensvg :
 clean :
 	rm -f DAG_doxygen DAG_unittests DAG_compose DAG_differentiate DAG_evaluate DAG_analyze DAG_external DAG_store DAG_linear_operator DAG_sparsead_scaling DAG_tangent DAG_adjoint DAG_doxygen_hooks DAG_doxygen_map DAG_dagext_home DAG_reval_univariate DAG_reval_nan DAG_pwlu DAG_det DAG_logdet DAG_trinv DAG_eig
 	rm -f *.o *.out *.eps *.dot *.png *.lp *~
-

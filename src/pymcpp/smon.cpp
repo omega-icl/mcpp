@@ -144,8 +144,8 @@ Total order of the monomial: the sum of all variable exponents (int).
           [](SMon& self)
           {
             auto const& expr = self.expr;
-            return std::vector<std::pair<KEY, unsigned> >(expr.cbegin(),
-                                                          expr.cend());
+            return std::vector<std::pair<KEY, unsigned>>(expr.cbegin(),
+                                                         expr.cend());
           },
           R"doc(
 Participating variables and exponents, as a new list of tuples.

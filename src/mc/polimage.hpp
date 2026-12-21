@@ -2516,7 +2516,8 @@ class PolImg
         case UNAVAIL:
           return "Unavailable feature";
         case NOTALLOWED:
-          return "Operation not allowed (variables of a polyhedral image are operated on in the "
+          return "Operation not allowed (variables of a polyhedral image are "
+                 "operated on in the "
                  "evaluation of a DAG only)";
         case INTERNAL:
           return "Internal error";
@@ -2542,14 +2543,14 @@ class PolImg
     void
     reset()
     {
-      AGGREG_LQ       = false;
-      ROOT_USE        = true;
-      ROOT_MAXIT      = 100;
-      ROOT_TOL        = 1e-10;
-      SANDWICH_ATOL   = 1e-10;
-      SANDWICH_RTOL   = 1e-3;
-      SANDWICH_MAXCUT = 5;
-      SANDWICH_RULE   = MAXERR;
+      AGGREG_LQ        = false;
+      ROOT_USE         = true;
+      ROOT_MAXIT       = 100;
+      ROOT_TOL         = 1e-10;
+      SANDWICH_ATOL    = 1e-10;
+      SANDWICH_RTOL    = 1e-3;
+      SANDWICH_MAXCUT  = 5;
+      SANDWICH_RULE    = MAXERR;
       SANDWICH_ADDBKPT = true;
       FRACTIONAL_ATOL = FRACTIONAL_RTOL = DBL_EPSILON;
       BREAKPOINT_TYPE                   = BIN;
@@ -2563,23 +2564,23 @@ class PolImg
     Options&
     operator=(Options const& options)
     {
-      AGGREG_LQ       = options.AGGREG_LQ;
-      ROOT_USE        = options.ROOT_USE;
-      ROOT_MAXIT      = options.ROOT_MAXIT;
-      ROOT_TOL        = options.ROOT_TOL;
-      SANDWICH_ATOL   = options.SANDWICH_ATOL;
-      SANDWICH_RTOL   = options.SANDWICH_RTOL;
-      SANDWICH_MAXCUT = options.SANDWICH_MAXCUT;
-      SANDWICH_RULE   = options.SANDWICH_RULE;
+      AGGREG_LQ        = options.AGGREG_LQ;
+      ROOT_USE         = options.ROOT_USE;
+      ROOT_MAXIT       = options.ROOT_MAXIT;
+      ROOT_TOL         = options.ROOT_TOL;
+      SANDWICH_ATOL    = options.SANDWICH_ATOL;
+      SANDWICH_RTOL    = options.SANDWICH_RTOL;
+      SANDWICH_MAXCUT  = options.SANDWICH_MAXCUT;
+      SANDWICH_RULE    = options.SANDWICH_RULE;
       SANDWICH_ADDBKPT = options.SANDWICH_ADDBKPT;
-      FRACTIONAL_ATOL = options.FRACTIONAL_ATOL;
-      FRACTIONAL_RTOL = options.FRACTIONAL_RTOL;
-      BREAKPOINT_TYPE = options.BREAKPOINT_TYPE;
-      BREAKPOINT_ATOL = options.BREAKPOINT_ATOL;
-      BREAKPOINT_RTOL = options.BREAKPOINT_RTOL;
-      ALLOW_QUAD      = options.ALLOW_QUAD;
-      ALLOW_NLIN      = options.ALLOW_NLIN;
-      ALLOW_DISJ      = options.ALLOW_DISJ;
+      FRACTIONAL_ATOL  = options.FRACTIONAL_ATOL;
+      FRACTIONAL_RTOL  = options.FRACTIONAL_RTOL;
+      BREAKPOINT_TYPE  = options.BREAKPOINT_TYPE;
+      BREAKPOINT_ATOL  = options.BREAKPOINT_ATOL;
+      BREAKPOINT_RTOL  = options.BREAKPOINT_RTOL;
+      ALLOW_QUAD       = options.ALLOW_QUAD;
+      ALLOW_NLIN       = options.ALLOW_NLIN;
+      ALLOW_DISJ       = options.ALLOW_DISJ;
       return *this;
     }
 
@@ -4338,12 +4339,19 @@ PolImg<T>::add_semilinear_cuts(FFOp* pOp, PolVar<T> const& X, double const& XL,
     {
       switch (type)
       {
-        case 0: X.CONT_subdiv(pOp); break;
-        case 1: X.BIN_subdiv(pOp); break;
-        case 2: X.SOS2_subdiv(pOp); break;
+        case 0:
+          X.CONT_subdiv(pOp);
+          break;
+        case 1:
+          X.BIN_subdiv(pOp);
+          break;
+        case 2:
+          X.SOS2_subdiv(pOp);
+          break;
       }
       std::vector<double> YKNOT(XKNOT.size());
-      for (size_t k = 0; k < XKNOT.size(); ++k) YKNOT[k] = f(XKNOT[k], rpar, ipar).first;
+      for (size_t k = 0; k < XKNOT.size(); ++k)
+        YKNOT[k] = f(XKNOT[k], rpar, ipar).first;
       add_subdivision_cut(pOp, X, Y, YKNOT.data(), sense, type);
       return;
     }
@@ -4400,9 +4408,15 @@ PolImg<T>::add_subdivision(FFOp* pOp, unsigned const Nk, PolVar<T> const& X,
   switch (type)
   {
     default:
-    case 0: X.CONT_subdiv(pOp); break;
-    case 1: X.BIN_subdiv(pOp); break;
-    case 2: X.SOS2_subdiv(pOp); break;
+    case 0:
+      X.CONT_subdiv(pOp);
+      break;
+    case 1:
+      X.BIN_subdiv(pOp);
+      break;
+    case 2:
+      X.SOS2_subdiv(pOp);
+      break;
   }
 
   // Restore any preexisting breakpoints
@@ -4494,8 +4508,8 @@ PolImg<T>::_pwmccormick_cuts(FFOp* pOp, const PolVar<T>& X1, const double X1L,
         // Represent variable subdivision using linear binary transformation
         const std::vector<PolVar<T>>& aux1 = X1.BIN_subdiv(pOp);
         // Cut (46) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
-        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NINTS, auxr.data(), coef.data(), X1, X2L, X2,
-                X1L, Y, -1.);
+        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NINTS, auxr.data(), coef.data(),
+                X1, X2L, X2, X1L, Y, -1.);
         // Cuts (50) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
         for (unsigned k = 0; k < NINTS; k++)
         {
@@ -4545,8 +4559,8 @@ PolImg<T>::_pwmccormick_cuts(FFOp* pOp, const PolVar<T>& X1, const double X1L,
         // Represent variable subdivision using linear binary transformation
         const std::vector<PolVar<T>>& aux1 = X1.BIN_subdiv(pOp);
         // Cut (46) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
-        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NX1INTS, auxr.data(), coef.data(), X1, X2L, X2,
-                X1L, Y, -1.);
+        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NX1INTS, auxr.data(),
+                coef.data(), X1, X2L, X2, X1L, Y, -1.);
         // Cuts (50) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
         for (unsigned k = 0; k < NX1INTS; k++)
         {
@@ -4573,8 +4587,8 @@ PolImg<T>::_pwmccormick_cuts(FFOp* pOp, const PolVar<T>& X1, const double X1L,
         // Represent variable subdivision using linear binary transformation
         const std::vector<PolVar<T>>& aux2 = X2.BIN_subdiv(pOp);
         // Cut (46) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
-        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NX2INTS, auxr.data(), coef.data(), X1, X2L, X2,
-                X1L, Y, -1.);
+        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NX2INTS, auxr.data(),
+                coef.data(), X1, X2L, X2, X1L, Y, -1.);
         // Cuts (50) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
         for (unsigned k = 0; k < NX2INTS; k++)
         {
@@ -4605,8 +4619,8 @@ PolImg<T>::_pwmccormick_cuts(FFOp* pOp, const PolVar<T>& X1, const double X1L,
         const std::vector<PolVar<T>>& aux1 = X1.BIN_subdiv(pOp);
         const std::vector<PolVar<T>>& aux2 = X2.BIN_subdiv(pOp);
         // Cut (46) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
-        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NX1INTS * NX2INTS, auxr.data(), coef.data(),
-                X1, X2L, X2, X1L, Y, -1.);
+        add_cut(pOp, PolCut<T>::EQ, X1L * X2L, NX1INTS * NX2INTS, auxr.data(),
+                coef.data(), X1, X2L, X2, X1L, Y, -1.);
         // Cuts (50) in Gounaris et al. (2009), DOI: 10.1021/ie8016048
         for (unsigned i = 0, k = 0; i < NX1INTS; i++)
         {

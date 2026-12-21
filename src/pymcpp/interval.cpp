@@ -85,8 +85,8 @@ Set ``l`` and ``u`` before use.
       .def(py::init<double const&>(), py::arg("c"), R"doc(
 Construct the degenerate (thin) interval [c, c].
 )doc")
-      .def(py::init<double const&, double const&>(), py::arg("l"),
-           py::arg("u"), R"doc(
+      .def(py::init<double const&, double const&>(), py::arg("l"), py::arg("u"),
+           R"doc(
 Construct the interval [l, u].
 
 If ``l > u``, the bounds are swapped.
@@ -230,7 +230,8 @@ Static options of the Interval class (built-in backend).
 Modify the shared instance ``pymcpp.Interval.options`` rather than
 creating new Options objects.
 )doc");
-  pyIntervalOptions.def(py::init<>(), R"doc(
+  pyIntervalOptions
+      .def(py::init<>(), R"doc(
 Construct an option set with default values.
 )doc")
       .def(py::init<I::Options const&>(), py::arg("options"), R"doc(
@@ -404,16 +405,15 @@ Interval overload: enclosure of x**y for interval exponent y,
 computed as exp(y*log(x)).
 )doc");
   m.def(
-      "pow",
-      [](double const& r, I const& y)
-      { return mc::Op<I>::exp(y * std::log(r)); },
-      py::arg("r"), py::arg("y"), R"doc(
+      "pow", [](double const& r, I const& y)
+      { return mc::Op<I>::exp(y * std::log(r)); }, py::arg("r"), py::arg("y"),
+      R"doc(
 Interval overload: enclosure of r**y for a float base r,
 computed as exp(y*log(r)); requires r > 0.
 )doc");
   m.def(
-      "cheb", [](I const& x, unsigned const n) { return mc::Op<I>::cheb(x, n); },
-      py::arg("x"), py::arg("n"), R"doc(
+      "cheb", [](I const& x, unsigned const n)
+      { return mc::Op<I>::cheb(x, n); }, py::arg("x"), py::arg("n"), R"doc(
 Interval overload: enclosure of the Chebyshev polynomial of the first
 kind T_n(x), intersected with [-1, 1] for x within [-1, 1].
 )doc");

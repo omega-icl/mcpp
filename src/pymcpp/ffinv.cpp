@@ -414,124 +414,100 @@ inv : FFInv
              return oss.str();
            });
 
-  m.def(
-      "sqr", [](FI const& x) { return mc::sqr(x); }, R"doc(
+  m.def("sqr", [](FI const& x) { return mc::sqr(x); }, R"doc(
 FFInv overload: invertible structure of x**2; invertible ('N') only if
 IPOW is in FFInv.options.INVOP, otherwise undetermined ('U').
 )doc");
-  m.def(
-      "sqrt", [](FI const& x) { return mc::sqrt(x); }, R"doc(
+  m.def("sqrt", [](FI const& x) { return mc::sqrt(x); }, R"doc(
 FFInv overload: invertible structure of sqrt(x); invertible ('N') only if
 SQRT is in FFInv.options.INVOP, otherwise undetermined ('U').
 )doc");
-  m.def(
-      "exp", [](FI const& x) { return mc::exp(x); }, R"doc(
+  m.def("exp", [](FI const& x) { return mc::exp(x); }, R"doc(
 FFInv overload: invertible structure of exp(x); invertible ('N') only if
 EXP is in FFInv.options.INVOP, otherwise undetermined ('U').
 )doc");
-  m.def(
-      "log", [](FI const& x) { return mc::log(x); }, R"doc(
+  m.def("log", [](FI const& x) { return mc::log(x); }, R"doc(
 FFInv overload: invertible structure of log(x); invertible ('N') only if
 LOG is in FFInv.options.INVOP, otherwise undetermined ('U').
 )doc");
-  m.def(
-      "xlog", [](FI const& x) { return mc::xlog(x); }, R"doc(
+  m.def("xlog", [](FI const& x) { return mc::xlog(x); }, R"doc(
 FFInv overload: invertible structure of x*log(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "cos", [](FI const& x) { return mc::cos(x); }, R"doc(
+  m.def("cos", [](FI const& x) { return mc::cos(x); }, R"doc(
 FFInv overload: invertible structure of cos(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "sin", [](FI const& x) { return mc::sin(x); }, R"doc(
+  m.def("sin", [](FI const& x) { return mc::sin(x); }, R"doc(
 FFInv overload: invertible structure of sin(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "tan", [](FI const& x) { return mc::tan(x); }, R"doc(
+  m.def("tan", [](FI const& x) { return mc::tan(x); }, R"doc(
 FFInv overload: invertible structure of tan(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "acos", [](FI const& x) { return mc::acos(x); }, R"doc(
+  m.def("acos", [](FI const& x) { return mc::acos(x); }, R"doc(
 FFInv overload: invertible structure of acos(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "asin", [](FI const& x) { return mc::asin(x); }, R"doc(
+  m.def("asin", [](FI const& x) { return mc::asin(x); }, R"doc(
 FFInv overload: invertible structure of asin(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "atan", [](FI const& x) { return mc::atan(x); }, R"doc(
+  m.def("atan", [](FI const& x) { return mc::atan(x); }, R"doc(
 FFInv overload: invertible structure of atan(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "cosh", [](FI const& x) { return mc::cosh(x); }, R"doc(
+  m.def("cosh", [](FI const& x) { return mc::cosh(x); }, R"doc(
 FFInv overload: invertible structure of cosh(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "sinh", [](FI const& x) { return mc::sinh(x); }, R"doc(
+  m.def("sinh", [](FI const& x) { return mc::sinh(x); }, R"doc(
 FFInv overload: invertible structure of sinh(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "tanh", [](FI const& x) { return mc::tanh(x); }, R"doc(
+  m.def("tanh", [](FI const& x) { return mc::tanh(x); }, R"doc(
 FFInv overload: invertible structure of tanh(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "fabs", [](FI const& x) { return mc::fabs(x); }, R"doc(
+  m.def("fabs", [](FI const& x) { return mc::fabs(x); }, R"doc(
 FFInv overload: invertible structure of abs(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "erf", [](FI const& x) { return mc::erf(x); }, R"doc(
+  m.def("erf", [](FI const& x) { return mc::erf(x); }, R"doc(
 FFInv overload: invertible structure of erf(x); all dependencies become
 undetermined ('U').
 )doc");
-  m.def(
-      "fstep", [](FI const& x) { return mc::fstep(x); }, R"doc(
+  m.def("fstep", [](FI const& x) { return mc::fstep(x); }, R"doc(
 FFInv overload: invertible structure of the forward step function; all
 dependencies become undetermined ('U').
 )doc");
-  m.def(
-      "bstep", [](FI const& x) { return mc::bstep(x); }, R"doc(
+  m.def("bstep", [](FI const& x) { return mc::bstep(x); }, R"doc(
 FFInv overload: invertible structure of the backward step function; all
 dependencies become undetermined ('U').
 )doc");
-  m.def(
-      "pow", [](FI const& x, int n) { return mc::pow(x, n); }, R"doc(
+  m.def("pow", [](FI const& x, int n) { return mc::pow(x, n); }, R"doc(
 FFInv overload: invertible structure of x**n for integer n; the outcome
 depends on whether IPOW (and INV for negative n) is in
 FFInv.options.INVOP.
 )doc");
-  m.def(
-      "pow", [](FI const& x, double r) { return mc::pow(x, r); }, R"doc(
+  m.def("pow", [](FI const& x, double r) { return mc::pow(x, r); }, R"doc(
 FFInv overload: invertible structure of x**r for real r; invertible ('N')
 only if RPOW is in FFInv.options.INVOP, otherwise undetermined ('U').
 )doc");
-  m.def(
-      "pow", [](FI const& x, FI const& y) { return mc::pow(x, y); }, R"doc(
+  m.def("pow", [](FI const& x, FI const& y) { return mc::pow(x, y); }, R"doc(
 FFInv overload: invertible structure of x**y; the dependence sets of x and
 y are merged and all dependencies become undetermined ('U').
 )doc");
-  m.def(
-      "min", [](FI const& x, FI const& y) { return mc::min(x, y); }, R"doc(
+  m.def("min", [](FI const& x, FI const& y) { return mc::min(x, y); }, R"doc(
 FFInv overload: invertible structure of min(x, y); the dependence sets are
 merged and all dependencies become undetermined ('U').
 )doc");
-  m.def(
-      "max", [](FI const& x, FI const& y) { return mc::max(x, y); }, R"doc(
+  m.def("max", [](FI const& x, FI const& y) { return mc::max(x, y); }, R"doc(
 FFInv overload: invertible structure of max(x, y); the dependence sets are
 merged and all dependencies become undetermined ('U').
 )doc");
-  m.def(
-      "cheb", [](FI const& x, unsigned n) { return mc::cheb(x, n); }, R"doc(
+  m.def("cheb", [](FI const& x, unsigned n) { return mc::cheb(x, n); }, R"doc(
 FFInv overload: invertible structure of the Chebyshev polynomial T_n(x);
 all dependencies become undetermined ('U') for n > 2.
 )doc");

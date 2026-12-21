@@ -116,11 +116,17 @@ class FFPWLU : public FFOp
     //! mc::PolImg::Options::REFINE
     enum ENCODING_TYPE
     {
-      DEFAULT = -1,  //!< As set by mc::PolImg::Options::BREAKPOINT_TYPE, with HULL for NONE
-      HULL    = 0,   //!< Convex hull of the graph of each function by cuts, without auxiliary variables: a relaxation
-      CONT,          //!< Subdivision with continuous auxiliary variables: convex hull of the graph of the functions jointly -- of each function with SEPARATE, which is HULL with auxiliary variables: a relaxation
-      BIN,           //!< Subdivision with binary auxiliary variables: the graph of the functions, exactly
-      SOS2           //!< Subdivision with SOS2 auxiliary variables: the graph of the functions, exactly
+      DEFAULT = -1,  //!< As set by mc::PolImg::Options::BREAKPOINT_TYPE, with
+                     //!< HULL for NONE
+      HULL = 0,  //!< Convex hull of the graph of each function by cuts, without
+                 //!< auxiliary variables: a relaxation
+      CONT,  //!< Subdivision with continuous auxiliary variables: convex hull
+             //!< of the graph of the functions jointly -- of each function with
+             //!< SEPARATE, which is HULL with auxiliary variables: a relaxation
+      BIN,   //!< Subdivision with binary auxiliary variables: the graph of the
+             //!< functions, exactly
+      SOS2   //!< Subdivision with SOS2 auxiliary variables: the graph of the
+             //!< functions, exactly
     };
     //! @brief Reset to default options
     void
@@ -141,7 +147,10 @@ class FFPWLU : public FFOp
   FFPWLU() : FFOp(EXTERN) {}
 
   //! @brief Copy constructor
-  FFPWLU(FFPWLU<T> const& other) : FFOp(other), options(other.options), _F(other._F) {}
+  FFPWLU(FFPWLU<T> const& other)
+      : FFOp(other), options(other.options), _F(other._F)
+  {
+  }
 
   //! @brief Destructor
   virtual ~FFPWLU() {}
@@ -167,7 +176,8 @@ class FFPWLU : public FFOp
   FFVar&
   operator()(size_t const idep, FFVar const& X, std::vector<PWLU> const& F)
   {
-    if (idep >= F.size()) throw std::runtime_error("mc::FFPWLU ** Index of result out of range\n");
+    if (idep >= F.size())
+      throw std::runtime_error("mc::FFPWLU ** Index of result out of range\n");
     return *_set(X, F)[idep];
   }
 
@@ -253,8 +263,8 @@ class FFPWLU : public FFOp
   static U
   slope(PWLU const& f, U const& x)
   {
-    U D           = f.dy().front();
-    double xk     = f.xL();
+    U D       = f.dy().front();
+    double xk = f.xL();
     for (size_t k = 0; k + 1 < f.size(); ++k)
     {
       xk += f.dx()[k];
@@ -271,16 +281,20 @@ class FFPWLU : public FFOp
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
   {
     if (mc::same_type(idU, typeid(FFVar)))
-      return eval(nRes, static_cast<FFVar*>(vRes), nVar, static_cast<FFVar const*>(vVar), mVar);
+      return eval(nRes, static_cast<FFVar*>(vRes), nVar,
+                  static_cast<FFVar const*>(vVar), mVar);
     else if (mc::same_type(idU, typeid(FADType<FFVar>)))
       return eval(nRes, static_cast<FADType<FFVar>*>(vRes), nVar,
                   static_cast<FADType<FFVar> const*>(vVar), mVar);
     else if (mc::same_type(idU, typeid(FFDep)))
-      return eval(nRes, static_cast<FFDep*>(vRes), nVar, static_cast<FFDep const*>(vVar), mVar);
+      return eval(nRes, static_cast<FFDep*>(vRes), nVar,
+                  static_cast<FFDep const*>(vVar), mVar);
     else if (mc::same_type(idU, typeid(FFInv)))
-      return eval(nRes, static_cast<FFInv*>(vRes), nVar, static_cast<FFInv const*>(vVar), mVar);
+      return eval(nRes, static_cast<FFInv*>(vRes), nVar,
+                  static_cast<FFInv const*>(vVar), mVar);
     else if (mc::same_type(idU, typeid(double)))
-      return _eval(nRes, static_cast<double*>(vRes), static_cast<double const*>(vVar));
+      return _eval(nRes, static_cast<double*>(vRes),
+                   static_cast<double const*>(vVar));
     else if (mc::same_type(idU, typeid(FADType<double>)))
       return _eval(nRes, static_cast<FADType<double>*>(vRes),
                    static_cast<FADType<double> const*>(vVar));
@@ -290,74 +304,86 @@ class FFPWLU : public FFOp
     else if (mc::same_type(idU, typeid(T)))
       return _eval(nRes, static_cast<T*>(vRes), static_cast<T const*>(vVar));
     else if (mc::same_type(idU, typeid(SCVar<T>)))
-      return _eval(nRes, static_cast<SCVar<T>*>(vRes), static_cast<SCVar<T> const*>(vVar));
+      return _eval(nRes, static_cast<SCVar<T>*>(vRes),
+                   static_cast<SCVar<T> const*>(vVar));
     else if (mc::same_type(idU, typeid(McCormick<T>)))
       return _eval(nRes, static_cast<McCormick<T>*>(vRes),
                    static_cast<McCormick<T> const*>(vVar));
     else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
-      return _eval(nRes, static_cast<SupVar<PWCU>*>(vRes), static_cast<SupVar<PWCU> const*>(vVar));
+      return _eval(nRes, static_cast<SupVar<PWCU>*>(vRes),
+                   static_cast<SupVar<PWCU> const*>(vVar));
     else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
-      return _eval(nRes, static_cast<SupVar<PWLU>*>(vRes), static_cast<SupVar<PWLU> const*>(vVar));
+      return _eval(nRes, static_cast<SupVar<PWLU>*>(vRes),
+                   static_cast<SupVar<PWLU> const*>(vVar));
     else if (mc::same_type(idU, typeid(PolVar<T>)))
-      return eval(nRes, static_cast<PolVar<T>*>(vRes), nVar, static_cast<PolVar<T> const*>(vVar), mVar);
+      return eval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
+                  static_cast<PolVar<T> const*>(vVar), mVar);
     else if (mc::same_type(idU, typeid(OCVar<double>)))
-      return _eval(nRes, static_cast<OCVar<double>*>(vRes), static_cast<OCVar<double> const*>(vVar));
+      return _eval(nRes, static_cast<OCVar<double>*>(vRes),
+                   static_cast<OCVar<double> const*>(vVar));
     else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
       return _eval(nRes, static_cast<OCVar<FADType<double>>*>(vRes),
                    static_cast<OCVar<FADType<double>> const*>(vVar));
     else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
-      return _eval(nRes, static_cast<OCVar<FFDep>*>(vRes), static_cast<OCVar<FFDep> const*>(vVar));
+      return _eval(nRes, static_cast<OCVar<FFDep>*>(vRes),
+                   static_cast<OCVar<FFDep> const*>(vVar));
     else if (mc::same_type(idU, typeid(SLiftVar)))
-      return eval(nRes, static_cast<SLiftVar*>(vRes), nVar, static_cast<SLiftVar const*>(vVar), mVar);
+      return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
+                  static_cast<SLiftVar const*>(vVar), mVar);
     else if (mc::same_type(idU, typeid(FFExpr)))
-      return eval(nRes, static_cast<FFExpr*>(vRes), nVar, static_cast<FFExpr const*>(vVar), mVar);
+      return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
+                  static_cast<FFExpr const*>(vVar), mVar);
 
-    throw std::runtime_error("FFPWLU::feval: **ERROR** No evaluation method with type" +
-                             std::string(idU.name()) + "\n");
+    throw std::runtime_error(
+        "FFPWLU::feval: **ERROR** No evaluation method with type" +
+        std::string(idU.name()) + "\n");
   }
 
-  void eval(size_t const nRes, FFVar* vRes, size_t const nVar, FFVar const* vVar,
-            unsigned const* mVar) const;
+  void eval(size_t const nRes, FFVar* vRes, size_t const nVar,
+            FFVar const* vVar, unsigned const* mVar) const;
 
   void eval(size_t const nRes, FADType<FFVar>* vRes, size_t const nVar,
             FADType<FFVar> const* vVar, unsigned const* mVar) const;
 
-  void eval(size_t const nRes, FFDep* vRes, size_t const nVar, FFDep const* vVar,
-            unsigned const* mVar) const;
+  void eval(size_t const nRes, FFDep* vRes, size_t const nVar,
+            FFDep const* vVar, unsigned const* mVar) const;
 
-  void eval(size_t const nRes, FFInv* vRes, size_t const nVar, FFInv const* vVar,
-            unsigned const* mVar) const;
+  void eval(size_t const nRes, FFInv* vRes, size_t const nVar,
+            FFInv const* vVar, unsigned const* mVar) const;
 
-  void eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T> const* vVar,
-            unsigned const* mVar) const;
+  void eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
+            PolVar<T> const* vVar, unsigned const* mVar) const;
 
-  void eval(size_t const nRes, SLiftVar* vRes, size_t const nVar, SLiftVar const* vVar,
-            unsigned const* mVar) const;
+  void eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
+            SLiftVar const* vVar, unsigned const* mVar) const;
 
-  void eval(size_t const nRes, FFExpr* vRes, size_t const nVar, FFExpr const* vVar,
-            unsigned const* mVar) const;
+  void eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
+            FFExpr const* vVar, unsigned const* mVar) const;
 
   // Backward evaluation overloads
   virtual bool
-  reval(std::type_info const& idU, unsigned const nRes, void* vRes, unsigned const nVar,
-        void* vVar) const
+  reval(std::type_info const& idU, unsigned const nRes, void* vRes,
+        unsigned const nVar, void* vVar) const
   {
     if (mc::same_type(idU, typeid(T)))
       return reval(nRes, static_cast<T*>(vRes), nVar, static_cast<T*>(vVar));
     else if (mc::same_type(idU, typeid(PolVar<T>)))
-      return reval(nRes, static_cast<PolVar<T>*>(vRes), nVar, static_cast<PolVar<T>*>(vVar));
+      return reval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
+                   static_cast<PolVar<T>*>(vVar));
 
-    throw std::runtime_error("FFPWLU::reval: **ERROR** No evaluation method with type" +
-                             std::string(idU.name()) + "\n");
+    throw std::runtime_error(
+        "FFPWLU::reval: **ERROR** No evaluation method with type" +
+        std::string(idU.name()) + "\n");
   }
 
   bool reval(size_t const nRes, T* vRes, size_t const nVar, T* vVar) const;
 
-  bool reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T>* vVar) const;
+  bool reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
+             PolVar<T>* vVar) const;
 
   // Derivatives
-  void deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar, FFVar const* vVar,
-             FFVar** vDer) const;
+  void deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
+             FFVar const* vVar, FFVar** vDer) const;
 
   // Ordering
   bool lt(FFOp const* op) const;
@@ -438,22 +464,23 @@ class FFPWLU : public FFOp
   _summand(PWLU const& g, PWCU const& u)
   {
     PWCU r(u);
-    size_t const N = u.yL().size();
+    size_t const N   = u.yL().size();
     bool const slope = !u.y0().empty();
     for (size_t k = 0; k < N; ++k)
     {
       PWLU const R = g.restrict(u.yL()[k], u.yU()[k]);
-      r.yL()[k] = R.l();
-      r.yU()[k] = R.u();
+      r.yL()[k]    = R.l();
+      r.yU()[k]    = R.u();
       if (!slope) continue;
-      auto const [itL, itU] = std::minmax_element(R.dy().cbegin(), R.dy().cend());
+      auto const [itL, itU] =
+          std::minmax_element(R.dy().cbegin(), R.dy().cend());
       double const sL = *itL, sU = *itU;
-      double const sLL_sL = u.sLL()[k] * sL, sLL_sU = u.sLL()[k] * sU, sUL_sL = u.sUL()[k] * sL,
-                   sUL_sU = u.sUL()[k] * sU;
+      double const sLL_sL = u.sLL()[k] * sL, sLL_sU = u.sLL()[k] * sU,
+                   sUL_sL = u.sUL()[k] * sL, sUL_sU = u.sUL()[k] * sU;
       r.sLL()[k] = std::min(std::min(sLL_sL, sLL_sU), std::min(sUL_sL, sUL_sU));
       r.sUL()[k] = std::max(std::max(sLL_sL, sLL_sU), std::max(sUL_sL, sUL_sU));
-      double const sLU_sL = u.sLU()[k] * sL, sLU_sU = u.sLU()[k] * sU, sUU_sL = u.sUU()[k] * sL,
-                   sUU_sU = u.sUU()[k] * sU;
+      double const sLU_sL = u.sLU()[k] * sL, sLU_sU = u.sLU()[k] * sU,
+                   sUU_sL = u.sUU()[k] * sL, sUU_sU = u.sUU()[k] * sU;
       r.sLU()[k] = std::max(std::max(sLU_sL, sLU_sU), std::max(sUU_sL, sUU_sU));
       r.sUU()[k] = std::min(std::min(sLU_sL, sLU_sU), std::min(sUU_sL, sUU_sU));
     }
@@ -466,21 +493,23 @@ class FFPWLU : public FFOp
   static bool
   _same(PWLU const& a, PWLU const& b)
   {
-    return a.xL() == b.xL() && a.yL() == b.yL() && a.dx() == b.dx() && a.dy() == b.dy();
+    return a.xL() == b.xL() && a.yL() == b.yL() && a.dx() == b.dx() &&
+           a.dy() == b.dy();
   }
   static bool
   _same(PWCU const& a, PWCU const& b)
   {
-    return a.xL() == b.xL() && a.xU() == b.xU() && a.yL() == b.yL() && a.yU() == b.yU() &&
-           a.y0() == b.y0() && a.sLL() == b.sLL() && a.sLU() == b.sLU() && a.sUL() == b.sUL() &&
-           a.sUU() == b.sUU();
+    return a.xL() == b.xL() && a.xU() == b.xU() && a.yL() == b.yL() &&
+           a.yU() == b.yU() && a.y0() == b.y0() && a.sLL() == b.sLL() &&
+           a.sLU() == b.sLU() && a.sUL() == b.sUL() && a.sUU() == b.sUU();
   }
 
   // Value and slope of the envelope H at t; at a breakpoint, the slope of the piece towards ref
   static std::pair<double, double>
   _hull_eval(PWLU const& H, double const t, double const ref)
   {
-    double const s = (ref < t ? H.slope(std::nextafter(t, -INFINITY)) : H.slope(t));
+    double const s =
+        (ref < t ? H.slope(std::nextafter(t, -INFINITY)) : H.slope(t));
     return {H.val(t, true), s};
   }
 
@@ -491,17 +520,22 @@ class FFPWLU : public FFOp
     if (options.ENCODING != Options::DEFAULT) return options.ENCODING;
     switch (img->options.BREAKPOINT_TYPE)
     {
-      case PolImg<T>::Options::CONT: return Options::CONT;
-      case PolImg<T>::Options::BIN:  return Options::BIN;
-      case PolImg<T>::Options::SOS2: return Options::SOS2;
-      default:                        return Options::HULL;
+      case PolImg<T>::Options::CONT:
+        return Options::CONT;
+      case PolImg<T>::Options::BIN:
+        return Options::BIN;
+      case PolImg<T>::Options::SOS2:
+        return Options::SOS2;
+      default:
+        return Options::HULL;
     }
   }
 
   // Cuts of the subdivision encoding of the functions R[j], j in J, restricted to [l,u]
-  void _subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, double const l,
-                    double const u, std::vector<PWLU> const& R, std::vector<size_t> const& J,
-                    PolVar<T> const* vRes, int const enc) const;
+  void _subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X,
+                    double const l, double const u, std::vector<PWLU> const& R,
+                    std::vector<size_t> const& J, PolVar<T> const* vRes,
+                    int const enc) const;
 
   //! @brief Cuts of the convex hull of the graph of the function R over its
   //! domain: the segments of its convex and concave envelopes
@@ -513,8 +547,8 @@ class FFPWLU : public FFOp
 
 template <typename T>
 inline void
-FFPWLU<T>::eval(size_t const nRes, FFVar* vRes, size_t const nVar, FFVar const* vVar,
-                unsigned const* mVar) const
+FFPWLU<T>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
+                FFVar const* vVar, unsigned const* mVar) const
 {
   FFVar** ppRes = this->insert_external_operation(*this, nRes, vVar[0]);
   for (size_t j = 0; j < nRes; ++j) vRes[j] = *ppRes[j];
@@ -547,16 +581,16 @@ FFPWLU<T>::eval(size_t const nRes, FADType<FFVar>* vRes, size_t const nVar,
 
 template <typename T>
 inline void
-FFPWLU<T>::deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar, FFVar const* vVar,
-                 FFVar** vDer) const
+FFPWLU<T>::deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
+                 FFVar const* vVar, FFVar** vDer) const
 {
   for (size_t j = 0; j < nRes; ++j) vDer[j][0] = slope(_F[j], vVar[0]);
 }
 
 template <typename T>
 inline void
-FFPWLU<T>::eval(size_t const nRes, FFDep* vRes, size_t const nVar, FFDep const* vVar,
-                unsigned const* mVar) const
+FFPWLU<T>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
+                FFDep const* vVar, unsigned const* mVar) const
 {
   for (size_t j = 0; j < nRes; ++j)
   {
@@ -567,8 +601,8 @@ FFPWLU<T>::eval(size_t const nRes, FFDep* vRes, size_t const nVar, FFDep const* 
 
 template <typename T>
 inline void
-FFPWLU<T>::eval(size_t const nRes, FFInv* vRes, size_t const nVar, FFInv const* vVar,
-                unsigned const* mVar) const
+FFPWLU<T>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
+                FFInv const* vVar, unsigned const* mVar) const
 {
   for (size_t j = 0; j < nRes; ++j)
   {
@@ -596,9 +630,10 @@ FFPWLU<T>::reval(size_t const nRes, T* vRes, size_t const nVar, T* vVar) const
         if (R.dy()[k] != 0.)
         {
           // Points of the segment where the function is yl and yu
-          double const tl = xa + (yl - ya) / R.dy()[k], tu = xa + (yu - ya) / R.dy()[k];
-          a = std::max(a, std::min(tl, tu));
-          b = std::min(b, std::max(tl, tu));
+          double const tl = xa + (yl - ya) / R.dy()[k],
+                       tu = xa + (yu - ya) / R.dy()[k];
+          a               = std::max(a, std::min(tl, tu));
+          b               = std::min(b, std::max(tl, tu));
         }
         pl = std::min(pl, a);
         pu = std::max(pu, b);
@@ -621,19 +656,27 @@ FFPWLU<T>::value(PWLU const& f, McCormick<T> const& MX)
 {
   unsigned const nsub = MX.nsub();
   std::vector<double> cvsub(nsub), ccsub(nsub);
-  auto mid = [](double const a, double const b, double const c) {
-    return std::max(std::min(a, b), std::min(std::max(a, b), c));
-  };
+  auto mid = [](double const a, double const b, double const c)
+  { return std::max(std::min(a, b), std::min(std::max(a, b), c)); };
   PWLU const R = f.restrict(MX.l(), MX.u());
 
   // Minimizer and maximizer among the vertices
-  double xmin = R.xL(), xmax = R.xL(), fmin = R.yL(), fmax = R.yL(), xk = R.xL(), yk = R.yL();
+  double xmin = R.xL(), xmax = R.xL(), fmin = R.yL(), fmax = R.yL(),
+         xk = R.xL(), yk = R.yL();
   for (size_t k = 0; k < R.size(); ++k)
   {
     xk += R.dx()[k];
     yk += R.dx()[k] * R.dy()[k];
-    if (yk < fmin) { fmin = yk; xmin = xk; }
-    if (yk > fmax) { fmax = yk; xmax = xk; }
+    if (yk < fmin)
+    {
+      fmin = yk;
+      xmin = xk;
+    }
+    if (yk > fmax)
+    {
+      fmax = yk;
+      xmax = xk;
+    }
   }
 
   // Convex envelope at mid(cv,cc,xmin), concave envelope at mid(cv,cc,xmax)
@@ -643,8 +686,12 @@ FFPWLU<T>::value(PWLU const& f, McCormick<T> const& MX)
   auto const [fcc, scc] = _hull_eval(R.hull(false), zcc, xmax);
   for (unsigned i = 0; i < nsub; ++i)
   {
-    cvsub[i] = (zcv == xmin ? 0. : zcv == MX.cv() ? scv * MX.cvsub(i) : scv * MX.ccsub(i));
-    ccsub[i] = (zcc == xmax ? 0. : zcc == MX.cv() ? scc * MX.cvsub(i) : scc * MX.ccsub(i));
+    cvsub[i] = (zcv == xmin      ? 0.
+                : zcv == MX.cv() ? scv * MX.cvsub(i)
+                                 : scv * MX.ccsub(i));
+    ccsub[i] = (zcc == xmax      ? 0.
+                : zcc == MX.cv() ? scc * MX.cvsub(i)
+                                 : scc * MX.ccsub(i));
   }
   McCormick<T> res(T(fmin, fmax), fcv, fcc);
   res.sub(nsub, cvsub.data(), ccsub.data()).cut();
@@ -656,8 +703,8 @@ template <typename S>
 inline SupVar<S>
 FFPWLU<T>::value(PWLU const& f, SupVar<S> const& X)
 {
-  if (X.ndep() == 1 && X.uest(1).empty() && X.oest(1).empty() && X.l(2) == X.l(0) &&
-      X.u(2) == X.u(0))
+  if (X.ndep() == 1 && X.uest(1).empty() && X.oest(1).empty() &&
+      X.l(2) == X.l(0) && X.u(2) == X.u(0))
   {
     unsigned const i = *X.sdep().cbegin();
     if (_same(X.uest()[i], X.oest()[i]))
@@ -681,8 +728,8 @@ FFPWLU<T>::value(PWLU const& f, SupVar<S> const& X)
 
 template <typename T>
 inline void
-FFPWLU<T>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T> const* vVar,
-                unsigned const* mVar) const
+FFPWLU<T>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
+                PolVar<T> const* vVar, unsigned const* mVar) const
 {
   PolImg<T>* img = vVar[0].image();
   double const l = Op<T>::l(vVar[0].range()), u = Op<T>::u(vVar[0].range());
@@ -695,8 +742,8 @@ FFPWLU<T>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T>
 
 template <typename T>
 inline void
-FFPWLU<T>::_hull_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, PWLU const& R,
-                      PolVar<T> const& Y) const
+FFPWLU<T>::_hull_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X,
+                      PWLU const& R, PolVar<T> const& Y) const
 {
   for (bool under : {true, false})
   {
@@ -705,7 +752,8 @@ FFPWLU<T>::_hull_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, PWLU const&
     for (size_t k = 0; k < H.size(); ++k)
     {
       double const s = H.dy()[k];
-      img->add_cut(pOp, under ? PolCut<T>::GE : PolCut<T>::LE, yk - s * xk, Y, 1., X, -s);
+      img->add_cut(pOp, under ? PolCut<T>::GE : PolCut<T>::LE, yk - s * xk, Y,
+                   1., X, -s);
       xk += H.dx()[k];
       yk += H.dx()[k] * s;
     }
@@ -714,9 +762,11 @@ FFPWLU<T>::_hull_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, PWLU const&
 
 template <typename T>
 inline void
-FFPWLU<T>::_subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, double const l,
-                        double const u, std::vector<PWLU> const& R, std::vector<size_t> const& J,
-                        PolVar<T> const* vRes, int const enc) const
+FFPWLU<T>::_subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X,
+                        double const l, double const u,
+                        std::vector<PWLU> const& R,
+                        std::vector<size_t> const& J, PolVar<T> const* vRes,
+                        int const enc) const
 {
   // Subdivision of the operand at the union of the breakpoints of the functions in J
   std::vector<double> Xk(1, l);
@@ -731,8 +781,9 @@ FFPWLU<T>::_subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, double co
 
   // No breakpoint that the image would keep -- all within its tolerances of the bounds: the
   // convex hull of each function, without subdivision
-  double const atol = img->options.BREAKPOINT_ATOL, rtol = img->options.BREAKPOINT_RTOL;
-  bool kept = false;
+  double const atol = img->options.BREAKPOINT_ATOL,
+               rtol = img->options.BREAKPOINT_RTOL;
+  bool kept         = false;
   for (size_t k = 1; k + 1 < Xk.size() && !kept; ++k)
     kept = !isequal(l, Xk[k], atol, rtol) && !isequal(u, Xk[k], atol, rtol);
   if (!kept)
@@ -741,7 +792,8 @@ FFPWLU<T>::_subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, double co
     return;
   }
   int const type = (enc == Options::SOS2 ? 2 : enc == Options::BIN ? 1 : 0);
-  std::vector<double> const XKNOT = img->add_subdivision(pOp, Xk.size(), X, Xk.data(), type);
+  std::vector<double> const XKNOT =
+      img->add_subdivision(pOp, Xk.size(), X, Xk.data(), type);
 
   // Each function as the interpolant of its values at the knots of the subdivision. The image
   // leaves out the breakpoints within its tolerances (PolImg::Options::BREAKPOINT_ATOL, RTOL) of
@@ -760,8 +812,10 @@ FFPWLU<T>::_subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, double co
     {
       if (std::binary_search(XKNOT.begin(), XKNOT.end(), xb)) continue;
       exact = false;
-      size_t k = std::upper_bound(XKNOT.begin(), XKNOT.end(), xb) - XKNOT.begin();
-      k        = std::min(std::max(k, size_t(1)), NK - 1) - 1;  // xb in [XKNOT[k], XKNOT[k+1]]
+      size_t k =
+          std::upper_bound(XKNOT.begin(), XKNOT.end(), xb) - XKNOT.begin();
+      k = std::min(std::max(k, size_t(1)), NK - 1) -
+          1;  // xb in [XKNOT[k], XKNOT[k+1]]
       double const t = (xb - XKNOT[k]) / (XKNOT[k + 1] - XKNOT[k]);
       double const d = R[j].val(xb, true) - ((1. - t) * Yk[k] + t * Yk[k + 1]);
       for (size_t i : {k, k + 1})
@@ -787,7 +841,8 @@ FFPWLU<T>::_subdiv_cuts(PolImg<T>* img, FFOp* pOp, PolVar<T> const& X, double co
 
 template <typename T>
 inline bool
-FFPWLU<T>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T>* vVar) const
+FFPWLU<T>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
+                 PolVar<T>* vVar) const
 {
   PolImg<T>* img = vVar[0].image();
   FFOp* pOp      = vRes[0].var().opdef().first;
@@ -813,7 +868,8 @@ FFPWLU<T>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T
       continue;
     }
     double const s = R[j].dy().front();
-    img->add_cut(pOp, PolCut<T>::EQ, R[j].yL() - s * l, vRes[j], 1., vVar[0], -s);
+    img->add_cut(pOp, PolCut<T>::EQ, R[j].yL() - s * l, vRes[j], 1., vVar[0],
+                 -s);
   }
   if (J.empty()) return true;
 
@@ -834,16 +890,16 @@ FFPWLU<T>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar, PolVar<T
 
 template <typename T>
 inline void
-FFPWLU<T>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar, SLiftVar const* vVar,
-                unsigned const* mVar) const
+FFPWLU<T>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
+                SLiftVar const* vVar, unsigned const* mVar) const
 {
   vVar->env()->lift(nRes, vRes, nVar, vVar);
 }
 
 template <typename T>
 inline void
-FFPWLU<T>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar, FFExpr const* vVar,
-                unsigned const* mVar) const
+FFPWLU<T>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
+                FFExpr const* vVar, unsigned const* mVar) const
 {
   switch (FFExpr::options.LANG)
   {
@@ -868,7 +924,8 @@ FFPWLU<T>::lt(FFOp const* op) const
   auto const* other = mc::type_cast<FFPWLU<T> const>(op);
   if (options.ENCODING != other->options.ENCODING)
     return options.ENCODING < other->options.ENCODING;
-  if (options.SEPARATE != other->options.SEPARATE) return options.SEPARATE < other->options.SEPARATE;
+  if (options.SEPARATE != other->options.SEPARATE)
+    return options.SEPARATE < other->options.SEPARATE;
   if (_F.size() != other->_F.size()) return _F.size() < other->_F.size();
   for (size_t j = 0; j < _F.size(); ++j)
   {

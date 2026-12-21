@@ -92,8 +92,7 @@ Examples
              "Sigmoid activation function 1/(1+exp(-x))")
       .export_values();
 
-  py::class_<mc::ANN<I>::Options> pyANNOptions(
-      pyANN, "Options", R"doc(
+  py::class_<mc::ANN<I>::Options> pyANNOptions(pyANN, "Options", R"doc(
 Options controlling how an ANN is expressed and evaluated.
 
 Set the fields on the :attr:`ANN.options` attribute of an existing
@@ -164,7 +163,8 @@ ValueError
           [](mc::ANN<I>& self, std::vector<std::vector<double>> const& layer,
              int const activ, bool const reset)
           { self.append_data(layer, activ, reset); },
-          py::arg("layer"), py::arg_v("activ", mc::ANN<I>::LINEAR, "ANN.ACTIV_TYPE.LINEAR"),
+          py::arg("layer"),
+          py::arg_v("activ", mc::ANN<I>::LINEAR, "ANN.ACTIV_TYPE.LINEAR"),
           py::arg("reset") = false, R"doc(
 Append a multi-neuron layer to the network data.
 
@@ -186,7 +186,8 @@ reset : bool, optional
           [](mc::ANN<I>& self, std::vector<double> const& layer,
              int const activ, bool const reset)
           { self.append_data(layer, activ, reset); },
-          py::arg("layer"), py::arg_v("activ", mc::ANN<I>::LINEAR, "ANN.ACTIV_TYPE.LINEAR"),
+          py::arg("layer"),
+          py::arg_v("activ", mc::ANN<I>::LINEAR, "ANN.ACTIV_TYPE.LINEAR"),
           py::arg("reset") = false, R"doc(
 Append a single-neuron layer to the network data.
 
@@ -285,7 +286,6 @@ list of FFVar: Output variables of the internal DAG.
           py::return_value_policy::reference_internal, R"doc(
 int: Number of hidden layers.
 )doc");
-
 
   pyANNOptions
       .def(py::init<>(), R"doc(
@@ -522,8 +522,7 @@ str: Name of this operation as displayed in the DAG.
              return Oss.str();
            })
       .def_property(
-          "options",
-          [](mc::FFANN<I>& self) { return self.share_options(); },
+          "options", [](mc::FFANN<I>& self) { return self.share_options(); },
           [](mc::FFANN<I>& self, mc::FFANN<I>::Options const& opt)
           { self.home_options() = opt; },
           R"doc(
@@ -561,7 +560,6 @@ operation, with a copy of its own.
           R"doc(
 bool: Whether the object has inserted an operation in a DAG.
 )doc");
-
 
   py::enum_<mc::FFANN<I>::Options::RELAX_TYPE>(pyFFANNOptions, "RELAX_TYPE")
       .value("INT", mc::FFANN<I>::Options::RELAX_TYPE::INT, "Interval bounds")

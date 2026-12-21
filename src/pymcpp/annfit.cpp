@@ -88,10 +88,13 @@ Examples
 )doc");
 
   py::enum_<REG::ACTIV_TYPE>(pyREG, "ACTIV_TYPE")
-      .value("LINEAR", REG::ACTIV_TYPE::LINEAR, "Linear (identity) activation function")
-      .value("RELU", REG::ACTIV_TYPE::RELU, "ReLU activation function max(x, 0)")
+      .value("LINEAR", REG::ACTIV_TYPE::LINEAR,
+             "Linear (identity) activation function")
+      .value("RELU", REG::ACTIV_TYPE::RELU,
+             "ReLU activation function max(x, 0)")
       .value("TANH", REG::ACTIV_TYPE::TANH, "Tanh activation function")
-      .value("SIGMOID", REG::ACTIV_TYPE::SIGMOID, "Sigmoid activation function 1/(1+exp(-x))")
+      .value("SIGMOID", REG::ACTIV_TYPE::SIGMOID,
+             "Sigmoid activation function 1/(1+exp(-x))")
       .export_values();
 
   py::class_<REG::Options> pyREGOptions(pyREG, "Options", R"doc(
@@ -106,7 +109,8 @@ Construct an empty ANNFit; set its structure with set_structure,
 append_layer or read_data.
 )doc")
       .def(py::init(
-               [](size_t const nin, std::vector<std::pair<size_t, int>> const& layers)
+               [](size_t const nin,
+                  std::vector<std::pair<size_t, int>> const& layers)
                {
                  auto reg = std::make_shared<REG>();
                  if (!reg->set_structure(nin, layers))
@@ -123,10 +127,12 @@ evaluated and differentiated.
 )doc")
       .def(
           "set_structure",
-          [](REG& self, size_t const nin, std::vector<std::pair<size_t, int>> const& layers)
+          [](REG& self, size_t const nin,
+             std::vector<std::pair<size_t, int>> const& layers)
           {
             if (!self.set_structure(nin, layers))
-              throw std::invalid_argument("ANNFit.set_structure: invalid structure");
+              throw std::invalid_argument(
+                  "ANNFit.set_structure: invalid structure");
           },
           py::arg("nin"), py::arg("layers"), R"doc(
 Set the structure of the network.
@@ -148,7 +154,8 @@ layers : list of tuple of (int, ANNFit.ACTIV_TYPE)
                   "ANNFit.append_layer: invalid layer, or no inputs (call "
                   "set_structure first)");
           },
-          py::arg("nneu"), py::arg_v("activ", REG::LINEAR, "ANNFit.ACTIV_TYPE.LINEAR"),
+          py::arg("nneu"),
+          py::arg_v("activ", REG::LINEAR, "ANNFit.ACTIV_TYPE.LINEAR"),
           R"doc(
 Append a layer of `nneu` neurons with the activation function `activ`,
 after :meth:`set_structure` has given the number of inputs.
@@ -163,7 +170,8 @@ Discard the structure.
           [](REG& self, mc::NETIO::t_Data const& ann)
           {
             if (!self.set_data(ann))
-              throw std::invalid_argument("ANNFit.set_data: inconsistent layers");
+              throw std::invalid_argument(
+                  "ANNFit.set_data: inconsistent layers");
           },
           py::arg("ann"), R"doc(
 Take the structure and the weights from the layers of an :class:`ANN`
@@ -191,7 +199,8 @@ dictionary holds anything else.
           {
             if (!self.read_data(filename, disp))
               throw std::runtime_error(
-                  "ANNFit.read_data: failed to load network data from " + filename +
+                  "ANNFit.read_data: failed to load network data from " +
+                  filename +
                   " (call with disp=True for the reason; a TorchScript file "
                   "needs pymcpp compiled with Torch support)");
           },
@@ -216,8 +225,8 @@ list of float: Weights read with the structure (read_data), in the ordering
 of the operands; empty if none.
 )doc")
       .def(
-          "initial", [](REG const& self, unsigned long long const seed) { return self.initial(seed); },
-          py::arg("seed") = 0, R"doc(
+          "initial", [](REG const& self, unsigned long long const seed)
+          { return self.initial(seed); }, py::arg("seed") = 0, R"doc(
 Starting weights for a fit, in the ordering of the operands (length
 :attr:`nwei`), drawn with the seed `seed` as ``options.INIT`` has it: by
 default (``TORCH``) as ``torch.nn.Linear`` does, weights and biases uniform
@@ -271,7 +280,8 @@ derivative of output k in operand i at position k*nvar+i.
 )doc")
       .def(
           "tang",
-          [](REG& self, std::vector<double> const& valin, std::vector<double> const& dirin)
+          [](REG& self, std::vector<double> const& valin,
+             std::vector<double> const& dirin)
           {
             check_size(valin, self.nvar(), "tang");
             check_size(dirin, self.nvar(), "tang");
@@ -285,7 +295,8 @@ operands (one forward pass).
 )doc")
       .def(
           "adj",
-          [](REG& self, std::vector<double> const& valin, std::vector<double> const& wout)
+          [](REG& self, std::vector<double> const& valin,
+             std::vector<double> const& wout)
           {
             check_size(valin, self.nvar(), "adj");
             check_size(wout, self.nout(), "adj");
@@ -298,18 +309,23 @@ Gradient in the operands of the outputs weighted by `wout`, at `valin`
 (one backward pass).
 )doc")
       .def_property_readonly("nin", &REG::nin, "int: Number of network inputs.")
-      .def_property_readonly("nout", &REG::nout, "int: Number of network outputs.")
-      .def_property_readonly("nhid", &REG::nhid, "int: Number of hidden layers.")
-      .def_property_readonly("nwei", &REG::nwei, "int: Number of weights, biases included.")
-      .def_property_readonly("nvar", &REG::nvar,
-                             "int: Number of operands: the inputs, then the weights.")
+      .def_property_readonly("nout", &REG::nout,
+                             "int: Number of network outputs.")
+      .def_property_readonly("nhid", &REG::nhid,
+                             "int: Number of hidden layers.")
+      .def_property_readonly("nwei", &REG::nwei,
+                             "int: Number of weights, biases included.")
+      .def_property_readonly(
+          "nvar", &REG::nvar,
+          "int: Number of operands: the inputs, then the weights.")
       .def_property_readonly(
           "layers", [](REG const& self) { return self.layers(); },
           "list of tuple of (int, int): Number of neurons and activation "
           "function of each layer.")
-      .def_property_readonly("uid", &REG::uid,
-                             "int: Stamp of the structure, drawn again whenever it "
-                             "changes and kept by the copies.")
+      .def_property_readonly(
+          "uid", &REG::uid,
+          "int: Stamp of the structure, drawn again whenever it "
+          "changes and kept by the copies.")
       .def_property_readonly(
           "dag", [](REG& self) { return self.dag(); },
           py::return_value_policy::reference_internal, R"doc(
@@ -324,34 +340,41 @@ FFGraph: Internal DAG expressing the network, with variables named "X"
           "list of FFVar: Outputs of the internal DAG.");
 
   pyREGOptions
-      .def(py::init<>(), "Construct an option set initialized with the default values.")
+      .def(py::init<>(),
+           "Construct an option set initialized with the default values.")
       .def(py::init<REG::Options const&>(), "Copy constructor.")
       .def(
           "reset", [](REG::Options& self) { self.reset(); },
           "Reset all options to their default values.")
-      .def_readwrite("EVALTORCH", &REG::Options::EVALTORCH,
-                     "bool: Whether to evaluate the network and its derivatives with "
-                     "Torch, where it was read from a TorchScript file whose layers "
-                     "all have biases. Default is False.")
-      .def_readwrite("RELU2ABS", &REG::Options::RELU2ABS,
-                     "bool: Whether to express ReLU activations via abs (True) or "
-                     "max (False). Default is False.")
-      .def_readwrite("SIG2EXP", &REG::Options::SIG2EXP,
-                     "bool: Whether to express sigmoid activations via exp (True) "
-                     "or tanh (False). Default is False.")
-      .def_readwrite("AUTODIFF", &REG::Options::AUTODIFF,
-                     "ANNFit.Options.AD_TYPE: Mode of the Jacobian in arithmetics "
-                     "other than float: a backward pass per output (B) or forward "
-                     "AD (F). Default is B.")
-      .def_readwrite("TANGENT", &REG::Options::TANGENT,
-                     "bool: Whether the forward symbolic differentiation of the "
-                     "network in a DAG inserts its directional derivative, one "
-                     "forward pass per sweep (True), or its whole Jacobian (False). "
-                     "Default is False.")
-      .def_readwrite("ADJOINT", &REG::Options::ADJOINT,
-                     "bool: Whether the backward symbolic differentiation of the "
-                     "network in a DAG inserts its adjoint, one backward pass per "
-                     "sweep (True), or its whole Jacobian (False). Default is False.")
+      .def_readwrite(
+          "EVALTORCH", &REG::Options::EVALTORCH,
+          "bool: Whether to evaluate the network and its derivatives with "
+          "Torch, where it was read from a TorchScript file whose layers "
+          "all have biases. Default is False.")
+      .def_readwrite(
+          "RELU2ABS", &REG::Options::RELU2ABS,
+          "bool: Whether to express ReLU activations via abs (True) or "
+          "max (False). Default is False.")
+      .def_readwrite(
+          "SIG2EXP", &REG::Options::SIG2EXP,
+          "bool: Whether to express sigmoid activations via exp (True) "
+          "or tanh (False). Default is False.")
+      .def_readwrite(
+          "AUTODIFF", &REG::Options::AUTODIFF,
+          "ANNFit.Options.AD_TYPE: Mode of the Jacobian in arithmetics "
+          "other than float: a backward pass per output (B) or forward "
+          "AD (F). Default is B.")
+      .def_readwrite(
+          "TANGENT", &REG::Options::TANGENT,
+          "bool: Whether the forward symbolic differentiation of the "
+          "network in a DAG inserts its directional derivative, one "
+          "forward pass per sweep (True), or its whole Jacobian (False). "
+          "Default is False.")
+      .def_readwrite(
+          "ADJOINT", &REG::Options::ADJOINT,
+          "bool: Whether the backward symbolic differentiation of the "
+          "network in a DAG inserts its adjoint, one backward pass per "
+          "sweep (True), or its whole Jacobian (False). Default is False.")
       .def_readwrite("CPMAX", &REG::Options::CPMAX,
                      "int: Maximum rounds of interval constraint propagation. "
                      "Default is 1.")
@@ -371,12 +394,16 @@ FFGraph: Internal DAG expressing the network, with variables named "X"
 
   py::enum_<REG::Options::INIT_TYPE>(pyREGOptions, "INIT_TYPE")
       .value("TORCH", REG::Options::INIT_TYPE::TORCH,
-             "Weights and biases uniform in +/-1/sqrt(n) for a layer with n inputs, as torch.nn.Linear")
+             "Weights and biases uniform in +/-1/sqrt(n) for a layer with n "
+             "inputs, as torch.nn.Linear")
       .value("GLOROT", REG::Options::INIT_TYPE::GLOROT,
-             "Weights uniform in +/-sqrt(6/(n+m)) for a layer with n inputs and m neurons, biases at zero")
+             "Weights uniform in +/-sqrt(6/(n+m)) for a layer with n inputs "
+             "and m neurons, biases at zero")
       .value("HE", REG::Options::INIT_TYPE::HE,
-             "Weights normal with variance 2/n for a layer with n inputs, biases at zero")
-      .value("ZERO", REG::Options::INIT_TYPE::ZERO, "Weights and biases at zero")
+             "Weights normal with variance 2/n for a layer with n inputs, "
+             "biases at zero")
+      .value("ZERO", REG::Options::INIT_TYPE::ZERO,
+             "Weights and biases at zero")
       .export_values();
 
   py::class_<FFREG, mc::FFOp> pyFFREG(m, "FFANNFit", R"doc(
@@ -406,8 +433,7 @@ Options controlling the relaxation of an FFANNFit operation; see
 :class:`FFANN.Options`.
 )doc");
 
-  pyFFREG
-      .def(py::init<>(), "Construct an unattached ANNFit operation.")
+  pyFFREG.def(py::init<>(), "Construct an unattached ANNFit operation.")
       .def(
           "__call__",
           [](FFREG& self, std::vector<mc::FFVar> const& vIn,
@@ -441,7 +467,8 @@ dep : list of FFVar
 )doc")
       .def(
           "__call__",
-          [](FFREG& self, unsigned const idep, std::vector<mc::FFVar> const& vIn,
+          [](FFREG& self, unsigned const idep,
+             std::vector<mc::FFVar> const& vIn,
              std::vector<mc::FFVar> const& vWei, REG* pREG)
           {
             if (!pREG || !pREG->nout())
@@ -456,7 +483,8 @@ dep : list of FFVar
             return self(idep, vIn, vWei, pREG, FFREG::COPY);
           },
           py::arg("dep"), py::arg("var"), py::arg("wei"), py::arg("annfit"),
-          "Insert the ANNFit operation into the DAG and return output `dep` only.")
+          "Insert the ANNFit operation into the DAG and return output `dep` "
+          "only.")
       .def_property_readonly(
           "name", [](FFREG const& self) { return self.name(); },
           "str: Name of this operation as displayed in the DAG.")
@@ -502,10 +530,12 @@ Set of relaxation strategies for FFANNFit operations; see
       .def(py::init<>())
       .def("add", [](std::set<RELAX>& s, RELAX const& k) { s.insert(k); })
       .def("discard", [](std::set<RELAX>& s, RELAX const& k) { s.erase(k); })
-      .def("__contains__", [](std::set<RELAX>& s, RELAX const& k) { return s.count(k) > 0; })
+      .def("__contains__",
+           [](std::set<RELAX>& s, RELAX const& k) { return s.count(k) > 0; })
       .def("__len__", [](std::set<RELAX>& s) { return s.size(); })
       .def(
-          "__iter__", [](std::set<RELAX>& s) { return py::make_iterator(s.begin(), s.end()); },
+          "__iter__", [](std::set<RELAX>& s)
+          { return py::make_iterator(s.begin(), s.end()); },
           py::keep_alive<0, 1>());
 
   pyOPT.def(py::init<>())
@@ -526,9 +556,11 @@ Set of relaxation strategies for FFANNFit operations; see
               for (auto item : val) self.RELAX.insert(item.cast<RELAX>());
               return;
             }
-            throw py::type_error("RELAX: expected an iterable of RELAX_TYPE values");
+            throw py::type_error(
+                "RELAX: expected an iterable of RELAX_TYPE values");
           },
-          "RELAX_FFANNFit: Relaxation strategies of the operation. Default is {MC}.")
+          "RELAX_FFANNFit: Relaxation strategies of the operation. Default is "
+          "{MC}.")
       .def_readwrite("POLDEF", &OPT::POLDEF)
       .def_readwrite("POLIMG", &OPT::POLIMG)
       .def_readwrite("SBLIN", &OPT::SBLIN)

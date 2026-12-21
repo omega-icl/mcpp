@@ -103,7 +103,8 @@ static std::vector<double>
 operands(REG const& reg, double const seed)
 {
   std::vector<double> v(reg.nvar());
-  for (size_t i = 0; i < v.size(); ++i) v[i] = 0.9 * std::cos(seed + 1.7 * i + 0.01 * i * i);
+  for (size_t i = 0; i < v.size(); ++i)
+    v[i] = 0.9 * std::cos(seed + 1.7 * i + 0.01 * i * i);
   return v;
 }
 
@@ -174,479 +175,605 @@ main()
   using namespace test;
   std::printf("ANNFit: networks whose weights are variables\n");
 
-  run("structure: sizes, set_structure, append_layer, refusals", []() -> Result {
-    REG reg = structure();
-    REG reg2;
-    bool ok = reg.nin() == 3 && reg.nout() == 2 && reg.nhid() == 2 &&
-              reg.nwei() == 4 * 5 + 6 * 4 + 5 * 2 && reg.nvar() == 3 + reg.nwei();
-    ok = ok && reg2.set_structure(3, {}) && reg2.append_layer(5, REG::TANH) &&
-         reg2.append_layer(4, REG::RELU) && reg2.append_layer(2, REG::SIGMOID) &&
-         reg2.layers() == reg.layers() && reg2.nwei() == reg.nwei();
-    ok = ok && !reg2.set_structure(0, {{2, REG::LINEAR}}) &&
-         !reg2.set_structure(2, {{0, REG::LINEAR}}) && !reg2.append_layer(2, 7) &&
-         reg2.layers() == reg.layers();
-    size_t const uid = reg2.uid();
-    REG reg3(reg2);
-    ok = ok && reg3.uid() == uid && reg2.append_layer(1) && reg2.uid() != uid;
-    return {ok, ""};
-  });
-
-  run("values against mc::ANN with the same weights", []() -> Result {
-    REG reg = structure();
-    double err = 0.;
-    for (double seed : {0., 1., 2.})
-    {
-      std::vector<double> v = operands(reg, seed), y(reg.nout());
-      reg.eval(v.data(), y.data());
-      err = std::max(err, relerr(y, reference(reg, v)));
-    }
-    return {err <= 1e-15, "relative error " + sci(err)};
-  });
-
-  run("Jacobian, directional derivative and adjoint by passes, against forward AD", []() -> Result {
-    REG reg = structure();
-    std::vector<double> v = operands(reg, 0.3), J(reg.nout() * reg.nvar()), y(reg.nout());
-    reg.grad(v.data(), J.data(), y.data());
-    std::vector<double> const Jf = jacfad(reg, v);
-    double err = relerr(J, Jf);
-    // directional derivative and adjoint
-    std::vector<double> d(reg.nvar()), w = {0.7, -1.3}, t(reg.nout()), a(reg.nvar());
-    for (size_t i = 0; i < d.size(); ++i) d[i] = std::sin(3. * i);
-    reg.tang(v.data(), d.data(), t.data());
-    reg.adj(v.data(), w.data(), a.data());
-    std::vector<double> tr(reg.nout(), 0.), ar(reg.nvar(), 0.);
-    for (size_t k = 0; k < reg.nout(); ++k)
-      for (size_t i = 0; i < reg.nvar(); ++i)
+  run("structure: sizes, set_structure, append_layer, refusals",
+      []() -> Result
       {
-        tr[k] += Jf[k * reg.nvar() + i] * d[i];
-        ar[i] += Jf[k * reg.nvar() + i] * w[k];
-      }
-    err = std::max({err, relerr(t, tr), relerr(a, ar), relerr(y, reference(reg, v))});
-    // the forward mode in double gives the same Jacobian
-    reg.options.AUTODIFF = REG::Options::F;
-    std::vector<double> J2(J.size());
-    reg.grad(v.data(), J2.data());
-    err = std::max(err, relerr(J2, J));
-    return {err <= 1e-13, "relative error " + sci(err)};
-  });
-
-  run("Jacobian in interval arithmetic, both modes, contains the Jacobian in double", []() -> Result {
-    REG reg = structure();
-    std::vector<double> v = operands(reg, 0.8), J(reg.nout() * reg.nvar());
-    reg.grad(v.data(), J.data());
-    std::vector<I> Iv(v.size()), IJ(J.size()), IJf(J.size());
-    for (size_t i = 0; i < v.size(); ++i) Iv[i] = I(v[i] - 1e-3, v[i] + 1e-3);
-    reg.grad(Iv.data(), IJ.data());
-    reg.options.AUTODIFF = REG::Options::F;
-    reg.grad(Iv.data(), IJf.data());
-    for (size_t k = 0; k < J.size(); ++k)
-      if (!(mc::Op<I>::l(IJ[k]) <= J[k] && J[k] <= mc::Op<I>::u(IJ[k]) &&
-            mc::Op<I>::l(IJf[k]) <= J[k] && J[k] <= mc::Op<I>::u(IJf[k])))
-        return {false, "entry " + std::to_string(k)};
-    return {true, ""};
-  });
-
-  run("FFANNFit: values, and symbolic Jacobians of two outputs (was wrong before 5.2)", []() -> Result {
-    REG reg = structure();
-    FFGraph DAG;
-    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
-    std::vector<FFVar> const V = join(X, W);
-    mc::FFANNFit<I> Op;
-    std::vector<FFVar> Y = Op(X, W, &reg);
-    std::vector<double> v = operands(reg, 1.1);
-    double err = relerr(evaluate(DAG, Y, V, v), reference(reg, v));
-    std::vector<double> const J = jacfad(reg, v);
-    std::string ops;
-    for (int mode = 0; mode < 4; ++mode)
-    {
-      std::vector<FFVar> D;
-      if (mode < 2)
-        D = (mode ? DAG.BAD(Y, V) : DAG.FAD(Y, V));
-      else
-      {
-        auto [rows, cols, vals] = (mode == 3 ? DAG.SBAD(Y, V) : DAG.SFAD(Y, V));
-        D.assign(J.size(), FFVar(0.));
-        for (size_t e = 0; e < vals.size(); ++e) D[rows[e] * reg.nvar() + cols[e]] = vals[e];
-      }
-      err = std::max(err, relerr(evaluate(DAG, D, V, v), J));
-      ops += operations(DAG, D);
-    }
-    bool const grad = ops.find("GradANNFit") != std::string::npos &&
-                      ops.find("TanANNFit") == std::string::npos &&
-                      ops.find("AdjANNFit") == std::string::npos;
-    return {err <= 1e-13 && grad, "relative error " + sci(err) + ", " + ops};
-  });
-
-  run("TANGENT and ADJOINT, set after the insertion: tangent and adjoint operations", []() -> Result {
-    REG reg = structure();
-    FFGraph DAG;
-    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
-    std::vector<FFVar> const V = join(X, W);
-    mc::FFANNFit<I> Op;
-    std::vector<FFVar> Y = Op(X, W, &reg);
-    Op.map().options.TANGENT = true;
-    Op.map().options.ADJOINT = true;
-    std::vector<double> v = operands(reg, 2.3);
-    std::vector<double> const J = jacfad(reg, v);
-    double err = 0.;
-    std::vector<FFVar> const DF = DAG.FAD(Y, V), DB = DAG.BAD(Y, V);
-    err = std::max({err, relerr(evaluate(DAG, DF, V, v), J), relerr(evaluate(DAG, DB, V, v), J)});
-    // directional derivative and adjoint in one sweep each
-    std::vector<FFVar> Dir(V.size()), Wout = {FFVar(0.5), FFVar(-2.)};
-    std::vector<double> d(V.size());
-    for (size_t i = 0; i < V.size(); ++i)
-    {
-      d[i]   = std::cos(2. * i);
-      Dir[i] = d[i];
-    }
-    std::vector<FFVar> const DD = DAG.DFAD(Y, V, Dir), DA = DAG.DBAD(Y, Wout, V);
-    std::vector<double> td(reg.nout(), 0.), ta(reg.nvar(), 0.);
-    for (size_t k = 0; k < reg.nout(); ++k)
-      for (size_t i = 0; i < reg.nvar(); ++i)
-      {
-        td[k] += J[k * reg.nvar() + i] * d[i];
-        ta[i] += J[k * reg.nvar() + i] * (k ? -2. : 0.5);
-      }
-    err = std::max({err, relerr(evaluate(DAG, DD, V, v), td), relerr(evaluate(DAG, DA, V, v), ta)});
-    std::string const opF = operations(DAG, DF), opB = operations(DAG, DB),
-                      opD = operations(DAG, DD), opA = operations(DAG, DA);
-    bool const kinds = opF.find("TanANNFit") != std::string::npos &&
-                       opF.find("GradANNFit") == std::string::npos &&
-                       opB.find("AdjANNFit") != std::string::npos &&
-                       opB.find("GradANNFit") == std::string::npos &&
-                       opD.find("TanANNFit") != std::string::npos &&
-                       opA.find("AdjANNFit") != std::string::npos;
-    return {err <= 1e-13 && kinds, "relative error " + sci(err)};
-  });
-
-  run("bounds and relaxations: interval, McCormick, polyhedral (AUX), constraint propagation", []() -> Result {
-    REG reg(2, {{3, REG::TANH}, {1, REG::LINEAR}});
-    FFGraph DAG;
-    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
-    std::vector<FFVar> const V = join(X, W);
-    mc::FFANNFit<I> Op;
-    std::vector<FFVar> Y = Op(X, W, &reg);
-    std::vector<double> c = operands(reg, 0.4);
-    std::vector<I> IV(c.size()), IY(1);
-    std::vector<MC> MV(c.size()), MY(1);
-    for (size_t i = 0; i < c.size(); ++i)
-    {
-      IV[i] = I(c[i] - 0.2, c[i] + 0.2);
-      MV[i] = MC(IV[i], c[i]).sub(c.size(), i);
-    }
-    DAG.eval(Y, IY, V, IV);
-    DAG.eval(Y, MY, V, MV);
-    // sampled values within the bounds and relaxations
-    bool ok = true;
-    std::vector<double> v(c.size()), y(1);
-    for (int s = 0; s < 50 && ok; ++s)
-    {
-      for (size_t i = 0; i < v.size(); ++i) v[i] = c[i] + 0.2 * std::sin(1.3 * s + 2.1 * i);
-      reg.eval(v.data(), y.data());
-      ok = mc::Op<I>::l(IY[0]) <= y[0] && y[0] <= mc::Op<I>::u(IY[0]) &&
-           mc::Op<I>::l(MY[0].I()) <= y[0] && y[0] <= mc::Op<I>::u(MY[0].I());
-    }
-    std::vector<double> yc(1);
-    reg.eval(c.data(), yc.data());
-    ok = ok && MY[0].cv() <= yc[0] + 1e-12 && yc[0] <= MY[0].cc() + 1e-12;
-    // polyhedral relaxation through the expression tree of the ANNFit
-    Op.options.RELAX = {Op.options.AUX, Op.options.MC};
-    mc::PolImg<I> PolEnv;
-    std::vector<mc::PolVar<I>> PolV, PolY(1);
-    for (size_t i = 0; i < V.size(); ++i) PolV.push_back(mc::PolVar<I>(&PolEnv, V[i], IV[i]));
-    DAG.eval(Y, PolY, V, PolV);
-    PolEnv.generate_cuts(PolY);
-    ok = ok && PolEnv.Cuts().size() > 0;
-    // constraint propagation: the output restricted below its upper bound
-    std::vector<I> RV(IV), RY = {I(mc::Op<I>::l(IY[0]), mc::Op<I>::mid(IY[0]))};
-    int const flag = DAG.reval(Y, RY, V, RV, 1e30 * I(-1., 1.));
-    ok = ok && flag >= 0;
-    return {ok, std::to_string(PolEnv.Cuts().size()) + " cuts"};
-  });
-
-  run("home: one copy per DAG, ANNFit() by reference, a changed structure is another one", []() -> Result {
-    REG reg = structure();
-    FFGraph DAG;
-    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
-    mc::FFANNFit<I> Op1, Op2;
-    std::vector<FFVar> Y1 = Op1(X, W, &reg);
-    std::vector<FFVar> X2 = DAG.add_vars(reg.nin());
-    std::vector<FFVar> Y2 = Op2(X2, W, &reg);
-    bool ok = &Op1.map() == &Op2.map() && &Op1.map() != &reg;
-    // the same operands and structure: the same operation
-    std::vector<FFVar> Y3 = Op2(X, W, &reg);
-    ok = ok && Y3[0].id() == Y1[0].id();
-    // a changed structure is another operation, with another copy
-    reg.append_layer(1);
-    std::vector<FFVar> W4 = DAG.add_vars(reg.nwei());
-    mc::FFANNFit<I> Op4;
-    std::vector<FFVar> Y4 = Op4(X, W4, &reg);
-    ok = ok && &Op4.map() != &Op1.map() && Op4.map().nout() == 1 &&
-         Op1.map().nout() == 2;
-    // a copy of the DAG has a copy of its own, with the options at the copy
-    Op1.map().options.ADJOINT = true;
-    FFGraph DAG2;
-    std::vector<FFVar> V2(X.size() + W.size()), Y5(Y1.size());
-    std::vector<FFVar> const V = join(X, W);
-    DAG2.insert(&DAG, V.size(), V.data(), V2.data());
-    DAG2.insert(&DAG, Y1.size(), Y1.data(), Y5.data());
-    auto const* op5 = static_cast<mc::FFANNFit<I> const*>(Y5[0].opdef().first);
-    ok = ok && &op5->map() != &Op1.map() && op5->map().options.ADJOINT;
-    op5->map().options.ADJOINT = false;
-    ok = ok && Op1.map().options.ADJOINT;
-    std::vector<double> v = operands(Op1.map(), 0.5);
-    ok = ok && relerr(evaluate(DAG2, Y5, V2, v), reference(Op1.map(), v)) <= 1e-15;
-    return {ok, ""};
-  });
-
-  run("ONNX: structure and weights read, values as mc::ANN reads them", []() -> Result {
-    std::string out;
-    bool ok = true;
-    for (std::string const name :
-         {"onnx_torch_tanh.onnx", "onnx_torch_relu.onnx", "onnx_sklearn_tanh.onnx",
-          "onnx_torch_batchnorm.onnx", "onnx_hand_matmul.onnx"})
-    {
-      REG reg;
-      mc::ANN<I> ann;
-      ann.options.ZEROTOL = 0.;
-      if (!reg.read_data(name) || !ann.read_data(name) || reg.weights().size() != reg.nwei())
-        return {false, name + " not read"};
-      std::vector<double> v(reg.nvar()), y(reg.nout()), ym(reg.nout());
-      for (size_t i = 0; i < reg.nin(); ++i) v[i] = 0.3 * std::cos(i + 0.5);
-      std::copy(reg.weights().begin(), reg.weights().end(), v.begin() + reg.nin());
-      reg.eval(v.data(), y.data());
-      ann.eval(v.data(), ym.data());
-      ok = ok && relerr(y, ym) <= 1e-15;
-      out += name + " (" + std::to_string(reg.nwei()) + " weights) ";
-    }
-    REG reg;
-    size_t const uid = reg.uid();
-    ok = ok && !reg.read_data("onnx_bad_skip.onnx") && reg.uid() == uid;
-    return {ok, out};
-  });
-
-  run("training loss: gradient in the weights with ADJOINT, against finite differences", []() -> Result {
-    // L(w) = sum over the data of the squared errors of the two outputs
-    REG reg(2, {{6, REG::TANH}, {2, REG::LINEAR}});
-    reg.options.ADJOINT = true;
-    FFGraph DAG;
-    std::vector<FFVar> W = DAG.add_vars(reg.nwei());
-    mc::FFANNFit<I> Op;
-    FFVar L = 0.;
-    size_t const ndat = 20;
-    for (size_t d = 0; d < ndat; ++d)
-    {
-      double const x0 = -1. + 2. * d / (ndat - 1.), x1 = std::sin(3. * x0);
-      std::vector<FFVar> Y = Op({FFVar(x0), FFVar(x1)}, W, &reg);
-      L += mc::sqr(Y[0] - x0 * x1) + mc::sqr(Y[1] - std::cos(x0));
-    }
-    std::vector<FFVar> const G = DAG.BAD(std::vector<FFVar>{L}, W);
-    std::vector<double> w(reg.nwei());
-    for (size_t i = 0; i < w.size(); ++i) w[i] = 0.4 * std::cos(1.1 * i);
-    std::vector<double> const g = evaluate(DAG, G, W, w);
-    double err = 0.;
-    for (size_t i = 0; i < w.size(); ++i)
-    {
-      std::vector<double> wp(w), wm(w);
-      wp[i] += 1e-6;
-      wm[i] -= 1e-6;
-      double const fd = (evaluate(DAG, {L}, W, wp)[0] - evaluate(DAG, {L}, W, wm)[0]) / 2e-6;
-      err = std::max(err, std::fabs(fd - g[i]) / (1. + std::fabs(fd)));
-    }
-    std::string const ops = operations(DAG, G);
-    bool const adj = ops.find("AdjANNFit") != std::string::npos &&
-                     ops.find("GradANNFit") == std::string::npos;
-    return {err <= 1e-7 && adj, "relative error " + sci(err)};
-  });
-
-  run("RELU2ABS and SIG2EXP changed after a relaxation: the expression tree follows", []() -> Result {
-    auto count = [](REG& reg, int const type) {
-      size_t n = 0;
-      auto sg = reg.dag()->subgraph(reg.varout());
-      for (auto const& op : sg.l_op) n += (op->type == type);
-      return n;
-    };
-    REG reg(2, {{3, REG::RELU}, {1, REG::SIGMOID}});
-    FFGraph DAG;
-    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
-    std::vector<FFVar> const V = join(X, W);
-    mc::FFANNFit<I> Op;
-    Op.options.RELAX = {Op.options.AUX};
-    std::vector<FFVar> Y = Op(X, W, &reg);
-    std::vector<double> c = operands(reg, 0.2);
-    auto relax = [&]() {
-      mc::PolImg<I> PolEnv;
-      std::vector<mc::PolVar<I>> PolV, PolY(1);
-      for (size_t i = 0; i < V.size(); ++i)
-        PolV.push_back(mc::PolVar<I>(&PolEnv, V[i], I(c[i] - 0.1, c[i] + 0.1)));
-      DAG.eval(Y, PolY, V, PolV);
-      PolEnv.generate_cuts(PolY);
-      return PolEnv.Cuts().size();
-    };
-    size_t const n0 = relax();
-    REG& R = Op.map();
-    bool ok = count(R, mc::FFOp::MAXF) == 3 && count(R, mc::FFOp::TANH) == 1;
-    R.options.RELU2ABS = R.options.SIG2EXP = true;
-    size_t const n1 = relax();
-    ok = ok && count(R, mc::FFOp::MAXF) == 0 && count(R, mc::FFOp::FABS) == 3 &&
-         count(R, mc::FFOp::TANH) == 0 && count(R, mc::FFOp::EXP) == 1;
-    return {ok && n0 > 0 && n1 > 0, std::to_string(n0) + " then " + std::to_string(n1) + " cuts"};
-  });
-
-  run("evaluations from several threads on one ANNFit", []() -> Result {
-    REG reg = structure();
-    std::vector<double> const v = operands(reg, 0.9), y0 = reference(reg, v);
-    std::vector<double> J0(reg.nout() * reg.nvar());
-    reg.grad(v.data(), J0.data());
-    std::vector<int> bad(4, 0);
-    std::vector<std::thread> th;
-    for (int t = 0; t < 4; ++t)
-      th.emplace_back([&, t]() {
-        std::vector<double> y(reg.nout()), J(J0.size());
-        for (int k = 0; k < 200; ++k)
-        {
-          reg.eval(v.data(), y.data());
-          reg.grad(v.data(), J.data());
-          if (relerr(y, y0) > 1e-15 || relerr(J, J0) > 1e-15) ++bad[t];
-        }
+        REG reg = structure();
+        REG reg2;
+        bool ok = reg.nin() == 3 && reg.nout() == 2 && reg.nhid() == 2 &&
+                  reg.nwei() == 4 * 5 + 6 * 4 + 5 * 2 &&
+                  reg.nvar() == 3 + reg.nwei();
+        ok = ok && reg2.set_structure(3, {}) &&
+             reg2.append_layer(5, REG::TANH) &&
+             reg2.append_layer(4, REG::RELU) &&
+             reg2.append_layer(2, REG::SIGMOID) &&
+             reg2.layers() == reg.layers() && reg2.nwei() == reg.nwei();
+        ok = ok && !reg2.set_structure(0, {{2, REG::LINEAR}}) &&
+             !reg2.set_structure(2, {{0, REG::LINEAR}}) &&
+             !reg2.append_layer(2, 7) && reg2.layers() == reg.layers();
+        size_t const uid = reg2.uid();
+        REG reg3(reg2);
+        ok = ok && reg3.uid() == uid && reg2.append_layer(1) &&
+             reg2.uid() != uid;
+        return {ok, ""};
       });
-    for (auto& t : th) t.join();
-    return {bad == std::vector<int>(4, 0), ""};
-  });
 
-  run("from an mc::ANN and from dictionaries: structure and weights, values as mc::ANN gives them", []() -> Result {
-    // layers of an ANN: the same network back, in both directions
-    REG reg = structure(), fit;
-    std::vector<double> v = operands(reg, 0.7);
-    mc::ANN<I> ann;
-    ann.options.ZEROTOL = 0.;
-    ann.set_data(reg.data(v.data() + reg.nin()));
-    bool ok = fit.set_data(ann.data()) && fit.nin() == reg.nin() && fit.layers() == reg.layers() &&
-              fit.weights() == std::vector<double>(v.begin() + reg.nin(), v.end()) &&
-              fit.data(fit.weights().data()) == ann.data();
-    // dictionaries, with and without scalings: as mc::ANN reads them
-    double err = 0.;
-    std::string msg;
-    for (std::string const file : {"dict_ann_tanh.pt", "dict_ann_relu.pt", "dict_ann_sigmoid.pt",
-                                   "ackley2d_ANN-TW-h16x16.pt"})
-    {
-      mc::ANN<I> net;
-      REG rd, rs;
-      mc::NETIO::Dict dict;
-      std::string why;
-      if (!net.read_data(file) || !rd.read_data(file) || !mc::NETIO::read_dict(file, dict, why) ||
-          !rs.set_data(dict))
-        return {false, file + " not read"};
-      ok = ok && rd.nin() == net.nin() && rd.nout() == net.nout() && rd.weights().size() == rd.nwei() &&
-           rs.weights() == rd.weights();
-      std::vector<double> x(rd.nvar()), y(rd.nout()), yn(rd.nout());
-      std::copy(rd.weights().begin(), rd.weights().end(), x.begin() + rd.nin());
-      for (int s = 0; s < 20; ++s)
+  run("values against mc::ANN with the same weights",
+      []() -> Result
       {
-        for (size_t i = 0; i < rd.nin(); ++i) x[i] = 0.5 + 0.6 * std::sin(1.7 * s + 2.3 * i);
-        rd.eval(x.data(), y.data());
-        net.eval(x.data(), yn.data());
-        err = std::max(err, relerr(y, yn));
-      }
-      msg += file + " (" + std::to_string(rd.nwei()) + ") ";
-    }
-    // refused, the ANNFit left as it was: a Kolmogorov-Arnold network, layers that do not fit
-    size_t const uid = fit.uid();
-    mc::NETIO::t_Data bad = ann.data();
-    bad[1].first[0].pop_back();
-    ok = ok && !fit.read_data("dict_kan_two.pt") && !fit.set_data(bad) && fit.uid() == uid;
-    return {ok && err <= 1e-13, msg + "relative error " + sci(err)};
-  });
+        REG reg    = structure();
+        double err = 0.;
+        for (double seed : {0., 1., 2.})
+        {
+          std::vector<double> v = operands(reg, seed), y(reg.nout());
+          reg.eval(v.data(), y.data());
+          err = std::max(err, relerr(y, reference(reg, v)));
+        }
+        return {err <= 1e-15, "relative error " + sci(err)};
+      });
 
-  run("one operation class with mc::FFANN: operands in one or two parts, wrong counts refused", []() -> Result {
-    REG reg = structure();
-    FFGraph DAG;
-    std::vector<FFVar> X = DAG.add_vars(reg.nin()), W = DAG.add_vars(reg.nwei());
-    std::vector<FFVar> const V = join(X, W);
-    mc::FFANNFit<I> Op;
-    bool ok = std::is_same<mc::FFANNFit<I>, mc::FFMAP<I, REG>>::value &&
-              std::is_same<mc::FFGradANNFit<I>, mc::FFGradMAP<I, REG>>::value;
-    // the same operation from the operands in one part, in two, and by pointers
-    std::vector<FFVar> Y1 = Op(V, &reg), Y2 = Op(X, W, &reg);
-    FFVar** Y3 = Op(X.size(), X.data(), W.size(), W.data(), &reg);
-    FFVar& Y4 = Op(1, X, W, &reg);
-    ok = ok && Y1.size() == reg.nout() && Y1[0].id() == Y2[0].id() && Y1[1].id() == Y3[1]->id() &&
-         Y1[1].id() == Y4.id() && Y1[0].opdef().first->name().substr(0, 7) == "ANNFit[";
-    // a wrong number of operands, or a result that does not exist, is refused
-    auto refused = [](std::function<void()> fn) {
-      try { fn(); } catch (std::runtime_error const&) { return 1; }
-      return 0;
-    };
-    mc::FFGradANNFit<I> OpG;
-    mc::FFTanANNFit<I> OpT;
-    mc::FFAdjANNFit<I> OpA;
-    int n = refused([&] { Op(X, &reg); }) + refused([&] { Op(X, X, &reg); }) +
-            refused([&] { Op(reg.nout(), X, W, &reg); }) + refused([&] { OpG(X, &reg); }) +
-            refused([&] { OpG(reg.nout() * reg.nvar(), V, &reg); }) +
-            refused([&] { OpT(V, X, &reg); }) + refused([&] { OpA(V, V, &reg); });
-    // likewise for a network whose weights are data
-    mc::ANN<I> net;
-    std::vector<double> w(reg.nwei(), 0.1);
-    net.set_data(reg.data(w.data()));
-    mc::FFANN<I> OpN;
-    n += refused([&] { OpN(V, &net); }) + refused([&] { OpN(net.nout(), X, &net); });
-    ok = ok && OpN(X, &net).size() == net.nout() && net.nvar() == net.nin();
-    return {ok && n == 9, std::to_string(n) + " of 9 refused"};
-  });
+  run("Jacobian, directional derivative and adjoint by passes, against forward "
+      "AD",
+      []() -> Result
+      {
+        REG reg               = structure();
+        std::vector<double> v = operands(reg, 0.3), J(reg.nout() * reg.nvar()),
+                            y(reg.nout());
+        reg.grad(v.data(), J.data(), y.data());
+        std::vector<double> const Jf = jacfad(reg, v);
+        double err                   = relerr(J, Jf);
+        // directional derivative and adjoint
+        std::vector<double> d(reg.nvar()), w = {0.7, -1.3}, t(reg.nout()),
+                                           a(reg.nvar());
+        for (size_t i = 0; i < d.size(); ++i) d[i] = std::sin(3. * i);
+        reg.tang(v.data(), d.data(), t.data());
+        reg.adj(v.data(), w.data(), a.data());
+        std::vector<double> tr(reg.nout(), 0.), ar(reg.nvar(), 0.);
+        for (size_t k = 0; k < reg.nout(); ++k)
+          for (size_t i = 0; i < reg.nvar(); ++i)
+          {
+            tr[k] += Jf[k * reg.nvar() + i] * d[i];
+            ar[i] += Jf[k * reg.nvar() + i] * w[k];
+          }
+        err = std::max(
+            {err, relerr(t, tr), relerr(a, ar), relerr(y, reference(reg, v))});
+        // the forward mode in double gives the same Jacobian
+        reg.options.AUTODIFF = REG::Options::F;
+        std::vector<double> J2(J.size());
+        reg.grad(v.data(), J2.data());
+        err = std::max(err, relerr(J2, J));
+        return {err <= 1e-13, "relative error " + sci(err)};
+      });
 
-  run("starting weights: the schemes of Options::INIT, their ranges and variances, seeds", []() -> Result {
-    // 40 inputs, layers of 200 and 100 neurons, 2 outputs: 8200 and 20100 weights in the first two
-    REG reg;
-    reg.set_structure(40, {{200, REG::TANH}, {100, REG::RELU}, {2, REG::LINEAR}});
-    size_t const n[3] = {40, 200, 100}, m[3] = {200, 100, 2};
-    // largest weight, mean square of the weights and largest bias of layer l, in magnitude
-    auto stats = [&](std::vector<double> const& w, size_t const l, double& wmax, double& var, double& bmax) {
-      double const* p = w.data();
-      for (size_t k = 0; k < l; ++k) p += m[k] * (n[k] + 1);
-      wmax = var = bmax = 0.;
-      for (size_t j = 0; j < m[l]; ++j, p += n[l] + 1)
+  run("Jacobian in interval arithmetic, both modes, contains the Jacobian in "
+      "double",
+      []() -> Result
       {
-        bmax = std::max(bmax, std::fabs(p[0]));
-        for (size_t i = 1; i <= n[l]; ++i) wmax = std::max(wmax, std::fabs(p[i])), var += p[i] * p[i];
-      }
-      var /= double(m[l] * n[l]);
-    };
-    bool ok    = true;
-    double dev = 0.;  // largest relative deviation of a mean square from the variance of its law
-    for (int init : {REG::Options::TORCH, REG::Options::GLOROT, REG::Options::HE, REG::Options::ZERO})
-    {
-      reg.options.INIT            = init;
-      std::vector<double> const w = reg.initial(3);
-      ok = ok && w.size() == reg.nwei() && w == reg.initial(3) && reg.weights().empty();
-      ok = ok && (init == REG::Options::ZERO ? w == std::vector<double>(reg.nwei(), 0.) : w != reg.initial(4));
-      for (size_t l = 0; l < 2 && init != REG::Options::ZERO; ++l)
+        REG reg               = structure();
+        std::vector<double> v = operands(reg, 0.8), J(reg.nout() * reg.nvar());
+        reg.grad(v.data(), J.data());
+        std::vector<I> Iv(v.size()), IJ(J.size()), IJf(J.size());
+        for (size_t i = 0; i < v.size(); ++i)
+          Iv[i] = I(v[i] - 1e-3, v[i] + 1e-3);
+        reg.grad(Iv.data(), IJ.data());
+        reg.options.AUTODIFF = REG::Options::F;
+        reg.grad(Iv.data(), IJf.data());
+        for (size_t k = 0; k < J.size(); ++k)
+          if (!(mc::Op<I>::l(IJ[k]) <= J[k] && J[k] <= mc::Op<I>::u(IJ[k]) &&
+                mc::Op<I>::l(IJf[k]) <= J[k] && J[k] <= mc::Op<I>::u(IJf[k])))
+            return {false, "entry " + std::to_string(k)};
+        return {true, ""};
+      });
+
+  run("FFANNFit: values, and symbolic Jacobians of two outputs (was wrong "
+      "before 5.2)",
+      []() -> Result
       {
-        double wmax, var, bmax;
-        stats(w, l, wmax, var, bmax);
-        // bound of the uniform laws, deviation of the normal one
-        double const bnd = init == REG::Options::TORCH    ? 1. / std::sqrt(double(n[l]))
-                           : init == REG::Options::GLOROT ? std::sqrt(6. / double(n[l] + m[l]))
-                                                          : std::sqrt(2. / double(n[l]));
-        dev = std::max(dev, std::fabs(var / (init == REG::Options::HE ? bnd * bnd : bnd * bnd / 3.) - 1.));
-        ok  = ok && (init == REG::Options::HE ? wmax > 2. * bnd : wmax <= bnd && wmax > 0.99 * bnd) &&
-              (init == REG::Options::TORCH ? bmax <= bnd && bmax > 0.5 * bnd : bmax == 0.);
-      }
-    }
-    // the first weights with seed 0 against an independent implementation of the generator: a bias
-    // and two weights uniform in +/-1/sqrt(40); then a bias at zero and two normal weights
-    reg.options.reset();
-    std::vector<double> w = reg.initial();
-    double const bnd = 1. / std::sqrt(40.), u[3] = {0.15979336337046079, 0.99214520962982877, 0.039569025844865657};
-    double const z[2] = {0.58937880373630924, -0.23249007105176506};
-    double erru = 0., errz = std::fabs(reg.initial(0)[0] - w[0]);
-    for (size_t k = 0; k < 3; ++k) erru = std::max(erru, std::fabs(w[k] - (-bnd + 2. * bnd * u[k])));
-    reg.options.INIT = REG::Options::HE;
-    w                = reg.initial();
-    for (size_t k = 0; k < 2; ++k) errz = std::max(errz, std::fabs(w[1 + k] - std::sqrt(2. / 40.) * z[k]));
-    return {ok && dev < 0.05 && erru <= 1e-15 && errz <= 1e-13 && w[0] == 0.,
-            "variances within " + sci(dev) + " of their laws; reference weights within " + sci(erru) +
+        REG reg = structure();
+        FFGraph DAG;
+        std::vector<FFVar> X       = DAG.add_vars(reg.nin()),
+                           W       = DAG.add_vars(reg.nwei());
+        std::vector<FFVar> const V = join(X, W);
+        mc::FFANNFit<I> Op;
+        std::vector<FFVar> Y  = Op(X, W, &reg);
+        std::vector<double> v = operands(reg, 1.1);
+        double err = relerr(evaluate(DAG, Y, V, v), reference(reg, v));
+        std::vector<double> const J = jacfad(reg, v);
+        std::string ops;
+        for (int mode = 0; mode < 4; ++mode)
+        {
+          std::vector<FFVar> D;
+          if (mode < 2)
+            D = (mode ? DAG.BAD(Y, V) : DAG.FAD(Y, V));
+          else
+          {
+            auto [rows, cols, vals] =
+                (mode == 3 ? DAG.SBAD(Y, V) : DAG.SFAD(Y, V));
+            D.assign(J.size(), FFVar(0.));
+            for (size_t e = 0; e < vals.size(); ++e)
+              D[rows[e] * reg.nvar() + cols[e]] = vals[e];
+          }
+          err = std::max(err, relerr(evaluate(DAG, D, V, v), J));
+          ops += operations(DAG, D);
+        }
+        bool const grad = ops.find("GradANNFit") != std::string::npos &&
+                          ops.find("TanANNFit") == std::string::npos &&
+                          ops.find("AdjANNFit") == std::string::npos;
+        return {err <= 1e-13 && grad,
+                "relative error " + sci(err) + ", " + ops};
+      });
+
+  run("TANGENT and ADJOINT, set after the insertion: tangent and adjoint "
+      "operations",
+      []() -> Result
+      {
+        REG reg = structure();
+        FFGraph DAG;
+        std::vector<FFVar> X       = DAG.add_vars(reg.nin()),
+                           W       = DAG.add_vars(reg.nwei());
+        std::vector<FFVar> const V = join(X, W);
+        mc::FFANNFit<I> Op;
+        std::vector<FFVar> Y        = Op(X, W, &reg);
+        Op.map().options.TANGENT    = true;
+        Op.map().options.ADJOINT    = true;
+        std::vector<double> v       = operands(reg, 2.3);
+        std::vector<double> const J = jacfad(reg, v);
+        double err                  = 0.;
+        std::vector<FFVar> const DF = DAG.FAD(Y, V), DB = DAG.BAD(Y, V);
+        err = std::max({err, relerr(evaluate(DAG, DF, V, v), J),
+                        relerr(evaluate(DAG, DB, V, v), J)});
+        // directional derivative and adjoint in one sweep each
+        std::vector<FFVar> Dir(V.size()), Wout = {FFVar(0.5), FFVar(-2.)};
+        std::vector<double> d(V.size());
+        for (size_t i = 0; i < V.size(); ++i)
+        {
+          d[i]   = std::cos(2. * i);
+          Dir[i] = d[i];
+        }
+        std::vector<FFVar> const DD = DAG.DFAD(Y, V, Dir),
+                                 DA = DAG.DBAD(Y, Wout, V);
+        std::vector<double> td(reg.nout(), 0.), ta(reg.nvar(), 0.);
+        for (size_t k = 0; k < reg.nout(); ++k)
+          for (size_t i = 0; i < reg.nvar(); ++i)
+          {
+            td[k] += J[k * reg.nvar() + i] * d[i];
+            ta[i] += J[k * reg.nvar() + i] * (k ? -2. : 0.5);
+          }
+        err = std::max({err, relerr(evaluate(DAG, DD, V, v), td),
+                        relerr(evaluate(DAG, DA, V, v), ta)});
+        std::string const opF = operations(DAG, DF), opB = operations(DAG, DB),
+                          opD = operations(DAG, DD), opA = operations(DAG, DA);
+        bool const kinds = opF.find("TanANNFit") != std::string::npos &&
+                           opF.find("GradANNFit") == std::string::npos &&
+                           opB.find("AdjANNFit") != std::string::npos &&
+                           opB.find("GradANNFit") == std::string::npos &&
+                           opD.find("TanANNFit") != std::string::npos &&
+                           opA.find("AdjANNFit") != std::string::npos;
+        return {err <= 1e-13 && kinds, "relative error " + sci(err)};
+      });
+
+  run("bounds and relaxations: interval, McCormick, polyhedral (AUX), "
+      "constraint propagation",
+      []() -> Result
+      {
+        REG reg(2, {{3, REG::TANH}, {1, REG::LINEAR}});
+        FFGraph DAG;
+        std::vector<FFVar> X       = DAG.add_vars(reg.nin()),
+                           W       = DAG.add_vars(reg.nwei());
+        std::vector<FFVar> const V = join(X, W);
+        mc::FFANNFit<I> Op;
+        std::vector<FFVar> Y  = Op(X, W, &reg);
+        std::vector<double> c = operands(reg, 0.4);
+        std::vector<I> IV(c.size()), IY(1);
+        std::vector<MC> MV(c.size()), MY(1);
+        for (size_t i = 0; i < c.size(); ++i)
+        {
+          IV[i] = I(c[i] - 0.2, c[i] + 0.2);
+          MV[i] = MC(IV[i], c[i]).sub(c.size(), i);
+        }
+        DAG.eval(Y, IY, V, IV);
+        DAG.eval(Y, MY, V, MV);
+        // sampled values within the bounds and relaxations
+        bool ok = true;
+        std::vector<double> v(c.size()), y(1);
+        for (int s = 0; s < 50 && ok; ++s)
+        {
+          for (size_t i = 0; i < v.size(); ++i)
+            v[i] = c[i] + 0.2 * std::sin(1.3 * s + 2.1 * i);
+          reg.eval(v.data(), y.data());
+          ok = mc::Op<I>::l(IY[0]) <= y[0] && y[0] <= mc::Op<I>::u(IY[0]) &&
+               mc::Op<I>::l(MY[0].I()) <= y[0] &&
+               y[0] <= mc::Op<I>::u(MY[0].I());
+        }
+        std::vector<double> yc(1);
+        reg.eval(c.data(), yc.data());
+        ok = ok && MY[0].cv() <= yc[0] + 1e-12 && yc[0] <= MY[0].cc() + 1e-12;
+        // polyhedral relaxation through the expression tree of the ANNFit
+        Op.options.RELAX = {Op.options.AUX, Op.options.MC};
+        mc::PolImg<I> PolEnv;
+        std::vector<mc::PolVar<I>> PolV, PolY(1);
+        for (size_t i = 0; i < V.size(); ++i)
+          PolV.push_back(mc::PolVar<I>(&PolEnv, V[i], IV[i]));
+        DAG.eval(Y, PolY, V, PolV);
+        PolEnv.generate_cuts(PolY);
+        ok = ok && PolEnv.Cuts().size() > 0;
+        // constraint propagation: the output restricted below its upper bound
+        std::vector<I> RV(IV),
+            RY         = {I(mc::Op<I>::l(IY[0]), mc::Op<I>::mid(IY[0]))};
+        int const flag = DAG.reval(Y, RY, V, RV, 1e30 * I(-1., 1.));
+        ok             = ok && flag >= 0;
+        return {ok, std::to_string(PolEnv.Cuts().size()) + " cuts"};
+      });
+
+  run("home: one copy per DAG, ANNFit() by reference, a changed structure is "
+      "another one",
+      []() -> Result
+      {
+        REG reg = structure();
+        FFGraph DAG;
+        std::vector<FFVar> X = DAG.add_vars(reg.nin()),
+                           W = DAG.add_vars(reg.nwei());
+        mc::FFANNFit<I> Op1, Op2;
+        std::vector<FFVar> Y1 = Op1(X, W, &reg);
+        std::vector<FFVar> X2 = DAG.add_vars(reg.nin());
+        std::vector<FFVar> Y2 = Op2(X2, W, &reg);
+        bool ok               = &Op1.map() == &Op2.map() && &Op1.map() != &reg;
+        // the same operands and structure: the same operation
+        std::vector<FFVar> Y3 = Op2(X, W, &reg);
+        ok                    = ok && Y3[0].id() == Y1[0].id();
+        // a changed structure is another operation, with another copy
+        reg.append_layer(1);
+        std::vector<FFVar> W4 = DAG.add_vars(reg.nwei());
+        mc::FFANNFit<I> Op4;
+        std::vector<FFVar> Y4 = Op4(X, W4, &reg);
+        ok = ok && &Op4.map() != &Op1.map() && Op4.map().nout() == 1 &&
+             Op1.map().nout() == 2;
+        // a copy of the DAG has a copy of its own, with the options at the copy
+        Op1.map().options.ADJOINT = true;
+        FFGraph DAG2;
+        std::vector<FFVar> V2(X.size() + W.size()), Y5(Y1.size());
+        std::vector<FFVar> const V = join(X, W);
+        DAG2.insert(&DAG, V.size(), V.data(), V2.data());
+        DAG2.insert(&DAG, Y1.size(), Y1.data(), Y5.data());
+        auto const* op5 =
+            static_cast<mc::FFANNFit<I> const*>(Y5[0].opdef().first);
+        ok = ok && &op5->map() != &Op1.map() && op5->map().options.ADJOINT;
+        op5->map().options.ADJOINT = false;
+        ok                         = ok && Op1.map().options.ADJOINT;
+        std::vector<double> v      = operands(Op1.map(), 0.5);
+        ok = ok && relerr(evaluate(DAG2, Y5, V2, v), reference(Op1.map(), v)) <=
+                       1e-15;
+        return {ok, ""};
+      });
+
+  run("ONNX: structure and weights read, values as mc::ANN reads them",
+      []() -> Result
+      {
+        std::string out;
+        bool ok = true;
+        for (std::string const name :
+             {"onnx_torch_tanh.onnx", "onnx_torch_relu.onnx",
+              "onnx_sklearn_tanh.onnx", "onnx_torch_batchnorm.onnx",
+              "onnx_hand_matmul.onnx"})
+        {
+          REG reg;
+          mc::ANN<I> ann;
+          ann.options.ZEROTOL = 0.;
+          if (!reg.read_data(name) || !ann.read_data(name) ||
+              reg.weights().size() != reg.nwei())
+            return {false, name + " not read"};
+          std::vector<double> v(reg.nvar()), y(reg.nout()), ym(reg.nout());
+          for (size_t i = 0; i < reg.nin(); ++i) v[i] = 0.3 * std::cos(i + 0.5);
+          std::copy(reg.weights().begin(), reg.weights().end(),
+                    v.begin() + reg.nin());
+          reg.eval(v.data(), y.data());
+          ann.eval(v.data(), ym.data());
+          ok = ok && relerr(y, ym) <= 1e-15;
+          out += name + " (" + std::to_string(reg.nwei()) + " weights) ";
+        }
+        REG reg;
+        size_t const uid = reg.uid();
+        ok = ok && !reg.read_data("onnx_bad_skip.onnx") && reg.uid() == uid;
+        return {ok, out};
+      });
+
+  run("training loss: gradient in the weights with ADJOINT, against finite "
+      "differences",
+      []() -> Result
+      {
+        // L(w) = sum over the data of the squared errors of the two outputs
+        REG reg(2, {{6, REG::TANH}, {2, REG::LINEAR}});
+        reg.options.ADJOINT = true;
+        FFGraph DAG;
+        std::vector<FFVar> W = DAG.add_vars(reg.nwei());
+        mc::FFANNFit<I> Op;
+        FFVar L           = 0.;
+        size_t const ndat = 20;
+        for (size_t d = 0; d < ndat; ++d)
+        {
+          double const x0 = -1. + 2. * d / (ndat - 1.), x1 = std::sin(3. * x0);
+          std::vector<FFVar> Y = Op({FFVar(x0), FFVar(x1)}, W, &reg);
+          L += mc::sqr(Y[0] - x0 * x1) + mc::sqr(Y[1] - std::cos(x0));
+        }
+        std::vector<FFVar> const G = DAG.BAD(std::vector<FFVar>{L}, W);
+        std::vector<double> w(reg.nwei());
+        for (size_t i = 0; i < w.size(); ++i) w[i] = 0.4 * std::cos(1.1 * i);
+        std::vector<double> const g = evaluate(DAG, G, W, w);
+        double err                  = 0.;
+        for (size_t i = 0; i < w.size(); ++i)
+        {
+          std::vector<double> wp(w), wm(w);
+          wp[i] += 1e-6;
+          wm[i] -= 1e-6;
+          double const fd =
+              (evaluate(DAG, {L}, W, wp)[0] - evaluate(DAG, {L}, W, wm)[0]) /
+              2e-6;
+          err = std::max(err, std::fabs(fd - g[i]) / (1. + std::fabs(fd)));
+        }
+        std::string const ops = operations(DAG, G);
+        bool const adj        = ops.find("AdjANNFit") != std::string::npos &&
+                         ops.find("GradANNFit") == std::string::npos;
+        return {err <= 1e-7 && adj, "relative error " + sci(err)};
+      });
+
+  run("RELU2ABS and SIG2EXP changed after a relaxation: the expression tree "
+      "follows",
+      []() -> Result
+      {
+        auto count = [](REG& reg, int const type)
+        {
+          size_t n = 0;
+          auto sg  = reg.dag()->subgraph(reg.varout());
+          for (auto const& op : sg.l_op) n += (op->type == type);
+          return n;
+        };
+        REG reg(2, {{3, REG::RELU}, {1, REG::SIGMOID}});
+        FFGraph DAG;
+        std::vector<FFVar> X       = DAG.add_vars(reg.nin()),
+                           W       = DAG.add_vars(reg.nwei());
+        std::vector<FFVar> const V = join(X, W);
+        mc::FFANNFit<I> Op;
+        Op.options.RELAX      = {Op.options.AUX};
+        std::vector<FFVar> Y  = Op(X, W, &reg);
+        std::vector<double> c = operands(reg, 0.2);
+        auto relax            = [&]()
+        {
+          mc::PolImg<I> PolEnv;
+          std::vector<mc::PolVar<I>> PolV, PolY(1);
+          for (size_t i = 0; i < V.size(); ++i)
+            PolV.push_back(
+                mc::PolVar<I>(&PolEnv, V[i], I(c[i] - 0.1, c[i] + 0.1)));
+          DAG.eval(Y, PolY, V, PolV);
+          PolEnv.generate_cuts(PolY);
+          return PolEnv.Cuts().size();
+        };
+        size_t const n0 = relax();
+        REG& R          = Op.map();
+        bool ok =
+            count(R, mc::FFOp::MAXF) == 3 && count(R, mc::FFOp::TANH) == 1;
+        R.options.RELU2ABS = R.options.SIG2EXP = true;
+        size_t const n1                        = relax();
+        ok = ok && count(R, mc::FFOp::MAXF) == 0 &&
+             count(R, mc::FFOp::FABS) == 3 && count(R, mc::FFOp::TANH) == 0 &&
+             count(R, mc::FFOp::EXP) == 1;
+        return {ok && n0 > 0 && n1 > 0,
+                std::to_string(n0) + " then " + std::to_string(n1) + " cuts"};
+      });
+
+  run("evaluations from several threads on one ANNFit",
+      []() -> Result
+      {
+        REG reg                      = structure();
+        std::vector<double> const v  = operands(reg, 0.9),
+                                  y0 = reference(reg, v);
+        std::vector<double> J0(reg.nout() * reg.nvar());
+        reg.grad(v.data(), J0.data());
+        std::vector<int> bad(4, 0);
+        std::vector<std::thread> th;
+        for (int t = 0; t < 4; ++t)
+          th.emplace_back(
+              [&, t]()
+              {
+                std::vector<double> y(reg.nout()), J(J0.size());
+                for (int k = 0; k < 200; ++k)
+                {
+                  reg.eval(v.data(), y.data());
+                  reg.grad(v.data(), J.data());
+                  if (relerr(y, y0) > 1e-15 || relerr(J, J0) > 1e-15) ++bad[t];
+                }
+              });
+        for (auto& t : th) t.join();
+        return {bad == std::vector<int>(4, 0), ""};
+      });
+
+  run("from an mc::ANN and from dictionaries: structure and weights, values as "
+      "mc::ANN gives them",
+      []() -> Result
+      {
+        // layers of an ANN: the same network back, in both directions
+        REG reg               = structure(), fit;
+        std::vector<double> v = operands(reg, 0.7);
+        mc::ANN<I> ann;
+        ann.options.ZEROTOL = 0.;
+        ann.set_data(reg.data(v.data() + reg.nin()));
+        bool ok = fit.set_data(ann.data()) && fit.nin() == reg.nin() &&
+                  fit.layers() == reg.layers() &&
+                  fit.weights() ==
+                      std::vector<double>(v.begin() + reg.nin(), v.end()) &&
+                  fit.data(fit.weights().data()) == ann.data();
+        // dictionaries, with and without scalings: as mc::ANN reads them
+        double err = 0.;
+        std::string msg;
+        for (std::string const file :
+             {"dict_ann_tanh.pt", "dict_ann_relu.pt", "dict_ann_sigmoid.pt",
+              "ackley2d_ANN-TW-h16x16.pt"})
+        {
+          mc::ANN<I> net;
+          REG rd, rs;
+          mc::NETIO::Dict dict;
+          std::string why;
+          if (!net.read_data(file) || !rd.read_data(file) ||
+              !mc::NETIO::read_dict(file, dict, why) || !rs.set_data(dict))
+            return {false, file + " not read"};
+          ok = ok && rd.nin() == net.nin() && rd.nout() == net.nout() &&
+               rd.weights().size() == rd.nwei() && rs.weights() == rd.weights();
+          std::vector<double> x(rd.nvar()), y(rd.nout()), yn(rd.nout());
+          std::copy(rd.weights().begin(), rd.weights().end(),
+                    x.begin() + rd.nin());
+          for (int s = 0; s < 20; ++s)
+          {
+            for (size_t i = 0; i < rd.nin(); ++i)
+              x[i] = 0.5 + 0.6 * std::sin(1.7 * s + 2.3 * i);
+            rd.eval(x.data(), y.data());
+            net.eval(x.data(), yn.data());
+            err = std::max(err, relerr(y, yn));
+          }
+          msg += file + " (" + std::to_string(rd.nwei()) + ") ";
+        }
+        // refused, the ANNFit left as it was: a Kolmogorov-Arnold network, layers that do not fit
+        size_t const uid      = fit.uid();
+        mc::NETIO::t_Data bad = ann.data();
+        bad[1].first[0].pop_back();
+        ok = ok && !fit.read_data("dict_kan_two.pt") && !fit.set_data(bad) &&
+             fit.uid() == uid;
+        return {ok && err <= 1e-13, msg + "relative error " + sci(err)};
+      });
+
+  run("one operation class with mc::FFANN: operands in one or two parts, wrong "
+      "counts refused",
+      []() -> Result
+      {
+        REG reg = structure();
+        FFGraph DAG;
+        std::vector<FFVar> X       = DAG.add_vars(reg.nin()),
+                           W       = DAG.add_vars(reg.nwei());
+        std::vector<FFVar> const V = join(X, W);
+        mc::FFANNFit<I> Op;
+        bool ok =
+            std::is_same<mc::FFANNFit<I>, mc::FFMAP<I, REG>>::value &&
+            std::is_same<mc::FFGradANNFit<I>, mc::FFGradMAP<I, REG>>::value;
+        // the same operation from the operands in one part, in two, and by pointers
+        std::vector<FFVar> Y1 = Op(V, &reg), Y2 = Op(X, W, &reg);
+        FFVar** Y3 = Op(X.size(), X.data(), W.size(), W.data(), &reg);
+        FFVar& Y4  = Op(1, X, W, &reg);
+        ok = ok && Y1.size() == reg.nout() && Y1[0].id() == Y2[0].id() &&
+             Y1[1].id() == Y3[1]->id() && Y1[1].id() == Y4.id() &&
+             Y1[0].opdef().first->name().substr(0, 7) == "ANNFit[";
+        // a wrong number of operands, or a result that does not exist, is refused
+        auto refused = [](std::function<void()> fn)
+        {
+          try
+          {
+            fn();
+          }
+          catch (std::runtime_error const&)
+          {
+            return 1;
+          }
+          return 0;
+        };
+        mc::FFGradANNFit<I> OpG;
+        mc::FFTanANNFit<I> OpT;
+        mc::FFAdjANNFit<I> OpA;
+        int n = refused([&] { Op(X, &reg); }) +
+                refused([&] { Op(X, X, &reg); }) +
+                refused([&] { Op(reg.nout(), X, W, &reg); }) +
+                refused([&] { OpG(X, &reg); }) +
+                refused([&] { OpG(reg.nout() * reg.nvar(), V, &reg); }) +
+                refused([&] { OpT(V, X, &reg); }) +
+                refused([&] { OpA(V, V, &reg); });
+        // likewise for a network whose weights are data
+        mc::ANN<I> net;
+        std::vector<double> w(reg.nwei(), 0.1);
+        net.set_data(reg.data(w.data()));
+        mc::FFANN<I> OpN;
+        n += refused([&] { OpN(V, &net); }) +
+             refused([&] { OpN(net.nout(), X, &net); });
+        ok = ok && OpN(X, &net).size() == net.nout() && net.nvar() == net.nin();
+        return {ok && n == 9, std::to_string(n) + " of 9 refused"};
+      });
+
+  run("starting weights: the schemes of Options::INIT, their ranges and "
+      "variances, seeds",
+      []() -> Result
+      {
+        // 40 inputs, layers of 200 and 100 neurons, 2 outputs: 8200 and 20100 weights in the first two
+        REG reg;
+        reg.set_structure(
+            40, {{200, REG::TANH}, {100, REG::RELU}, {2, REG::LINEAR}});
+        size_t const n[3] = {40, 200, 100}, m[3] = {200, 100, 2};
+        // largest weight, mean square of the weights and largest bias of layer l, in magnitude
+        auto stats = [&](std::vector<double> const& w, size_t const l,
+                         double& wmax, double& var, double& bmax)
+        {
+          double const* p = w.data();
+          for (size_t k = 0; k < l; ++k) p += m[k] * (n[k] + 1);
+          wmax = var = bmax = 0.;
+          for (size_t j = 0; j < m[l]; ++j, p += n[l] + 1)
+          {
+            bmax = std::max(bmax, std::fabs(p[0]));
+            for (size_t i = 1; i <= n[l]; ++i)
+              wmax = std::max(wmax, std::fabs(p[i])), var += p[i] * p[i];
+          }
+          var /= double(m[l] * n[l]);
+        };
+        bool ok    = true;
+        double dev = 0.;  // largest relative deviation of a mean square from
+                          // the variance of its law
+        for (int init : {REG::Options::TORCH, REG::Options::GLOROT,
+                         REG::Options::HE, REG::Options::ZERO})
+        {
+          reg.options.INIT            = init;
+          std::vector<double> const w = reg.initial(3);
+          ok = ok && w.size() == reg.nwei() && w == reg.initial(3) &&
+               reg.weights().empty();
+          ok = ok && (init == REG::Options::ZERO
+                          ? w == std::vector<double>(reg.nwei(), 0.)
+                          : w != reg.initial(4));
+          for (size_t l = 0; l < 2 && init != REG::Options::ZERO; ++l)
+          {
+            double wmax, var, bmax;
+            stats(w, l, wmax, var, bmax);
+            // bound of the uniform laws, deviation of the normal one
+            double const bnd = init == REG::Options::TORCH
+                                   ? 1. / std::sqrt(double(n[l]))
+                               : init == REG::Options::GLOROT
+                                   ? std::sqrt(6. / double(n[l] + m[l]))
+                                   : std::sqrt(2. / double(n[l]));
+            dev = std::max(dev, std::fabs(var / (init == REG::Options::HE
+                                                     ? bnd * bnd
+                                                     : bnd * bnd / 3.) -
+                                          1.));
+            ok =
+                ok &&
+                (init == REG::Options::HE ? wmax > 2. * bnd
+                                          : wmax <= bnd && wmax > 0.99 * bnd) &&
+                (init == REG::Options::TORCH ? bmax <= bnd && bmax > 0.5 * bnd
+                                             : bmax == 0.);
+          }
+        }
+        // the first weights with seed 0 against an independent implementation of the generator: a bias
+        // and two weights uniform in +/-1/sqrt(40); then a bias at zero and two normal weights
+        reg.options.reset();
+        std::vector<double> w = reg.initial();
+        double const bnd      = 1. / std::sqrt(40.),
+                     u[3]     = {0.15979336337046079, 0.99214520962982877,
+                                 0.039569025844865657};
+        double const z[2]     = {0.58937880373630924, -0.23249007105176506};
+        double erru = 0., errz = std::fabs(reg.initial(0)[0] - w[0]);
+        for (size_t k = 0; k < 3; ++k)
+          erru = std::max(erru, std::fabs(w[k] - (-bnd + 2. * bnd * u[k])));
+        reg.options.INIT = REG::Options::HE;
+        w                = reg.initial();
+        for (size_t k = 0; k < 2; ++k)
+          errz =
+              std::max(errz, std::fabs(w[1 + k] - std::sqrt(2. / 40.) * z[k]));
+        return {
+            ok && dev < 0.05 && erru <= 1e-15 && errz <= 1e-13 && w[0] == 0.,
+            "variances within " + sci(dev) +
+                " of their laws; reference weights within " + sci(erru) +
                 " (uniform) and " + sci(errz) + " (normal)"};
-  });
+      });
 
   std::printf("\n=== Results: %d/%d passed ===\n", passed, total);
   return failed ? 1 : 0;

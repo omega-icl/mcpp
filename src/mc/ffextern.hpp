@@ -249,22 +249,22 @@ class FFEXTERN
   typedef FFHOME<O, FFEXTERN_OPTIONS<T, O>> t_Base;
   //! @brief Options of the relaxation of the operations
   typedef FFEXTERN_OPTIONS<T, O> Options;
-  using typename t_Base::Home;
-  using typename t_Base::t_Key;
-  using t_Base::options;
-  using t_Base::home_options;
-  using t_Base::share_options;
-  using t_Base::share_object;
-  using t_Base::object;
   using t_Base::attached;
+  using t_Base::home_options;
+  using t_Base::object;
+  using t_Base::options;
+  using t_Base::share_object;
+  using t_Base::share_options;
   using t_Base::varin;
   using t_Base::varout;
+  using typename t_Base::Home;
+  using typename t_Base::t_Key;
 
  protected:
-  using t_Base::_ptrObj;
-  using t_Base::_ownObj;
   using t_Base::_home;
+  using t_Base::_ownObj;
   using t_Base::_popt;
+  using t_Base::_ptrObj;
   // whether the internal arrays need resizing
   mutable bool _reset;
 
@@ -645,8 +645,8 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
             // another way -- a member template applied to PolVar<T> -- have no
             // operation for their results: with no current operation left in
             // the tree from an earlier evaluation, they are refused
-            FFBase* const tree          = (nin ? _ptrObj->varin()[0].dag() : nullptr);
-            FFOp const* const lastop    = (tree ? tree->curOp() : nullptr);
+            FFBase* const tree = (nin ? _ptrObj->varin()[0].dag() : nullptr);
+            FFOp const* const lastop = (tree ? tree->curOp() : nullptr);
             if (tree) tree->curOp() = nullptr;
             try
             {
@@ -656,10 +656,15 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
             {
               if (tree) tree->curOp() = lastop;
               if (e.ierr() == PolImg<T>::Exceptions::NOTALLOWED)
-                misuse = "FFEXTERN: the relaxation AUX needs an object that evaluates an "
-                         "expression tree of its own in PolVar<T> -- eval(PolVar<T> const*, "
-                         "PolVar<T>*), with the variables of the tree in varin() -- where this "
-                         "one evaluates in PolVar<T> outside of a DAG, as a member template does\n";
+                misuse =
+                    "FFEXTERN: the relaxation AUX needs an object that "
+                    "evaluates an "
+                    "expression tree of its own in PolVar<T> -- eval(PolVar<T> "
+                    "const*, "
+                    "PolVar<T>*), with the variables of the tree in varin() -- "
+                    "where this "
+                    "one evaluates in PolVar<T> outside of a DAG, as a member "
+                    "template does\n";
               throw;
             }
             catch (...)
@@ -856,13 +861,26 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
       // ranges no longer describe them, so that the next call evaluates it afresh
       switch (relax)
       {
-        case Options::AUX:  _POLRng.clear();  break;
-        case Options::MC:   _MCRng.clear();   break;
-        case Options::SB:   _SBRng.clear();   break;
-        case Options::SCM:  _SCRng.clear();   break;
-        case Options::PWCS: _PWCSRng.clear(); break;
-        case Options::PWLS: _PWLSRng.clear(); break;
-        default: break;
+        case Options::AUX:
+          _POLRng.clear();
+          break;
+        case Options::MC:
+          _MCRng.clear();
+          break;
+        case Options::SB:
+          _SBRng.clear();
+          break;
+        case Options::SCM:
+          _SCRng.clear();
+          break;
+        case Options::PWCS:
+          _PWCSRng.clear();
+          break;
+        case Options::PWLS:
+          _PWLSRng.clear();
+          break;
+        default:
+          break;
       }
       continue;
     }
@@ -873,7 +891,8 @@ FFEXTERN<T, O>::_propagate_relax(PolImg<T>* img, FFVar** pRes, PolVar<T>* vRes,
 
   // No relaxation could be evaluated in this box: the bounds in _IRes are those of an earlier
   // call (or default-constructed) and do not hold here
-  if (firstEval) throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::EXTERNAL);
+  if (firstEval)
+    throw typename PolImg<T>::Exceptions(PolImg<T>::Exceptions::EXTERNAL);
 
   // Set intersected bounds
   for (unsigned j = 0; j < nout; ++j) vRes[j].set(img, *pRes[j], _IRes[j]);

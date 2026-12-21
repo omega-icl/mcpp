@@ -234,125 +234,101 @@ dep : FFDep
            });
 
   // --- Free Functions ---
-  m.def(
-      "sqr", [](FD const& x) { return mc::sqr(x); }, R"doc(
+  m.def("sqr", [](FD const& x) { return mc::sqr(x); }, R"doc(
 FFDep overload: dependence structure of x**2; dependencies become at least
 quadratic 'Q'.
 )doc");
-  m.def(
-      "sqrt", [](FD const& x) { return mc::sqrt(x); }, R"doc(
+  m.def("sqrt", [](FD const& x) { return mc::sqrt(x); }, R"doc(
 FFDep overload: dependence structure of sqrt(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "exp", [](FD const& x) { return mc::exp(x); }, R"doc(
+  m.def("exp", [](FD const& x) { return mc::exp(x); }, R"doc(
 FFDep overload: dependence structure of exp(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "log", [](FD const& x) { return mc::log(x); }, R"doc(
+  m.def("log", [](FD const& x) { return mc::log(x); }, R"doc(
 FFDep overload: dependence structure of log(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "xlog", [](FD const& x) { return mc::xlog(x); }, R"doc(
+  m.def("xlog", [](FD const& x) { return mc::xlog(x); }, R"doc(
 FFDep overload: dependence structure of x*log(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "cos", [](FD const& x) { return mc::cos(x); }, R"doc(
+  m.def("cos", [](FD const& x) { return mc::cos(x); }, R"doc(
 FFDep overload: dependence structure of cos(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "sin", [](FD const& x) { return mc::sin(x); }, R"doc(
+  m.def("sin", [](FD const& x) { return mc::sin(x); }, R"doc(
 FFDep overload: dependence structure of sin(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "tan", [](FD const& x) { return mc::tan(x); }, R"doc(
+  m.def("tan", [](FD const& x) { return mc::tan(x); }, R"doc(
 FFDep overload: dependence structure of tan(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "acos", [](FD const& x) { return mc::acos(x); }, R"doc(
+  m.def("acos", [](FD const& x) { return mc::acos(x); }, R"doc(
 FFDep overload: dependence structure of acos(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "asin", [](FD const& x) { return mc::asin(x); }, R"doc(
+  m.def("asin", [](FD const& x) { return mc::asin(x); }, R"doc(
 FFDep overload: dependence structure of asin(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "atan", [](FD const& x) { return mc::atan(x); }, R"doc(
+  m.def("atan", [](FD const& x) { return mc::atan(x); }, R"doc(
 FFDep overload: dependence structure of atan(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "cosh", [](FD const& x) { return mc::cosh(x); }, R"doc(
+  m.def("cosh", [](FD const& x) { return mc::cosh(x); }, R"doc(
 FFDep overload: dependence structure of cosh(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "sinh", [](FD const& x) { return mc::sinh(x); }, R"doc(
+  m.def("sinh", [](FD const& x) { return mc::sinh(x); }, R"doc(
 FFDep overload: dependence structure of sinh(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "tanh", [](FD const& x) { return mc::tanh(x); }, R"doc(
+  m.def("tanh", [](FD const& x) { return mc::tanh(x); }, R"doc(
 FFDep overload: dependence structure of tanh(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "fabs", [](FD const& x) { return mc::fabs(x); }, R"doc(
+  m.def("fabs", [](FD const& x) { return mc::fabs(x); }, R"doc(
 FFDep overload: dependence structure of abs(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "erf", [](FD const& x) { return mc::erf(x); }, R"doc(
+  m.def("erf", [](FD const& x) { return mc::erf(x); }, R"doc(
 FFDep overload: dependence structure of erf(x); dependencies become
 nonlinear 'N'.
 )doc");
-  m.def(
-      "fstep", [](FD const& x) { return mc::fstep(x); }, R"doc(
+  m.def("fstep", [](FD const& x) { return mc::fstep(x); }, R"doc(
 FFDep overload: dependence structure of the forward step function;
 dependencies become nonlinear 'N'.
 )doc");
-  m.def(
-      "bstep", [](FD const& x) { return mc::bstep(x); }, R"doc(
+  m.def("bstep", [](FD const& x) { return mc::bstep(x); }, R"doc(
 FFDep overload: dependence structure of the backward step function;
 dependencies become nonlinear 'N'.
 )doc");
-  m.def(
-      "pow", [](FD const& x, int n) { return mc::pow(x, n); }, R"doc(
+  m.def("pow", [](FD const& x, int n) { return mc::pow(x, n); }, R"doc(
 FFDep overload: dependence structure of x**n for integer n; dependencies
 become polynomial 'P' for n > 2, rational 'R' for n < 0 (unchanged for
 n in {0, 1}, quadratic 'Q' for n == 2).
 )doc");
-  m.def(
-      "pow", [](FD const& x, double r) { return mc::pow(x, r); }, R"doc(
+  m.def("pow", [](FD const& x, double r) { return mc::pow(x, r); }, R"doc(
 FFDep overload: dependence structure of x**r for real r; dependencies
 become nonlinear 'N' unless r has an integer value, in which case the
 integer-power rules apply.
 )doc");
-  m.def(
-      "pow", [](FD const& x, FD const& y) { return mc::pow(x, y); }, R"doc(
+  m.def("pow", [](FD const& x, FD const& y) { return mc::pow(x, y); }, R"doc(
 FFDep overload: dependence structure of x**y; the dependence sets of x and
 y are merged and all dependencies become nonlinear 'N'.
 )doc");
-  m.def(
-      "min", [](FD const& x, FD const& y) { return mc::min(x, y); }, R"doc(
+  m.def("min", [](FD const& x, FD const& y) { return mc::min(x, y); }, R"doc(
 FFDep overload: dependence structure of min(x, y); the dependence sets are
 merged and all dependencies become nonlinear 'N'.
 )doc");
-  m.def(
-      "max", [](FD const& x, FD const& y) { return mc::max(x, y); }, R"doc(
+  m.def("max", [](FD const& x, FD const& y) { return mc::max(x, y); }, R"doc(
 FFDep overload: dependence structure of max(x, y); the dependence sets are
 merged and all dependencies become nonlinear 'N'.
 )doc");
-  m.def(
-      "cheb", [](FD const& x, unsigned n) { return mc::cheb(x, n); }, R"doc(
+  m.def("cheb", [](FD const& x, unsigned n) { return mc::cheb(x, n); }, R"doc(
 FFDep overload: dependence structure of the Chebyshev polynomial T_n(x);
 dependencies become polynomial 'P' for n > 2.
 )doc");

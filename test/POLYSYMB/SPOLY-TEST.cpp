@@ -93,13 +93,11 @@ main()
     {
 #if defined(USE_DAG)
       std::cout << (first ? "( " : " + ( ") << spol
-                << (ord ? " ) " + t_SMon(&DAGX[0], ord)
-                                      .display(P.basis())
+                << (ord ? " ) " + t_SMon(&DAGX[0], ord).display(P.basis())
                         : " )");
 #else
       std::cout << (first ? "( " : " + ( ") << spol
-                << (ord ? " ) " + t_SMon(0, ord).display(P.basis())
-                        : " )");
+                << (ord ? " ) " + t_SMon(0, ord).display(P.basis()) : " )");
 #endif
       first = false;
     }

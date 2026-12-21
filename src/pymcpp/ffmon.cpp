@@ -21,9 +21,10 @@ namespace
 mc::FFVar const*
 dagvar(mc::FFVar const* var)
 {
-  mc::FFBase* dag = var ? var->dag() : nullptr;
+  mc::FFBase* dag       = var ? var->dag() : nullptr;
   mc::FFVar const* node = dag ? dag->find_var(*var) : nullptr;
-  if (!node) throw py::value_error("FFMon: the variable does not belong to a DAG");
+  if (!node)
+    throw py::value_error("FFMon: the variable does not belong to a DAG");
   return node;
 }
 

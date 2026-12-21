@@ -425,11 +425,11 @@ class SPoly
     //! @brief Enumeration type for SPoly exception handling
     enum TYPE
     {
-      DIVZERO = 1,  //!< Scalar division by zero
-      DIVPOLY = 2,  //!< Division between two polynomials
+      DIVZERO    = 1,  //!< Scalar division by zero
+      DIVPOLY    = 2,  //!< Division between two polynomials
       WRONGBASIS = 3,  //!< Operation between two polynomials in different
                        //!< bases
-      INTERNAL = -33  //!< Internal error
+      INTERNAL = -33   //!< Internal error
     };
     //! @brief Constructor for error <a>ierr</a>
     Exceptions(TYPE ierr) : _ierr(ierr) {}
@@ -947,8 +947,7 @@ inline T
 SPoly<KEY, COMP>::eval(std::map<KEY, T, COMP> const& x) const
 {
   T val(0.);
-  for (auto const& [mon, coef] : _mapmon)
-    val += coef * mon.eval(x, _basis);
+  for (auto const& [mon, coef] : _mapmon) val += coef * mon.eval(x, _basis);
   return val;
 }
 
@@ -976,7 +975,7 @@ SPoly<KEY, COMP>::diff(KEY ivar) const
 {
   SPoly<KEY, COMP> spder;
   spder._basis = _basis;
-  auto itvar = _setvar.find(
+  auto itvar   = _setvar.find(
       ivar);  // Do not use ivar below since could be a temporary variable
   if (itvar == _setvar.end()) return spder;
 
@@ -996,11 +995,11 @@ SPoly<KEY, COMP>::diff(KEY ivar) const
         else if (iord == 1)
           spder += SPoly<KEY, COMP>(mapmon, _basis);
         else
-          spder += SPoly<KEY, COMP>(std::make_pair(
-                                        SMon<KEY, COMP>(*itvar, iord - 1),
-                                        (double)iord),
-                                    _basis) *
-                   SPoly<KEY, COMP>(mapmon, _basis);
+          spder +=
+              SPoly<KEY, COMP>(std::make_pair(SMon<KEY, COMP>(*itvar, iord - 1),
+                                              (double)iord),
+                               _basis) *
+              SPoly<KEY, COMP>(mapmon, _basis);
       }
       break;
 
@@ -1012,10 +1011,9 @@ SPoly<KEY, COMP>::diff(KEY ivar) const
         else if (iord == 1)
           spder += SPoly<KEY, COMP>(mapmon, _basis);
         else if (iord == 2)
-          spder +=
-              SPoly<KEY, COMP>(std::make_pair(SMon<KEY, COMP>(*itvar, 1), 4.),
-                               _basis) *
-              SPoly<KEY, COMP>(mapmon, _basis);
+          spder += SPoly<KEY, COMP>(
+                       std::make_pair(SMon<KEY, COMP>(*itvar, 1), 4.), _basis) *
+                   SPoly<KEY, COMP>(mapmon, _basis);
         else
         {
           SPoly<KEY, COMP> monder(iord % 2 ? (double)iord : 0.);
@@ -1525,8 +1523,7 @@ SPoly<KEY, COMP>::_sdisp1D(std::map<unsigned, t_poly> const& mapspoly,
   bool first = true;
   for (auto const& [iord, spoly] : mapspoly)
   {
-    if (!first)
-      os << " + " << t_mon(*itvar, iord).display(_basis) << " ·";
+    if (!first) os << " + " << t_mon(*itvar, iord).display(_basis) << " ·";
     os << " { ";
     _sdisp1D(spoly, "", os);
     os << " }";
@@ -1545,8 +1542,7 @@ SPoly<KEY, COMP>::_sdisp1D(std::map<unsigned, SPoly<KEY, COMP>> const& mapspoly,
   bool first = true;
   for (auto const& [iord, spoly] : mapspoly)
   {
-    if (!first)
-      os << " + " << t_mon(*itvar, iord).display(_basis) << " ·";
+    if (!first) os << " + " << t_mon(*itvar, iord).display(_basis) << " ·";
     os << " { ";
     _sdisp1D(spoly._mapmon, "", os);
     os << " }";

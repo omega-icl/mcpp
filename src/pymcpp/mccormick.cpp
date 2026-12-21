@@ -526,75 +526,59 @@ Number of significant digits used when printing McCormick objects
 (int). Default is 5.
 )doc");
 
-  m.def(
-      "cut", [](MC const& x) { return mc::cut(x); }, py::arg("x"), R"doc(
+  m.def("cut", [](MC const& x) { return mc::cut(x); }, py::arg("x"), R"doc(
 McCormick overload: return a copy of x with the relaxation values cut
 at the interval bounds (cv raised to at least l, cc lowered to at
 most u); see method ``McCormick.cut``.
 )doc");
-  m.def(
-      "inv", [](MC const& x) { return mc::inv(x); }, py::arg("x"), R"doc(
+  m.def("inv", [](MC const& x) { return mc::inv(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of 1/x; the range of x must not
 contain 0.
 )doc");
-  m.def(
-      "sqr", [](MC const& x) { return mc::sqr(x); }, py::arg("x"), R"doc(
+  m.def("sqr", [](MC const& x) { return mc::sqr(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of x**2.
 )doc");
-  m.def(
-      "sqrt", [](MC const& x) { return mc::sqrt(x); }, py::arg("x"), R"doc(
+  m.def("sqrt", [](MC const& x) { return mc::sqrt(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of sqrt(x); requires x >= 0.
 )doc");
-  m.def(
-      "exp", [](MC const& x) { return mc::exp(x); }, py::arg("x"), R"doc(
+  m.def("exp", [](MC const& x) { return mc::exp(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of exp(x).
 )doc");
-  m.def(
-      "log", [](MC const& x) { return mc::log(x); }, py::arg("x"), R"doc(
+  m.def("log", [](MC const& x) { return mc::log(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of the natural logarithm log(x);
 requires x > 0.
 )doc");
-  m.def(
-      "cos", [](MC const& x) { return mc::cos(x); }, py::arg("x"), R"doc(
+  m.def("cos", [](MC const& x) { return mc::cos(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of cos(x).
 )doc");
-  m.def(
-      "sin", [](MC const& x) { return mc::sin(x); }, py::arg("x"), R"doc(
+  m.def("sin", [](MC const& x) { return mc::sin(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of sin(x).
 )doc");
-  m.def(
-      "tan", [](MC const& x) { return mc::tan(x); }, py::arg("x"), R"doc(
+  m.def("tan", [](MC const& x) { return mc::tan(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of tan(x); the range of x must not
 contain a pole.
 )doc");
-  m.def(
-      "acos", [](MC const& x) { return mc::acos(x); }, py::arg("x"), R"doc(
+  m.def("acos", [](MC const& x) { return mc::acos(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of arccos(x); requires x within
 [-1, 1].
 )doc");
-  m.def(
-      "asin", [](MC const& x) { return mc::asin(x); }, py::arg("x"), R"doc(
+  m.def("asin", [](MC const& x) { return mc::asin(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of arcsin(x); requires x within
 [-1, 1].
 )doc");
-  m.def(
-      "atan", [](MC const& x) { return mc::atan(x); }, py::arg("x"), R"doc(
+  m.def("atan", [](MC const& x) { return mc::atan(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of arctan(x).
 )doc");
-  m.def(
-      "cosh", [](MC const& x) { return mc::cosh(x); }, py::arg("x"), R"doc(
+  m.def("cosh", [](MC const& x) { return mc::cosh(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of cosh(x).
 )doc");
-  m.def(
-      "sinh", [](MC const& x) { return mc::sinh(x); }, py::arg("x"), R"doc(
+  m.def("sinh", [](MC const& x) { return mc::sinh(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of sinh(x).
 )doc");
-  m.def(
-      "tanh", [](MC const& x) { return mc::tanh(x); }, py::arg("x"), R"doc(
+  m.def("tanh", [](MC const& x) { return mc::tanh(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of tanh(x).
 )doc");
-  m.def(
-      "fabs", [](MC const& x) { return mc::fabs(x); }, py::arg("x"), R"doc(
+  m.def("fabs", [](MC const& x) { return mc::fabs(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of the absolute value |x|.
 )doc");
   m.def(
@@ -602,26 +586,21 @@ McCormick overload: relaxation of the absolute value |x|.
       R"doc(
 McCormick overload: relaxation of the rectifier max(x, 0).
 )doc");
-  m.def(
-      "xlog", [](MC const& x) { return mc::xlog(x); }, py::arg("x"), R"doc(
+  m.def("xlog", [](MC const& x) { return mc::xlog(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of x*log(x); requires x >= 0.
 )doc");
-  m.def(
-      "fstep", [](MC const& x) { return mc::fstep(x); }, py::arg("x"), R"doc(
+  m.def("fstep", [](MC const& x) { return mc::fstep(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of the forward step function
 (1 if x >= 0, else 0), after Wechsung & Barton (2013).
 )doc");
-  m.def(
-      "bstep", [](MC const& x) { return mc::bstep(x); }, py::arg("x"), R"doc(
+  m.def("bstep", [](MC const& x) { return mc::bstep(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of the backward step function
 (0 if x >= 0, else 1), after Wechsung & Barton (2013).
 )doc");
-  m.def(
-      "erf", [](MC const& x) { return mc::erf(x); }, py::arg("x"), R"doc(
+  m.def("erf", [](MC const& x) { return mc::erf(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of the error function erf(x).
 )doc");
-  m.def(
-      "erfc", [](MC const& x) { return mc::erfc(x); }, py::arg("x"), R"doc(
+  m.def("erfc", [](MC const& x) { return mc::erfc(x); }, py::arg("x"), R"doc(
 McCormick overload: relaxation of the complementary error function
 erfc(x) = 1 - erf(x).
 )doc");
@@ -720,31 +699,31 @@ RuntimeError
     If x and y carry subgradients of different sizes.
 )doc");
   m.def(
-      "ltcond", [](I const& z, MC const& x, MC const& y)
-      { return mc::ltcond(z, x, y); }, py::arg("z"), py::arg("x"),
-      py::arg("y"), R"doc(
+      "ltcond",
+      [](I const& z, MC const& x, MC const& y) { return mc::ltcond(z, x, y); },
+      py::arg("z"), py::arg("x"), py::arg("y"), R"doc(
 McCormick overload: relaxation of the conditional
 { x if z <= 0; y otherwise } for an Interval condition z, after
 Wechsung & Barton (2013).
 )doc");
   m.def(
-      "ltcond", [](MC const& z, MC const& x, MC const& y)
-      { return mc::ltcond(z, x, y); }, py::arg("z"), py::arg("x"),
-      py::arg("y"), R"doc(
+      "ltcond",
+      [](MC const& z, MC const& x, MC const& y) { return mc::ltcond(z, x, y); },
+      py::arg("z"), py::arg("x"), py::arg("y"), R"doc(
 McCormick overload: relaxation of the conditional
 { x if z <= 0; y otherwise } for a McCormick condition z.
 )doc");
   m.def(
-      "gtcond", [](I const& z, MC const& x, MC const& y)
-      { return mc::gtcond(z, x, y); }, py::arg("z"), py::arg("x"),
-      py::arg("y"), R"doc(
+      "gtcond",
+      [](I const& z, MC const& x, MC const& y) { return mc::gtcond(z, x, y); },
+      py::arg("z"), py::arg("x"), py::arg("y"), R"doc(
 McCormick overload: relaxation of the conditional
 { x if z >= 0; y otherwise } for an Interval condition z.
 )doc");
   m.def(
-      "gtcond", [](MC const& z, MC const& x, MC const& y)
-      { return mc::gtcond(z, x, y); }, py::arg("z"), py::arg("x"),
-      py::arg("y"), R"doc(
+      "gtcond",
+      [](MC const& z, MC const& x, MC const& y) { return mc::gtcond(z, x, y); },
+      py::arg("z"), py::arg("x"), py::arg("y"), R"doc(
 McCormick overload: relaxation of the conditional
 { x if z >= 0; y otherwise } for a McCormick condition z.
 )doc");

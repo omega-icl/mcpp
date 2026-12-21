@@ -926,7 +926,6 @@ float: Right-hand side constant of the cut (readable and writable).
              return Css.str();
            });
 
-
   py::class_<PI::Options> pyPolImgOptions(pyPolImg, "Options", R"doc(
 Options controlling polyhedral cut generation in a `PolImg`.
 
@@ -962,7 +961,8 @@ variable breakpoints (see `PolVar.add_breakpt`).
              "Semilinear cuts with SOS2 reformulation")
       .export_values();
 
-  pyPolImg.def(py::init<>(), R"doc(
+  pyPolImg
+      .def(py::init<>(), R"doc(
 Construct an empty polyhedral image.
 )doc")
       .def_readwrite("options", &PI::options, R"doc(
@@ -1068,8 +1068,8 @@ reset : bool, optional
              return Pss.str();
            });
 
-
-  pyPolImgOptions.def(py::init<>(), R"doc(
+  pyPolImgOptions
+      .def(py::init<>(), R"doc(
 Construct an option set with default values.
 )doc")
       .def(py::init<PI::Options const&>(), R"doc(
@@ -1089,8 +1089,7 @@ envelopes of convexo-concave univariate terms (e.g. odd powers,
 sin/cos, tanh). If False, weaker interval-based enclosures are used.
 Default is True.
 )doc")
-      .def_readwrite(
-          "ROOT_MAXIT", &PI::Options::ROOT_MAXIT, R"doc(
+      .def_readwrite("ROOT_MAXIT", &PI::Options::ROOT_MAXIT, R"doc(
 int: Maximal number of iterations in the envelope root search
 (0 means no limit). Default is 100.
 )doc")
@@ -1168,6 +1167,4 @@ set of FFOp.TYPE: Disjunctive operations (min, max, abs, fstep) to
 keep verbatim as NLIN cuts instead of relaxing them polyhedrally.
 Default is the empty set.
 )doc");
-
-
 }

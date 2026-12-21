@@ -144,7 +144,8 @@ class KAN
   //! by read_data. False, with the network unchanged and the reason in
   //! <a>msg</a> if given, where the dictionary holds anything else
   //! (a template only so that set_data({}) remains a call with layers)
-  template <typename DICT, typename = typename std::enable_if<std::is_same<DICT, NETIO::Dict>::value>::type>
+  template <typename DICT, typename = typename std::enable_if<
+                               std::is_same<DICT, NETIO::Dict>::value>::type>
   bool
   set_data(DICT const& dict, std::string* msg = nullptr)
   {
@@ -154,7 +155,8 @@ class KAN
   //! @brief Append a layer of piecewise-linear edges to KAN data: layer[j][i]
   //! is the edge from input i to output j, extended beyond its domain (see
   //! mc::PWLU); false, with the network unchanged, as for set_data
-  bool append_data(std::vector<std::vector<PWLU>> const& layer, bool const reset = false);
+  bool append_data(std::vector<std::vector<PWLU>> const& layer,
+                   bool const reset = false);
 
   //! @brief Read KAN data from a file: a dictionary saved by torch.save, with
   //! entries model_type ("KANmodel" or "KAN"), config (widths, intervals),
@@ -171,10 +173,9 @@ class KAN
   //! @brief Layer of piecewise-linear edges from the parameters of the form
   //! \f$c + v u + \sum_{r<R} a_r \max(w_r u + b_r, 0)\f$: c and v indexed
   //! [j*nin+i], a, w and b indexed [(j*nin+i)*R+r]
-  static std::vector<std::vector<PWLU>> relu_layer(size_t const nout, size_t const nin,
-                                                   size_t const R, double const* c,
-                                                   double const* v, double const* a,
-                                                   double const* w, double const* b);
+  static std::vector<std::vector<PWLU>> relu_layer(
+      size_t const nout, size_t const nin, size_t const R, double const* c,
+      double const* v, double const* a, double const* w, double const* b);
 
   //! @brief KAN options
   struct Options
@@ -191,9 +192,10 @@ class KAN
       AUTODIFF = F;
       TANGENT  = false;
       ADJOINT  = false;
-      CPMAX    = 1;  // Leave it to the outer DAG to iterate as necessary by default
-      CPTHRES  = 1e4 * DBL_EPSILON;
-      CPINF    = 1e30;
+      CPMAX =
+          1;  // Leave it to the outer DAG to iterate as necessary by default
+      CPTHRES = 1e4 * DBL_EPSILON;
+      CPINF   = 1e30;
     }
 
     //! @brief Enumeration type for AD strategy
@@ -292,12 +294,14 @@ class KAN
   static Specbnd<T>
   _edge(Layer const& L, size_t const j, size_t const i, Specbnd<T> const& x)
   {
-    throw std::runtime_error("mc::KAN ** No spectral bounds for piecewise-linear edges\n");
+    throw std::runtime_error(
+        "mc::KAN ** No spectral bounds for piecewise-linear edges\n");
   }
   static Specbnd<T>
   _dedge(Layer const& L, size_t const j, size_t const i, Specbnd<T> const& x)
   {
-    throw std::runtime_error("mc::KAN ** No spectral bounds for piecewise-linear edges\n");
+    throw std::runtime_error(
+        "mc::KAN ** No spectral bounds for piecewise-linear edges\n");
   }
 
   //! @brief Check a layer
@@ -382,8 +386,8 @@ class KAN
   eval(PolVar<T> const* valin, PolVar<T>* valout)
   {
     _set_dag();
-    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), valout, _varin.size(),
-               _varin.data(), valin);
+    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), valout,
+               _varin.size(), _varin.data(), valin);
   }
 
   //! @brief Insert the network in the DAG of the inputs valin: one mc::FFPWLU
@@ -398,7 +402,8 @@ class KAN
   void
   eval(Specbnd<T> const* valin, Specbnd<T>* valout) const
   {
-    throw std::runtime_error("mc::KAN::eval ** No spectral bounds for piecewise-linear edges\n");
+    throw std::runtime_error(
+        "mc::KAN::eval ** No spectral bounds for piecewise-linear edges\n");
   }
 
   //! @brief Evaluate the Jacobian at valin, gradout[k*nin()+i] being the
@@ -408,14 +413,16 @@ class KAN
   void
   grad(U const* valin, U* gradout, U* const valout = nullptr) const
   {
-    _jac(valin, gradout, valout, _nout <= _nin || options.AUTODIFF == Options::AD_TYPE::B);
+    _jac(valin, gradout, valout,
+         _nout <= _nin || options.AUTODIFF == Options::AD_TYPE::B);
   }
 
   //! @brief Evaluate the directional derivative of the outputs at valin along
   //! dirin, and the outputs in valout if given
   template <typename U>
   void
-  tang(U const* valin, U const* dirin, U* tanout, U* const valout = nullptr) const
+  tang(U const* valin, U const* dirin, U* tanout,
+       U* const valout = nullptr) const
   {
     _tang(valin, dirin, tanout, valout);
   }
@@ -436,9 +443,10 @@ class KAN
   reval(T* valin, T* valout)
   {
     _set_dag();
-    int const flag = _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(), valout,
-                                 _varin.size(), _varin.data(), valin, options.CPINF * T(-1, 1),
-                                 options.CPMAX, options.CPTHRES);
+    int const flag =
+        _dag->reval(_codelist, _wkCPI, _varout.size(), _varout.data(), valout,
+                    _varin.size(), _varin.data(), valin,
+                    options.CPINF * T(-1, 1), options.CPMAX, options.CPTHRES);
     return flag >= 0;
   }
 
@@ -574,7 +582,8 @@ KAN<T>::set_data(std::vector<Layer> const& kan)
 {
   if (kan.empty()) return false;
   for (size_t l = 0; l < kan.size(); ++l)
-    if (!_check(kan[l]) || (l && kan[l].nin() != kan[l - 1].nout())) return false;
+    if (!_check(kan[l]) || (l && kan[l].nin() != kan[l - 1].nout()))
+      return false;
 
   _data = kan;
   _nin  = _data.front().nin();
@@ -587,12 +596,15 @@ KAN<T>::set_data(std::vector<Layer> const& kan)
 
 template <typename T>
 inline bool
-KAN<T>::append_data(std::vector<std::vector<PWLU>> const& layer, bool const reset)
+KAN<T>::append_data(std::vector<std::vector<PWLU>> const& layer,
+                    bool const reset)
 {
   Layer L;
   L.type = PWL;
   L.pwl  = layer;
-  if (!_check(L) || (!reset && !_data.empty() && L.nin() != _data.back().nout())) return false;
+  if (!_check(L) ||
+      (!reset && !_data.empty() && L.nin() != _data.back().nout()))
+    return false;
 
   if (reset) _data.clear();
   _data.push_back(L);
@@ -606,15 +618,17 @@ KAN<T>::append_data(std::vector<std::vector<PWLU>> const& layer, bool const rese
 
 template <typename T>
 inline std::vector<std::vector<PWLU>>
-KAN<T>::relu_layer(size_t const nout, size_t const nin, size_t const R, double const* c,
-                   double const* v, double const* a, double const* w, double const* b)
+KAN<T>::relu_layer(size_t const nout, size_t const nin, size_t const R,
+                   double const* c, double const* v, double const* a,
+                   double const* w, double const* b)
 {
   std::vector<std::vector<PWLU>> layer(nout);
   for (size_t j = 0; j < nout; ++j)
     for (size_t i = 0; i < nin; ++i)
     {
       size_t const e = j * nin + i;
-      layer[j].push_back(PWLU::relu(c[e], v[e], R, a + e * R, w + e * R, b + e * R));
+      layer[j].push_back(
+          PWLU::relu(c[e], v[e], R, a + e * R, w + e * R, b + e * R));
     }
   return layer;
 }
@@ -625,7 +639,8 @@ KAN<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
 {
   if (dict.type != "KANmodel" || dict.kan.empty())
   {
-    if (msg) *msg = "model of type '" + dict.type + "' where KANmodel is expected";
+    if (msg)
+      *msg = "model of type '" + dict.type + "' where KANmodel is expected";
     return false;
   }
 
@@ -633,8 +648,8 @@ KAN<T>::_set_dict(NETIO::Dict const& dict, std::string* msg)
   for (size_t l = 0; l < data.size(); ++l)
   {
     auto const& K = dict.kan[l];
-    data[l].pwl   = relu_layer(K.nout, K.nin, K.R, K.c.data(), K.v.data(), K.a.data(), K.w.data(),
-                               K.b.data());
+    data[l].pwl   = relu_layer(K.nout, K.nin, K.R, K.c.data(), K.v.data(),
+                               K.a.data(), K.w.data(), K.b.data());
   }
   // Scaling of the inputs, u = (x - lower) / (upper - lower), folded into the edges of the first
   // layer
@@ -693,8 +708,7 @@ KAN<T>::_build(FFVar const* varin, FFVar* varout) const
     size_t const nin = L.nin(), nout = L.nout();
     // Edges leaving each input, then their sum for each output
     std::vector<std::vector<FFVar>> edge(nout, std::vector<FFVar>(nin));
-    for (size_t i = 0; i < nin; ++i)
-      switch (L.type)
+    for (size_t i = 0; i < nin; ++i) switch (L.type)
       {
         case PWL:
         default:
@@ -702,8 +716,8 @@ KAN<T>::_build(FFVar const* varin, FFVar* varout) const
           std::vector<PWLU> F(nout);
           for (size_t j = 0; j < nout; ++j) F[j] = L.pwl[j][i];
           FFPWLU<T> op;
-          op.options.ENCODING     = options.ENCODING;
-          op.options.SEPARATE     = options.SEPARATE;
+          op.options.ENCODING        = options.ENCODING;
+          op.options.SEPARATE        = options.SEPARATE;
           std::vector<FFVar> const y = op(in[i], F);
           for (size_t j = 0; j < nout; ++j) edge[j][i] = y[j];
           break;
@@ -754,7 +768,7 @@ KAN<T>::_eval(U const* valin, U* valout) const
   static thread_local std::vector<U> wk, wkprv;
   for (size_t l = 0; l < _data.size(); ++l)
   {
-    Layer const& L = _data[l];
+    Layer const& L   = _data[l];
     size_t const nin = L.nin(), nout = L.nout();
     wk.swap(wkprv);
     wk.resize(nout);
@@ -786,7 +800,7 @@ KAN<T>::_jac(U const* valin, U* gradout, U* valout, bool const backward) const
   // derivatives of the edges (backward)
   for (size_t l = 0; l < nlay; ++l)
   {
-    Layer const& L = _data[l];
+    Layer const& L   = _data[l];
     size_t const nin = L.nin(), nout = L.nout();
     wkval.swap(wkprv);
     wkval.resize(nout);
@@ -800,7 +814,8 @@ KAN<T>::_jac(U const* valin, U* gradout, U* valout, bool const backward) const
     {
       wkder[l].resize(nout * nin);
       for (size_t j = 0; j < nout; ++j)
-        for (size_t i = 0; i < nin; ++i) wkder[l][j * nin + i] = _dedge(L, j, i, in[i]);
+        for (size_t i = 0; i < nin; ++i)
+          wkder[l][j * nin + i] = _dedge(L, j, i, in[i]);
       continue;
     }
     wkjac.swap(wkjacprv);
@@ -815,7 +830,8 @@ KAN<T>::_jac(U const* valin, U* gradout, U* valout, bool const backward) const
           continue;
         }
         jac = _dedge(L, j, 0, in[0]) * wkjacprv[c];
-        for (size_t i = 1; i < nin; ++i) jac += _dedge(L, j, i, in[i]) * wkjacprv[i * _nin + c];
+        for (size_t i = 1; i < nin; ++i)
+          jac += _dedge(L, j, i, in[i]) * wkjacprv[i * _nin + c];
       }
   }
   if (valout)
@@ -834,7 +850,8 @@ KAN<T>::_jac(U const* valin, U* gradout, U* valout, bool const backward) const
   size_t ncur = _nout;
   wkjac.resize(_nout * _nout);
   for (size_t k = 0; k < _nout; ++k)
-    for (size_t j = 0; j < _nout; ++j) wkjac[k * _nout + j] = (j == k ? 1. : 0.);
+    for (size_t j = 0; j < _nout; ++j)
+      wkjac[k * _nout + j] = (j == k ? 1. : 0.);
   for (size_t l = nlay; l-- > 0;)
   {
     size_t const nin = _data[l].nin(), nout = _data[l].nout();
@@ -844,7 +861,8 @@ KAN<T>::_jac(U const* valin, U* gradout, U* valout, bool const backward) const
       {
         U& jac = wkjacprv[k * nin + i];
         jac    = wkjac[k * ncur] * wkder[l][i];
-        for (size_t j = 1; j < nout; ++j) jac += wkjac[k * ncur + j] * wkder[l][j * nin + i];
+        for (size_t j = 1; j < nout; ++j)
+          jac += wkjac[k * ncur + j] * wkder[l][j * nin + i];
       }
     wkjac.swap(wkjacprv);
     ncur = nin;
@@ -863,7 +881,7 @@ KAN<T>::_tang(U const* valin, U const* dirin, U* tanout, U* valout) const
   static thread_local std::vector<U> wkval, wktan, wkvalprv, wktanprv;
   for (size_t l = 0; l < _data.size(); ++l)
   {
-    Layer const& L = _data[l];
+    Layer const& L   = _data[l];
     size_t const nin = L.nin(), nout = L.nout();
     wkval.swap(wkvalprv);
     wktan.swap(wktanprv);
@@ -904,7 +922,7 @@ KAN<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
   wkder.resize(nlay);
   for (size_t l = 0; l < nlay; ++l)
   {
-    Layer const& L = _data[l];
+    Layer const& L   = _data[l];
     size_t const nin = L.nin(), nout = L.nout();
     wkval.swap(wkprv);
     wkval.resize(nout);
@@ -914,7 +932,8 @@ KAN<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
     {
       wkval[j] = _edge(L, j, 0, in[0]);
       for (size_t i = 1; i < nin; ++i) wkval[j] += _edge(L, j, i, in[i]);
-      for (size_t i = 0; i < nin; ++i) wkder[l][j * nin + i] = _dedge(L, j, i, in[i]);
+      for (size_t i = 0; i < nin; ++i)
+        wkder[l][j * nin + i] = _dedge(L, j, i, in[i]);
     }
   }
   if (valout)
@@ -928,7 +947,8 @@ KAN<T>::_adj(U const* valin, U const* wout, U* adjin, U* valout) const
     for (size_t i = 0; i < nin; ++i)
     {
       wkadjprv[i] = wkadj[0] * wkder[l][i];
-      for (size_t j = 1; j < nout; ++j) wkadjprv[i] += wkadj[j] * wkder[l][j * nin + i];
+      for (size_t j = 1; j < nout; ++j)
+        wkadjprv[i] += wkadj[j] * wkder[l][j * nin + i];
     }
     wkadj.swap(wkadjprv);
   }

@@ -1806,8 +1806,10 @@ class FFOp
   //! @brief Repeated operands of an external operation (the same FFVar more than once in varin): -1 not yet
   //! scanned, 0 none, 1 some -- then dupfirst[i] is the index of varin[i]'s first occurrence.  Scanned once,
   //! when the operation is emitted into a subgraph (single-threaded), and used by evaluate_external().
-  mutable signed char dupstate = -1;                  // fits in the padding after the two bool flags
-  mutable std::unique_ptr<std::vector<unsigned>> dupfirst;   // allocated only when there ARE repeated operands
+  mutable signed char dupstate =
+      -1;  // fits in the padding after the two bool flags
+  mutable std::unique_ptr<std::vector<unsigned>>
+      dupfirst;  // allocated only when there ARE repeated operands
   //! @brief Scan varin for repeated operands (sets dupstate / dupfirst)
   void scan_repeated_operands() const;
   //! @brief evaluate_external() for an operation with repeated operands (kept out of line: the cold path)
@@ -1986,7 +1988,8 @@ class FFOp
   //! the operation itself APPLIED to the tangent, not a coefficient multiplying it.  The FAD/DFAD engines
   //! consult this before deriv() and, when true, insert apply() in place of the product.  Default false:
   //! a pointwise external operation differentiates through deriv() as before.
-  virtual bool linear(unsigned const iout, unsigned const iin) const
+  virtual bool
+  linear(unsigned const iout, unsigned const iin) const
   {
     return false;
   }
@@ -1998,7 +2001,8 @@ class FFOp
   //! transpose, which is not an operation on this DAG.  Unless adjoint() provides it, the backward engine
   //! differentiates the operation in forward mode with respect to the independents, and hands its result
   //! adjoints straight to them.
-  bool has_linear() const
+  bool
+  has_linear() const
   {
     for (unsigned io = 0; io < varout.size(); ++io)
       for (unsigned ii = 0; ii < varin.size(); ++ii)
@@ -2016,7 +2020,8 @@ class FFOp
   //! number of independents that it depends on.  The engines ask with @p nSweep = 1 first: an operation that
   //! declines for some number of sweeps is expected to decline for any larger number.  Backward mode is
   //! not concerned: it calls adjoint() or deriv().  Default false.
-  virtual bool has_tangent(unsigned const nSweep) const
+  virtual bool
+  has_tangent(unsigned const nSweep) const
   {
     return false;
   }
@@ -2038,7 +2043,8 @@ class FFOp
   //! derivative (DBAD), otherwise the number of dependents that are computed from it.  The engines ask with
   //! @p nSweep = 1 first: an operation that declines for some number of sweeps is expected to decline for
   //! any larger number.  Forward mode is not concerned: it calls tangent() or deriv().  Default false.
-  virtual bool has_adjoint(unsigned const nSweep) const
+  virtual bool
+  has_adjoint(unsigned const nSweep) const
   {
     return false;
   }
@@ -2210,10 +2216,13 @@ struct FFSubgraph
   //! times, and the slots to restore are the ones bound when THIS evaluation began (2026-10-24).
   mutable std::vector<void*> v_val;
   mutable std::vector<unsigned> v_valmov;
-  void save_val() const
+  void
+  save_val() const
   {
-    v_val.clear();  v_valmov.clear();
-    v_val.reserve(len_tap);  v_valmov.reserve(len_tap);
+    v_val.clear();
+    v_valmov.clear();
+    v_val.reserve(len_tap);
+    v_valmov.reserve(len_tap);
     for (auto const& op : l_op)
       for (auto const& pvar : op->varout)
       {
@@ -2225,7 +2234,8 @@ struct FFSubgraph
   //! FFOp::evaluate_external writes mov() on its outputs, so a nested evaluation would otherwise
   //! leave an enclosing one's move flags changed -- which the former nulling loop did too, having
   //! never restored _mov at all.
-  void unset_wk() const
+  void
+  unset_wk() const
   {
     auto itv = v_val.cbegin();
     auto itm = v_valmov.cbegin();
@@ -2235,7 +2245,8 @@ struct FFSubgraph
         pvar->val() = (itv != v_val.cend() ? *itv++ : nullptr);
         pvar->mov() = (itm != v_valmov.cend() ? *itm++ : 0);
       }
-    v_val.clear();  v_valmov.clear();
+    v_val.clear();
+    v_valmov.clear();
   }
 
   //! @brief Copy constructor
@@ -6362,13 +6373,13 @@ inline FFOp::FFOp(FFOp const& other)
 inline FFOp&
 FFOp::set(FFOp const& other)
 {
-  type    = other.type;
-  varout  = other.varout;
-  varin   = other.varin;
-  info    = other.info;
-  data    = other.data;
-  owndata = false;
-  sparse  = other.sparse;
+  type     = other.type;
+  varout   = other.varout;
+  varin    = other.varin;
+  info     = other.info;
+  data     = other.data;
+  owndata  = false;
+  sparse   = other.sparse;
   dupstate = -1;
   dupfirst.reset();
   return *this;
@@ -6381,7 +6392,7 @@ inline void
 FFOp::scan_repeated_operands() const
 {
   unsigned const nin = varin.size();
-  dupstate = 0;
+  dupstate           = 0;
   dupfirst.reset();
   if (nin < 2) return;
   std::vector<unsigned> first(nin);
@@ -6391,7 +6402,12 @@ FFOp::scan_repeated_operands() const
     {
       first[i] = i;
       for (unsigned k = 0; k < i; ++k)
-        if (varin[k] == varin[i]) { first[i] = k; dupstate = 1; break; }
+        if (varin[k] == varin[i])
+        {
+          first[i] = k;
+          dupstate = 1;
+          break;
+        }
     }
   }
   else
@@ -6664,7 +6680,8 @@ FFOp::propagate_subgraph(unsigned const ndxDep,
     if (pushed) continue;
 
     // All operands processed - emit this op
-    if (op->type >= FFOp::EXTERN && op->dupstate < 0) op->scan_repeated_operands();
+    if (op->type >= FFOp::EXTERN && op->dupstate < 0)
+      op->scan_repeated_operands();
     l_ops.push_back(op);
     if (dag) dag->_dirty_ops.push_back(const_cast<FFOp*>(op));
     for (unsigned j = 0; j < op->varout.size(); ++j)
@@ -6960,7 +6977,8 @@ FFOp::tangent(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
 
 inline void
 FFOp::adjoint(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
-              FFVar const* vVar, FFVar const* const* vResAdj, FFVar* vVarAdj) const
+              FFVar const* vVar, FFVar const* const* vResAdj,
+              FFVar* vVarAdj) const
 {
   throw typename FFBase::Exceptions(FFBase::Exceptions::EXTERN);
 }
@@ -7665,10 +7683,10 @@ FFOp::evaluate_external(U* resU, unsigned const* resmov, U* wkU,
   {
     if (varin.size() && !wkU)
       throw typename FFBase::Exceptions(FFBase::Exceptions::INTERN);
-    // Repeated operands (the same FFVar more than once in varin, e.g. an embedded solver fed one DAG
-    // expression for two degrees of freedom): moving each occurrence would hand the later ones a moved-from
-    // value -- harmless for double, empty for FFExpr and other stateful types.  The scan is cached on the
-    // operation (done at subgraph emission; here only as a fallback), so the common case costs nothing extra.
+      // Repeated operands (the same FFVar more than once in varin, e.g. an embedded solver fed one DAG
+      // expression for two degrees of freedom): moving each occurrence would hand the later ones a moved-from
+      // value -- harmless for double, empty for FFExpr and other stateful types.  The scan is cached on the
+      // operation (done at subgraph emission; here only as a fallback), so the common case costs nothing extra.
 #if defined(__GNUC__)
     if (__builtin_expect(dupstate < 0, 0)) scan_repeated_operands();
 #else
@@ -7695,7 +7713,6 @@ FFOp::evaluate_external(U* resU, unsigned const* resmov, U* wkU,
         if (!wkmov[i]) *static_cast<U*>(varin[i]->val()) = std::move(wkU[i]);
       }
     }
-
   }
 
   return;
@@ -9119,7 +9136,7 @@ FFOp::sameid(std::type_info const& id) const
 {
   // std::cout << "type: " << typeid(*this).name() << " == " << id.name() <<
   // std::endl;
-  return mc::same_type( typeid(*this), id );
+  return mc::same_type(typeid(*this), id);
 }
 
 /////////////////////////////// FFSubgraph ////////////////////////////////////
@@ -10446,7 +10463,7 @@ FFBase::find_var(std::string const& str) const
 inline FFOp*
 FFBase::_find_extop(std::type_info const& id) const
 {
-  if (mc::same_type( id, typeid(FFOp) ))
+  if (mc::same_type(id, typeid(FFOp)))
     return nullptr;  // Intended for external operations only
 
   FFOp* pOp = nullptr;
@@ -10454,7 +10471,7 @@ FFBase::_find_extop(std::type_info const& id) const
        ritop != _Ops.rend() && (*ritop)->type == FFOp::TYPE::EXTERN; ++ritop)
   {
     FFOp const& op = **ritop;
-    if( !mc::same_type( typeid(op), id ) ) continue;
+    if (!mc::same_type(typeid(op), id)) continue;
     //if (typeid(**ritop) != id) continue;
     pOp = *ritop;
     break;
@@ -11290,7 +11307,8 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
 
   // Populate subgraph
   auto&& sgDep = subgraph(vDep);
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
 #ifdef MC__FFUNC_SFAD_DEBUG
   // output( sgDep );
   std::cerr << "#wk " << sgDep.len_tap << std::endl;
@@ -11328,7 +11346,7 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
         delete[] p;
         p = nullptr;
       }
-      sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+      sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
     }
   } _cleanup{vDep_deriv, vCol_deriv, sgDep};
 
@@ -11337,7 +11355,8 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
   // otherwise the number of independents among its ancestors -- so that it can decline.
   std::vector<char> slotTan(sgDep.len_tap, 0);
   std::set<FFVar const*, lt_FFVar> sIndep;
-  auto nIndepOf = [&](FFOp const* op0) -> unsigned {
+  auto nIndepOf = [&](FFOp const* op0) -> unsigned
+  {
     if (sIndep.empty()) sIndep.insert(vIndep.begin(), vIndep.end());
     std::unordered_set<FFOp const*> seen{op0};
     std::vector<FFOp const*> todo{op0};
@@ -11399,138 +11418,148 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
 
   // The propagation of one operation's tangent, from its inputs' slots to its outputs' (the body the
   // sweeps below share; a slot holding &FFZero is a structural zero and is skipped).
-  auto propagate = [&](FFOp const* op, size_t const iwk) {
-          // An operation that propagates tangents itself: one call with the tangents of all its
-          // operands, a null pointer standing for a structural zero.  With every operand tangent a
-          // structural zero the operation is not called, and its result tangents are zero.
-          if (slotTan[iwk])
-          {
-            size_t const nin = op->varin.size(), nout = op->varout.size();
-            std::vector<FFVar const*> vTan(nin, nullptr);
-            bool anyTan = false;
-            for (size_t iin = 0; iin < nin; ++iin)
-            {
-              FFVar const* pTan = static_cast<FFVar const*>(op->varin[iin]->val());
-              if (!pTan || pTan == &FFZero ||
-                  ((pTan->id().first == FFVar::CREAL || pTan->id().first == FFVar::CINT) &&
-                   pTan->num().val() == 0.))
-                continue;
-              // a constant that is not attached to the DAG -- a seed -- is handed over as a DAG constant,
-              // so that the operation can be re-applied to the tangents alone
-              if (!pTan->dag())
-                pTan = (pTan->num().t == FFNum::INT ? _add_constant(pTan->num().n) : _add_constant(pTan->num().x));
-              vTan[iin] = pTan;
-              anyTan    = true;
-            }
-            std::vector<FFVar> vResTan(nout, FFZero);
-            if (anyTan)
-            {
-              std::vector<FFVar> ops_res, ops_val;
-              ops_res.reserve(nout);
-              for (auto const& pvar : op->varout) ops_res.push_back(*pvar);
-              ops_val.reserve(nin);
-              for (auto const& pvar : op->varin) ops_val.push_back(*pvar);
-              _curOp = op;
-              op->tangent(nout, ops_res.data(), nin, ops_val.data(), vTan.data(), vResTan.data());
-            }
-            for (size_t iout = 0; iout < nout; ++iout)
-            {
-              wkAD[iwk + iout]        = vResTan[iout];
-              op->varout[iout]->val() = &wkAD[iwk + iout];
-            }
-            return;
-          }
-          for (size_t iout = 0; iout < op->varout.size(); ++iout)
-          {
-            // std::cerr << "iwk+iout = " << iwk+iout << std::endl;
-            wkAD[iwk + iout] = FFZero;
-
-            // Sparse derivatives
-            if (vCol_deriv[iwk + iout])
-            {
-              for (size_t jin = 0; jin < vDim_deriv[iwk + iout]; ++jin)
-              {
-                size_t const iin = vCol_deriv[iwk + iout][jin];
-                if (op->type >= FFOp::EXTERN && op->linear(iout, iin))
-                {
-                  // a linear OPERATOR: its tangent is the operator applied to the input's tangent
-                  if (op->varin[iin]->val() == &FFZero) continue;
-                  // a constant that is not attached to the DAG -- a seed -- as a DAG constant
-                  FFVar const* pTan = static_cast<FFVar const*>(op->varin[iin]->val());
-                  if (!pTan->dag())
-                    pTan = (pTan->num().t == FFNum::INT ? _add_constant(pTan->num().n) : _add_constant(pTan->num().x));
-                  wkAD[iwk + iout] += op->apply(iout, iin, *pTan);
-                  continue;
-                }
-                if (op->varin[iin]->val() == &FFZero ||
-                    ((vDep_deriv[iwk + iout][jin].id().first == FFVar::CREAL ||
-                      vDep_deriv[iwk + iout][jin].id().first == FFVar::CINT) &&
-                     vDep_deriv[iwk + iout][jin].num().val() == 0.))
-                  continue;
-                else if (op->varin[iin]->val() == &FFOne)
-                  wkAD[iwk + iout] += vDep_deriv[iwk + iout][jin];
-                else
-                  wkAD[iwk + iout] +=
-                      vDep_deriv[iwk + iout][jin] *
-                      *static_cast<FFVar*>(op->varin[iin]->val());
-              }
-            }
-
-            // Dense derivatives
-            else
-            {
-              for (size_t iin = 0; iin < op->varin.size(); ++iin)
-              {
-                if (op->type >= FFOp::EXTERN && op->linear(iout, iin))
-                {
-                  // a linear OPERATOR: its tangent is the operator applied to the input's tangent
-                  if (op->varin[iin]->val() == &FFZero) continue;
-                  // a constant that is not attached to the DAG -- a seed -- as a DAG constant
-                  FFVar const* pTan = static_cast<FFVar const*>(op->varin[iin]->val());
-                  if (!pTan->dag())
-                    pTan = (pTan->num().t == FFNum::INT ? _add_constant(pTan->num().n) : _add_constant(pTan->num().x));
-                  wkAD[iwk + iout] += op->apply(iout, iin, *pTan);
-                  continue;
-                }
-                if (op->varin[iin]->val() == &FFZero ||
-                    ((vDep_deriv[iwk + iout][iin].id().first == FFVar::CREAL ||
-                      vDep_deriv[iwk + iout][iin].id().first == FFVar::CINT) &&
-                     vDep_deriv[iwk + iout][iin].num().val() == 0.))
-                  continue;
-                else if (op->varin[iin]->val() == &FFOne)
-                  wkAD[iwk + iout] += vDep_deriv[iwk + iout][iin];
-                else
-                  wkAD[iwk + iout] +=
-                      vDep_deriv[iwk + iout][iin] *
-                      *static_cast<FFVar*>(op->varin[iin]->val());
-              }
-            }
-
-            // Set derivative
-            op->varout[iout]->val() = &wkAD[iwk + iout];
-          }
-  };
-  // The entry of one dependent in the current column, if it is not a structural zero.
-  auto extract = [&](size_t const idep, size_t const ivar) {
-      FFVar const* pDep_F = static_cast<FFVar*>(sgDep.v_dep[idep]->val());
-      auto vder           = _find_var(pDep_F->id());
-      if (vder == nullptr)
+  auto propagate = [&](FFOp const* op, size_t const iwk)
+  {
+    // An operation that propagates tangents itself: one call with the tangents of all its
+    // operands, a null pointer standing for a structural zero.  With every operand tangent a
+    // structural zero the operation is not called, and its result tangents are zero.
+    if (slotTan[iwk])
+    {
+      size_t const nin = op->varin.size(), nout = op->varout.size();
+      std::vector<FFVar const*> vTan(nin, nullptr);
+      bool anyTan = false;
+      for (size_t iin = 0; iin < nin; ++iin)
       {
-        auto const& num = pDep_F->num();
-        switch (num.t)
+        FFVar const* pTan = static_cast<FFVar const*>(op->varin[iin]->val());
+        if (!pTan || pTan == &FFZero ||
+            ((pTan->id().first == FFVar::CREAL ||
+              pTan->id().first == FFVar::CINT) &&
+             pTan->num().val() == 0.))
+          continue;
+        // a constant that is not attached to the DAG -- a seed -- is handed over as a DAG constant,
+        // so that the operation can be re-applied to the tangents alone
+        if (!pTan->dag())
+          pTan = (pTan->num().t == FFNum::INT ? _add_constant(pTan->num().n)
+                                              : _add_constant(pTan->num().x));
+        vTan[iin] = pTan;
+        anyTan    = true;
+      }
+      std::vector<FFVar> vResTan(nout, FFZero);
+      if (anyTan)
+      {
+        std::vector<FFVar> ops_res, ops_val;
+        ops_res.reserve(nout);
+        for (auto const& pvar : op->varout) ops_res.push_back(*pvar);
+        ops_val.reserve(nin);
+        for (auto const& pvar : op->varin) ops_val.push_back(*pvar);
+        _curOp = op;
+        op->tangent(nout, ops_res.data(), nin, ops_val.data(), vTan.data(),
+                    vResTan.data());
+      }
+      for (size_t iout = 0; iout < nout; ++iout)
+      {
+        wkAD[iwk + iout]        = vResTan[iout];
+        op->varout[iout]->val() = &wkAD[iwk + iout];
+      }
+      return;
+    }
+    for (size_t iout = 0; iout < op->varout.size(); ++iout)
+    {
+      // std::cerr << "iwk+iout = " << iwk+iout << std::endl;
+      wkAD[iwk + iout] = FFZero;
+
+      // Sparse derivatives
+      if (vCol_deriv[iwk + iout])
+      {
+        for (size_t jin = 0; jin < vDim_deriv[iwk + iout]; ++jin)
         {
-          case FFNum::INT:
-            if (num.n != 0) vder = _add_constant(num.n);
-            break;
-          case FFNum::REAL:
-            if (num.x != 0.) vder = _add_constant(num.x);
-            break;
+          size_t const iin = vCol_deriv[iwk + iout][jin];
+          if (op->type >= FFOp::EXTERN && op->linear(iout, iin))
+          {
+            // a linear OPERATOR: its tangent is the operator applied to the input's tangent
+            if (op->varin[iin]->val() == &FFZero) continue;
+            // a constant that is not attached to the DAG -- a seed -- as a DAG constant
+            FFVar const* pTan =
+                static_cast<FFVar const*>(op->varin[iin]->val());
+            if (!pTan->dag())
+              pTan =
+                  (pTan->num().t == FFNum::INT ? _add_constant(pTan->num().n)
+                                               : _add_constant(pTan->num().x));
+            wkAD[iwk + iout] += op->apply(iout, iin, *pTan);
+            continue;
+          }
+          if (op->varin[iin]->val() == &FFZero ||
+              ((vDep_deriv[iwk + iout][jin].id().first == FFVar::CREAL ||
+                vDep_deriv[iwk + iout][jin].id().first == FFVar::CINT) &&
+               vDep_deriv[iwk + iout][jin].num().val() == 0.))
+            continue;
+          else if (op->varin[iin]->val() == &FFOne)
+            wkAD[iwk + iout] += vDep_deriv[iwk + iout][jin];
+          else
+            wkAD[iwk + iout] += vDep_deriv[iwk + iout][jin] *
+                                *static_cast<FFVar*>(op->varin[iin]->val());
         }
       }
-      if (vder == nullptr) return;
-      std::get<0>(vDep_F).push_back((unsigned)idep);  // add row index (dependent)
-      std::get<1>(vDep_F).push_back((unsigned)ivar);  // add column index (independent)
-      std::get<2>(vDep_F).push_back(vder);  // add Jacobian element
+
+      // Dense derivatives
+      else
+      {
+        for (size_t iin = 0; iin < op->varin.size(); ++iin)
+        {
+          if (op->type >= FFOp::EXTERN && op->linear(iout, iin))
+          {
+            // a linear OPERATOR: its tangent is the operator applied to the input's tangent
+            if (op->varin[iin]->val() == &FFZero) continue;
+            // a constant that is not attached to the DAG -- a seed -- as a DAG constant
+            FFVar const* pTan =
+                static_cast<FFVar const*>(op->varin[iin]->val());
+            if (!pTan->dag())
+              pTan =
+                  (pTan->num().t == FFNum::INT ? _add_constant(pTan->num().n)
+                                               : _add_constant(pTan->num().x));
+            wkAD[iwk + iout] += op->apply(iout, iin, *pTan);
+            continue;
+          }
+          if (op->varin[iin]->val() == &FFZero ||
+              ((vDep_deriv[iwk + iout][iin].id().first == FFVar::CREAL ||
+                vDep_deriv[iwk + iout][iin].id().first == FFVar::CINT) &&
+               vDep_deriv[iwk + iout][iin].num().val() == 0.))
+            continue;
+          else if (op->varin[iin]->val() == &FFOne)
+            wkAD[iwk + iout] += vDep_deriv[iwk + iout][iin];
+          else
+            wkAD[iwk + iout] += vDep_deriv[iwk + iout][iin] *
+                                *static_cast<FFVar*>(op->varin[iin]->val());
+        }
+      }
+
+      // Set derivative
+      op->varout[iout]->val() = &wkAD[iwk + iout];
+    }
+  };
+  // The entry of one dependent in the current column, if it is not a structural zero.
+  auto extract = [&](size_t const idep, size_t const ivar)
+  {
+    FFVar const* pDep_F = static_cast<FFVar*>(sgDep.v_dep[idep]->val());
+    auto vder           = _find_var(pDep_F->id());
+    if (vder == nullptr)
+    {
+      auto const& num = pDep_F->num();
+      switch (num.t)
+      {
+        case FFNum::INT:
+          if (num.n != 0) vder = _add_constant(num.n);
+          break;
+        case FFNum::REAL:
+          if (num.x != 0.) vder = _add_constant(num.x);
+          break;
+      }
+    }
+    if (vder == nullptr) return;
+    std::get<0>(vDep_F).push_back((unsigned)idep);  // add row index (dependent)
+    std::get<1>(vDep_F).push_back(
+        (unsigned)ivar);                  // add column index (independent)
+    std::get<2>(vDep_F).push_back(vder);  // add Jacobian element
   };
 
   if (!vDir.empty())
@@ -11595,7 +11624,11 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
       auto const& op = sgDep.l_op[k];
       if (op->type != FFOp::VAR) continue;
       for (size_t j = 0; j < vIndep.size(); ++j)
-        if (op->varout[0]->id() == vIndep[j]->id()) { varPos[j] = k; break; }
+        if (op->varout[0]->id() == vIndep[j]->id())
+        {
+          varPos[j] = k;
+          break;
+        }
     }
     // every slot a structural zero to begin with
     for (auto const& op : sgDep.l_op)
@@ -11605,10 +11638,11 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
     for (size_t ivar = 0; ivar < vIndep.size(); ++ivar)
     {
       size_t const k0 = varPos[ivar];
-      if (k0 == nops) continue;                    // not in the subgraph: an empty column
+      if (k0 == nops) continue;  // not in the subgraph: an empty column
       // the forward cone, by consumers, then in topological order
       cone.clear();
-      cone.push_back(k0);  inCone[k0] = 1;
+      cone.push_back(k0);
+      inCone[k0] = 1;
       for (size_t q = 0; q < cone.size(); ++q)
         for (auto const& out : sgDep.l_op[cone[q]]->varout)
         {
@@ -11618,7 +11652,8 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
           {
             auto it = opPos.find(cop);
             if (it == opPos.end() || inCone[it->second]) continue;
-            inCone[it->second] = 1;  cone.push_back(it->second);
+            inCone[it->second] = 1;
+            cone.push_back(it->second);
           }
         }
       std::sort(cone.begin(), cone.end());
@@ -11659,11 +11694,11 @@ FFGraph::SDFAD(std::vector<FFVar const*> const& vDep,
                std::vector<FFVar const*> const& vDir)
 {
   using F_FFVar = FADType<FFVar>;
-//#ifndef MC__USE_FADBAD
-//  typedef mc::F<FFVar> F_FFVar;
-//#else
-//  typedef fadbad::F<FFVar> F_FFVar;
-//#endif
+  //#ifndef MC__USE_FADBAD
+  //  typedef mc::F<FFVar> F_FFVar;
+  //#else
+  //  typedef fadbad::F<FFVar> F_FFVar;
+  //#endif
 
   // Nothing to do!
   if (!vIndep.size() || !vDep.size())
@@ -12232,7 +12267,8 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
 
   // Populate subgraph
   auto sgDep = subgraph(vDep);
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
 #ifdef MC__FFUNC_SBAD_DEBUG
   output(sgDep);
   std::cout << "l_op.size() = " << sgDep.l_op.size()
@@ -12260,12 +12296,14 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
   std::vector<char> opAdj(sgDep.l_op.size(), 0);
   std::vector<std::vector<FFVar>> wkAdj(sgDep.l_op.size());
   std::set<FFVar const*, lt_FFVar> const sIndep(vIndep.begin(), vIndep.end());
-  std::vector<char> slotReach(sgDep.len_tap, 0);  // whether a slot depends on one of the independents
+  std::vector<char> slotReach(
+      sgDep.len_tap, 0);  // whether a slot depends on one of the independents
   // The number of sweeps that will go through an operation, put to FFOp::has_adjoint so that it can
   // decline: the number of dependents among its descendants within the subgraph, itself included
   std::unordered_set<FFOp const*> sgOps;
   std::unordered_map<FFOp const*, unsigned> depsOf;
-  auto nDepOf = [&](FFOp const* op0) -> unsigned {
+  auto nDepOf = [&](FFOp const* op0) -> unsigned
+  {
     if (sgOps.empty())
     {
       sgOps.insert(sgDep.l_op.begin(), sgDep.l_op.end());
@@ -12285,7 +12323,8 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
       {
         if (!pvar->opuse()) continue;
         for (auto const* puse : *pvar->opuse())
-          if (sgOps.count(puse) && seen.insert(puse).second) todo.push_back(puse);
+          if (sgOps.count(puse) && seen.insert(puse).second)
+            todo.push_back(puse);
       }
     }
     return n;
@@ -12312,7 +12351,7 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
         delete[] p;
         p = nullptr;
       }
-      sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+      sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
     }
   } _cleanup{vDep_deriv, vCol_deriv, sgDep};
 
@@ -12328,14 +12367,15 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
       if (op->type >= FFOp::EXTERN && op->has_adjoint(1))
       {
         unsigned const nSweep = (!reach ? 0 : vDir.empty() ? nDepOf(op) : 1);
-        adj = (nSweep <= 1 || op->has_adjoint(nSweep));
+        adj                   = (nSweep <= 1 || op->has_adjoint(nSweep));
       }
       // A linear operator without an adjoint of its own: differentiated in forward mode, below
       bool const lin = (!adj && op->type >= FFOp::EXTERN && op->has_linear());
       opAdj[iop++]   = (adj ? (reach ? 1 : 2) : 0);
       for (unsigned int iout = 0; iout < op->varout.size(); ++iout)
       {
-        if (!op->sparse && !adj && !lin) vDep_deriv[iwk + iout] = new FFVar[op->varin.size()];
+        if (!op->sparse && !adj && !lin)
+          vDep_deriv[iwk + iout] = new FFVar[op->varin.size()];
         vDep_index[iwk + iout]  = iwk + iout;
         slotReach[iwk + iout]   = reach;
         op->varout[iout]->val() = &vDep_index[iwk + iout];
@@ -12368,7 +12408,8 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
         {
           size_t const nout = op->varout.size();
           std::vector<FFVar const*> vOut(op->varout.begin(), op->varout.end());
-          auto const [vRow, vCol, vDer] = SDFAD(vOut, vIndep, std::vector<FFVar const*>());
+          auto const [vRow, vCol, vDer] =
+              SDFAD(vOut, vIndep, std::vector<FFVar const*>());
           _curOp = op;
           std::vector<size_t> nDer(nout, 0);
           for (unsigned const irow : vRow) ++nDer[irow];
@@ -12389,7 +12430,7 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
           {
             size_t const iout = vRow[ie], jin = nDer[iout]++;
             vDep_deriv[iwk + iout][jin] = *vDer[ie];
-            FFVar const* pIndep = _find_var(vIndep[vCol[ie]]->id());
+            FFVar const* pIndep         = _find_var(vIndep[vCol[ie]]->id());
             mapDep.insert(std::make_pair(*static_cast<unsigned*>(pIndep->val()),
                                          std::make_pair(iwk + iout, jin)));
           }
@@ -12455,120 +12496,128 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
   std::vector<size_t> slotOp(wkOff[nops], 0);
   for (size_t k = 0; k < nops; ++k)
     for (size_t t = wkOff[k]; t < wkOff[k + 1]; ++t) slotOp[t] = k;
-  std::vector<char> inCone(nops, 1);                       // the directional sweep sees everything
+  std::vector<char> inCone(nops, 1);  // the directional sweep sees everything
   // The chain rule through one operation, its outputs' adjoints from their consumers' (the body the
   // sweeps below share); a consumer outside the current cone contributes nothing.
-  auto backprop = [&](FFOp const* op, size_t const iwk) {
-          for (unsigned int iout = 0; iout < op->varout.size(); ++iout)
-          {
-            // A dependent's slot was SEEDED (FFOne for the row being formed, FFZero for the others)
-            // -- and until 2026-10-26 the seed was the whole adjoint: the sweep `continue`d past the
-            // contributions of the node's CONSUMERS.  Right only for a dependent nothing else reads.
-            // A dependent that another dependent's expression consumes (F = {s, t} with
-            // t = 2s + x0 x1: the row of t lost the 2s path, (6, 9) became (2, 1)), or that is itself
-            // an independent (F = {s, x1}: the row of s lost column 1), had its adjoint truncated to
-            // the seed.  The adjoint of any node is its seed PLUS what its consumers hand back; the
-            // seed starts the accumulation, it does not end it.
-            if (op->varout[iout]->val())
-              wkAD[iwk + iout] = *static_cast<FFVar*>(op->varout[iout]->val());
-            else
-              wkAD[iwk + iout]      = 0.;
-            auto [itdep1, itdep2] = mapDep.equal_range(iwk + iout);
-            for (auto itd = itdep1; itd != itdep2; ++itd)
-            {
-              auto const& [jwk, jin] = itd->second;
-              if (!inCone[slotOp[jwk]]) continue;    // a consumer outside the cone: no contribution
-              if (opAdj[slotOp[jwk]])
-              {
-                // a consumer that propagates adjoints itself: its contribution to operand jin, formed
-                // when the sweep went through it -- before this operation, in reverse topological order
-                FFVar const& adj = wkAdj[slotOp[jwk]][jin];
-                if ((adj.id().first == FFVar::CREAL || adj.id().first == FFVar::CINT) &&
-                    adj.num().val() == 0.)
-                  continue;
-                wkAD[iwk + iout] += adj;
-                continue;
-              }
+  auto backprop = [&](FFOp const* op, size_t const iwk)
+  {
+    for (unsigned int iout = 0; iout < op->varout.size(); ++iout)
+    {
+      // A dependent's slot was SEEDED (FFOne for the row being formed, FFZero for the others)
+      // -- and until 2026-10-26 the seed was the whole adjoint: the sweep `continue`d past the
+      // contributions of the node's CONSUMERS.  Right only for a dependent nothing else reads.
+      // A dependent that another dependent's expression consumes (F = {s, t} with
+      // t = 2s + x0 x1: the row of t lost the 2s path, (6, 9) became (2, 1)), or that is itself
+      // an independent (F = {s, x1}: the row of s lost column 1), had its adjoint truncated to
+      // the seed.  The adjoint of any node is its seed PLUS what its consumers hand back; the
+      // seed starts the accumulation, it does not end it.
+      if (op->varout[iout]->val())
+        wkAD[iwk + iout] = *static_cast<FFVar*>(op->varout[iout]->val());
+      else
+        wkAD[iwk + iout] = 0.;
+      auto [itdep1, itdep2] = mapDep.equal_range(iwk + iout);
+      for (auto itd = itdep1; itd != itdep2; ++itd)
+      {
+        auto const& [jwk, jin] = itd->second;
+        if (!inCone[slotOp[jwk]])
+          continue;  // a consumer outside the cone: no contribution
+        if (opAdj[slotOp[jwk]])
+        {
+          // a consumer that propagates adjoints itself: its contribution to operand jin, formed
+          // when the sweep went through it -- before this operation, in reverse topological order
+          FFVar const& adj = wkAdj[slotOp[jwk]][jin];
+          if ((adj.id().first == FFVar::CREAL ||
+               adj.id().first == FFVar::CINT) &&
+              adj.num().val() == 0.)
+            continue;
+          wkAD[iwk + iout] += adj;
+          continue;
+        }
 #ifdef MC__FFUNC_SBAD_DEBUG
-              std::cout << "itd: " << jwk << " <- " << itd->first << " [" << jin
-                        << "]" << std::endl;
-              std::cout << "wkAD[" << jwk << "] = " << wkAD[jwk] << std::endl;
+        std::cout << "itd: " << jwk << " <- " << itd->first << " [" << jin
+                  << "]" << std::endl;
+        std::cout << "wkAD[" << jwk << "] = " << wkAD[jwk] << std::endl;
 #endif
-              if (((wkAD[jwk].id().first == FFVar::CREAL ||
-                    wkAD[jwk].id().first == FFVar::CINT) &&
-                   wkAD[jwk].num().val() == 0.) ||
-                  ((vDep_deriv[jwk][jin].id().first == FFVar::CREAL ||
-                    vDep_deriv[jwk][jin].id().first == FFVar::CINT) &&
-                   vDep_deriv[jwk][jin].num().val() == 0.))
-                continue;
-              wkAD[iwk + iout] += wkAD[jwk] * vDep_deriv[jwk][jin];
+        if (((wkAD[jwk].id().first == FFVar::CREAL ||
+              wkAD[jwk].id().first == FFVar::CINT) &&
+             wkAD[jwk].num().val() == 0.) ||
+            ((vDep_deriv[jwk][jin].id().first == FFVar::CREAL ||
+              vDep_deriv[jwk][jin].id().first == FFVar::CINT) &&
+             vDep_deriv[jwk][jin].num().val() == 0.))
+          continue;
+        wkAD[iwk + iout] += wkAD[jwk] * vDep_deriv[jwk][jin];
 #ifdef MC__FFUNC_SBAD_DEBUG
-              std::cout << "wkAD[" << iwk + iout << "] = " << wkAD[iwk + iout]
-                        << std::endl;
+        std::cout << "wkAD[" << iwk + iout << "] = " << wkAD[iwk + iout]
+                  << std::endl;
 #endif
-            }
-            op->varout[iout]->val() = &wkAD[iwk + iout];
-          }
-          // An operation that propagates adjoints itself: now that the adjoints of its results are
-          // complete, one call with all of them, a null pointer standing for a structural zero.  With
-          // every result adjoint a structural zero the operation is not called, and contributes nothing.
-          if (opAdj[slotOp[iwk]] != 1) return;
-          size_t const nin = op->varin.size(), nout = op->varout.size();
-          std::vector<FFVar>& vVarAdj = wkAdj[slotOp[iwk]];
-          vVarAdj.assign(nin, FFZero);
-          std::vector<FFVar const*> vResAdj(nout, nullptr);
-          bool anyAdj = false;
-          for (size_t iout = 0; iout < nout; ++iout)
-          {
-            FFVar const& adj = wkAD[iwk + iout];
-            if ((adj.id().first == FFVar::CREAL || adj.id().first == FFVar::CINT) &&
-                adj.num().val() == 0.)
-              continue;
-            // a constant that is not attached to the DAG -- a seed -- is handed over as a DAG constant,
-            // so that the operation can be re-applied to the adjoints alone
-            vResAdj[iout] = (adj.dag() ? &adj
-                             : adj.num().t == FFNum::INT ? _add_constant(adj.num().n)
-                                                         : _add_constant(adj.num().x));
-            anyAdj        = true;
-          }
-          if (!anyAdj) return;
-          std::vector<FFVar> ops_res, ops_val;
-          ops_res.reserve(nout);
-          for (auto const& pvar : op->varout) ops_res.push_back(*pvar);
-          ops_val.reserve(nin);
-          for (auto const& pvar : op->varin) ops_val.push_back(*pvar);
-          _curOp = op;
-          op->adjoint(nout, ops_res.data(), nin, ops_val.data(), vResAdj.data(), vVarAdj.data());
+      }
+      op->varout[iout]->val() = &wkAD[iwk + iout];
+    }
+    // An operation that propagates adjoints itself: now that the adjoints of its results are
+    // complete, one call with all of them, a null pointer standing for a structural zero.  With
+    // every result adjoint a structural zero the operation is not called, and contributes nothing.
+    if (opAdj[slotOp[iwk]] != 1) return;
+    size_t const nin = op->varin.size(), nout = op->varout.size();
+    std::vector<FFVar>& vVarAdj = wkAdj[slotOp[iwk]];
+    vVarAdj.assign(nin, FFZero);
+    std::vector<FFVar const*> vResAdj(nout, nullptr);
+    bool anyAdj = false;
+    for (size_t iout = 0; iout < nout; ++iout)
+    {
+      FFVar const& adj = wkAD[iwk + iout];
+      if ((adj.id().first == FFVar::CREAL || adj.id().first == FFVar::CINT) &&
+          adj.num().val() == 0.)
+        continue;
+      // a constant that is not attached to the DAG -- a seed -- is handed over as a DAG constant,
+      // so that the operation can be re-applied to the adjoints alone
+      vResAdj[iout] =
+          (adj.dag()                   ? &adj
+           : adj.num().t == FFNum::INT ? _add_constant(adj.num().n)
+                                       : _add_constant(adj.num().x));
+      anyAdj = true;
+    }
+    if (!anyAdj) return;
+    std::vector<FFVar> ops_res, ops_val;
+    ops_res.reserve(nout);
+    for (auto const& pvar : op->varout) ops_res.push_back(*pvar);
+    ops_val.reserve(nin);
+    for (auto const& pvar : op->varin) ops_val.push_back(*pvar);
+    _curOp = op;
+    op->adjoint(nout, ops_res.data(), nin, ops_val.data(), vResAdj.data(),
+                vVarAdj.data());
   };
   // The entry of one independent in the current row, if it is not a structural zero.
-  auto extract = [&](size_t const idep, size_t const ivar) {
-      FFVar const* pVar_X = _find_var(vIndep[ivar]->id());
-      FFVar const* pDer_X = static_cast<FFVar*>(pVar_X->val());
-      auto vder           = _find_var(pDer_X->id());
-      if (vder == nullptr)
+  auto extract = [&](size_t const idep, size_t const ivar)
+  {
+    FFVar const* pVar_X = _find_var(vIndep[ivar]->id());
+    FFVar const* pDer_X = static_cast<FFVar*>(pVar_X->val());
+    auto vder           = _find_var(pDer_X->id());
+    if (vder == nullptr)
+    {
+      auto const& num = pDer_X->num();
+      switch (num.t)
       {
-        auto const& num = pDer_X->num();
-        switch (num.t)
-        {
-          case FFNum::INT:
-            if (num.n != 0) vder = _add_constant(num.n);
-            break;
-          case FFNum::REAL:
-            if (num.x != 0.) vder = _add_constant(num.x);
-            break;
-        }
+        case FFNum::INT:
+          if (num.n != 0) vder = _add_constant(num.n);
+          break;
+        case FFNum::REAL:
+          if (num.x != 0.) vder = _add_constant(num.x);
+          break;
       }
-      if (vder == nullptr) return;
-      std::get<0>(vDep_B).push_back((unsigned)idep);  // add row index (dependent)
-      std::get<1>(vDep_B).push_back((unsigned)ivar);  // add column index (independent)
-      std::get<2>(vDep_B).push_back(vder);  // add Jacobian element
+    }
+    if (vder == nullptr) return;
+    std::get<0>(vDep_B).push_back((unsigned)idep);  // add row index (dependent)
+    std::get<1>(vDep_B).push_back(
+        (unsigned)ivar);                  // add column index (independent)
+    std::get<2>(vDep_B).push_back(vder);  // add Jacobian element
   };
 
   if (!vDir.empty())
   {
     // DIRECTIONAL: one sweep of the whole subgraph, the dependents seeded from vDir.
     for (auto const& op : sgDep.l_op)
-      for (unsigned int iout = 0; iout < op->varout.size(); ++iout) op->varout[iout]->val() = nullptr;
+      for (unsigned int iout = 0; iout < op->varout.size(); ++iout)
+        op->varout[iout]->val() = nullptr;
     for (auto const& pdep : sgDep.v_dep)
       for (unsigned int jdep = 0; jdep < vDep.size(); ++jdep)
       {
@@ -12581,7 +12630,8 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
       auto const& op = sgDep.l_op[q];
       if (op->type == FFOp::CNST)
       {
-        op->varout[0]->val() = &FFZero;  wkAD[wkOff[q]] = FFZero;
+        op->varout[0]->val() = &FFZero;
+        wkAD[wkOff[q]]       = FFZero;
         continue;
       }
       backprop(op, wkOff[q]);
@@ -12608,24 +12658,32 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
       auto it = opPos.find(vDep[idep]->opdef().first);
       if (it != opPos.end()) depPos[idep] = it->second;
     }
-    std::unordered_map<size_t, size_t> varOf;               // VAR position -> independent index
+    std::unordered_map<size_t, size_t>
+        varOf;  // VAR position -> independent index
     for (size_t k = 0; k < nops; ++k)
     {
       auto const& op = sgDep.l_op[k];
       if (op->type != FFOp::VAR) continue;
       for (size_t j = 0; j < vIndep.size(); ++j)
-        if (op->varout[0]->id() == vIndep[j]->id()) { varOf.emplace(k, j); break; }
+        if (op->varout[0]->id() == vIndep[j]->id())
+        {
+          varOf.emplace(k, j);
+          break;
+        }
     }
     std::fill(inCone.begin(), inCone.end(), 0);
     std::vector<size_t> cone;
     for (unsigned int idep = 0; idep < vDep.size(); ++idep)
     {
-      if (vDep[idep]->id().first == FFVar::CREAL || vDep[idep]->id().first == FFVar::CINT) continue;
+      if (vDep[idep]->id().first == FFVar::CREAL ||
+          vDep[idep]->id().first == FFVar::CINT)
+        continue;
       size_t const k0 = depPos[idep];
       if (k0 == nops) continue;
       // the backward cone: producers of inputs, within the subgraph; then reverse topological order
       cone.clear();
-      cone.push_back(k0);  inCone[k0] = 1;
+      cone.push_back(k0);
+      inCone[k0] = 1;
       for (size_t q = 0; q < cone.size(); ++q)
         for (auto const* in : sgDep.l_op[cone[q]]->varin)
         {
@@ -12633,20 +12691,23 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
           if (!pop) continue;
           auto it = opPos.find(pop);
           if (it == opPos.end() || inCone[it->second]) continue;
-          inCone[it->second] = 1;  cone.push_back(it->second);
+          inCone[it->second] = 1;
+          cone.push_back(it->second);
         }
       std::sort(cone.begin(), cone.end(), std::greater<size_t>());
       // slots of the cone cleared; the dependent seeded with one; other dependents in the cone are
       // intermediates of this row and start from zero, as any node does
       for (size_t q = 0; q < cone.size(); ++q)
         for (auto& out : sgDep.l_op[cone[q]]->varout) out->val() = nullptr;
-      sgDep.l_op[k0]->varout[vDep[idep]->opdef().second]->val() = &FFOne;   // the DAG's node, not the caller's copy
+      sgDep.l_op[k0]->varout[vDep[idep]->opdef().second]->val() =
+          &FFOne;  // the DAG's node, not the caller's copy
       for (size_t q = 0; q < cone.size(); ++q)
       {
         auto const& op = sgDep.l_op[cone[q]];
         if (op->type == FFOp::CNST)
         {
-          op->varout[0]->val() = &FFZero;  wkAD[wkOff[cone[q]]] = FFZero;
+          op->varout[0]->val() = &FFZero;
+          wkAD[wkOff[cone[q]]] = FFZero;
           continue;
         }
         backprop(op, wkOff[cone[q]]);
@@ -12682,11 +12743,11 @@ FFGraph::SDBAD(std::vector<FFVar const*> const& vDep,
                std::vector<FFVar const*> const& vIndep)
 {
   using B_FFVar = BADType<FFVar>;
-//#ifndef MC__USE_FADBAD
-//  typedef mc::B<FFVar> B_FFVar;
-//#else
-//  typedef fadbad::B<FFVar> B_FFVar;
-//#endif
+  //#ifndef MC__USE_FADBAD
+  //  typedef mc::B<FFVar> B_FFVar;
+  //#else
+  //  typedef fadbad::B<FFVar> B_FFVar;
+  //#endif
 
   // Nothing to do!
   if (!vIndep.size() || !vDep.size())
@@ -12929,11 +12990,11 @@ FFGraph::TAD(size_t const ordermax, const std::vector<const FFVar*>& vDep,
              std::vector<FFVar const*> const& vVar, FFVar const* const pIndep)
 {
   using T_FFVar = TADType<FFVar>;
-//#ifndef MC__USE_FADBAD
-//  typedef mc::T<FFVar> T_FFVar;
-//#else
-//  typedef fadbad::T<FFVar> T_FFVar;
-//#endif
+  //#ifndef MC__USE_FADBAD
+  //  typedef mc::T<FFVar> T_FFVar;
+  //#else
+  //  typedef fadbad::T<FFVar> T_FFVar;
+  //#endif
 
   // Check dependent and independent vector sizes
   if (!vVar.size() || !vDep.size()) return std::vector<FFVar const*>();
@@ -12941,7 +13002,8 @@ FFGraph::TAD(size_t const ordermax, const std::vector<const FFVar*>& vDep,
 
   // Obtain subgraph
   auto sgDep = subgraph(vDep);
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
   std::vector<T_FFVar> wkAD(sgDep.len_tap);
   auto pwkTAD =
       (sgDep.len_wrk ? &wkAD[sgDep.len_tap - sgDep.len_wrk] : nullptr);
@@ -13050,7 +13112,7 @@ FFGraph::TAD(size_t const ordermax, const std::vector<const FFVar*>& vDep,
 
   // Null out all _val pointers set during the Taylor propagation pass before
   // wkAD (a local T_FFVar vector) goes out of scope.
-  sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+  sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
 
 #ifdef MC__FFUNC_CPU_EVAL
   cputime += cpuclock();
@@ -13300,7 +13362,8 @@ FFGraph::compose(
 
   // Propagate composition through subgraph
   auto sgDep = subgraph(vDepOut);  // <- subgraph of current dependents
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
   std::vector<const FFVar*> vDepComp(
       vDepOut.size());                      // <- vector to hold new dependents
   std::vector<FFVar> wkDep(sgDep.len_tap);  // <- vector to hold intermediates
@@ -13384,7 +13447,7 @@ FFGraph::compose(
   // Null out all _val pointers that were set during composition.
   // They point into the local wkDep vector; leaving them set would create
   // dangling pointers once wkDep is destroyed on return.
-  sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+  sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
 
   // Fallback: any dependent unmatched by the walk is returned as-is,
   // preventing null entries that would crash the wrapper on dereference.
@@ -13576,7 +13639,8 @@ FFGraph::substitute(
     pOp->propagate_subgraph(ndx, sgDep.l_op);
     sgDep.set_dep(pOp->iflag, ndx);
   }
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
   sgDep.set_wk();
 
   // --- Walk the pruned subgraph ---
@@ -13678,7 +13742,7 @@ FFGraph::substitute(
 
   // Null out all _val pointers set during the walk to prevent dangling
   // references into the local wkDep vector.
-  sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+  sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
 
   // Fallback: any dependent that did not match an op in the pruned subgraph
   // (e.g. because it is unaffected by the substitution, or its defining op
@@ -14129,7 +14193,8 @@ FFGraph::eval(FFSubgraph& sgDep, std::vector<U>& wkDep, unsigned const nDep,
               std::vector<FFVar const*> const& l_pVar,
               std::vector<U const*> const& l_vVar, double const* scaladd)
 {
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
   // Nothing to do!
   if (!nDep) return;
   assert(pDep && vDep);
@@ -14173,7 +14238,7 @@ FFGraph::eval(FFSubgraph& sgDep, std::vector<U>& wkDep, unsigned const nDep,
       {
         std::cerr << "Subgraph evaluation failed -- missing variable " << *pvar
                   << " [nDep=" << nDep << ", vargroups=" << l_nVar.size()
-                  << ", states_provided=" << ( l_nVar.empty() ? 0 : l_nVar[0] )
+                  << ", states_provided=" << (l_nVar.empty() ? 0 : l_nVar[0])
                   << ", subgraph_ops=" << sgDep.l_op.size() << "]" << std::endl;
         throw Exceptions(Exceptions::MISSVAR);
       }
@@ -14222,7 +14287,7 @@ FFGraph::eval(FFSubgraph& sgDep, std::vector<U>& wkDep, unsigned const nDep,
   // eval returns and wkDep may be resized or destroyed those pointers are
   // dangling.  Clearing them here prevents stale reads by any subsequent
   // subgraph traversal (reset_val_subgraph, reval, SDFAD, SDBAD, etc.).
-  sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+  sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
 
 #ifdef MC__FFUNC_CPU_EVAL
   cputime += cpuclock();
@@ -14242,7 +14307,8 @@ FFGraph::eval(FFSubgraph& sgDep,
               std::vector<FFVar const*> const& l_pVar,
               std::vector<U const*> const& l_vVar, double const* scaladd)
 {
-  sgDep.save_val();   // the slots as this evaluation finds them; unset_wk() puts them back
+  sgDep.save_val();  // the slots as this evaluation finds them; unset_wk() puts
+                     // them back
   // Nothing to do!
   if (!nDep) return;
   assert(pDep && vDep);
@@ -14265,8 +14331,7 @@ FFGraph::eval(FFSubgraph& sgDep,
   if (ndxVar.empty())
   {
     for (size_t g = 0; g < nIndep; ++g)
-      for (size_t i = 0; i < l_nVar[g]; ++i)
-        ndxVar[l_pVar[g][i].id()] = {g, i};
+      for (size_t i = 0; i < l_nVar[g]; ++i) ndxVar[l_pVar[g][i].id()] = {g, i};
   }
   // Propagate values in U arithmetic through subgraph
 #ifdef MC__FFUNC_CPU_EVAL
@@ -14286,7 +14351,7 @@ FFGraph::eval(FFSubgraph& sgDep,
       {
         std::cerr << "Subgraph evaluation failed -- missing variable " << *pvar
                   << " [nDep=" << nDep << ", vargroups=" << l_nVar.size()
-                  << ", states_provided=" << ( l_nVar.empty() ? 0 : l_nVar[0] )
+                  << ", states_provided=" << (l_nVar.empty() ? 0 : l_nVar[0])
                   << ", subgraph_ops=" << sgDep.l_op.size() << "]" << std::endl;
         throw Exceptions(Exceptions::MISSVAR);
       }
@@ -14332,7 +14397,7 @@ FFGraph::eval(FFSubgraph& sgDep,
 
   // Null out all FFVar::_val pointers set during evaluation (same reason as
   // the primary eval terminal overload).
-  sgDep.unset_wk();   // restore, not null: see FFSubgraph::save_val
+  sgDep.unset_wk();  // restore, not null: see FFSubgraph::save_val
 
 #ifdef MC__FFUNC_CPU_EVAL
   cputime += cpuclock();
@@ -15730,6 +15795,6 @@ struct Op<mc::FFVar>
 };
 
 }  // end namespace fadbad
-#endif // #ifdef MC__USE_FADBAD
+#endif  // #ifdef MC__USE_FADBAD
 
 #endif

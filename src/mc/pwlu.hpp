@@ -231,8 +231,8 @@ class PWLU
   {
     if (x.empty() || x.size() != y.size()) throw Exceptions(Exceptions::SIZE);
     double const pad = std::max(1., x.back() - x.front());
-    _x0 = x.front() - pad;
-    _y0 = y.front() - sL * pad;
+    _x0              = x.front() - pad;
+    _y0              = y.front() - sL * pad;
     _dx.reserve(x.size() + 1);
     _dy.reserve(x.size() + 1);
     _dx.push_back(pad);
@@ -269,13 +269,15 @@ class PWLU
     // k=0, after the last for k=x.size()): term r is active on it if its
     // breakpoint is at or below x[k-1] with w_r > 0, at or above x[k] with
     // w_r < 0
-    auto slope = [&](size_t const k) {
+    auto slope = [&](size_t const k)
+    {
       double s = v;
       for (size_t r = 0; r < R; ++r)
       {
         if (a[r] == 0. || w[r] == 0.) continue;
         double const xr = -b[r] / w[r];
-        if (w[r] > 0. ? (k > 0 && xr <= x[k - 1]) : (k < x.size() && xr >= x[k]))
+        if (w[r] > 0. ? (k > 0 && xr <= x[k - 1])
+                      : (k < x.size() && xr >= x[k]))
           s += a[r] * w[r];
       }
       return s;
@@ -524,7 +526,8 @@ class PWLU
     double xi = _x0, yi = _y0;
     for (size_t k = 0; k < _dx.size(); ++k)
     {
-      if (k + 1 == _dx.size() || x <= xi + _dx[k]) return yi + _dy[k] * (x - xi);
+      if (k + 1 == _dx.size() || x <= xi + _dx[k])
+        return yi + _dy[k] * (x - xi);
       xi += _dx[k];
       yi += _dx[k] * _dy[k];
     }
@@ -552,8 +555,7 @@ class PWLU
   //! linearly where this goes beyond the domain: its breakpoints are those of
   //! the estimator strictly between <a>xL</a> and <a>xU</a>, so that l() and
   //! u() give its exact range on [<a>xL</a>,<a>xU</a>]
-  PWLU
-  restrict(double const& xL, double const& xU) const
+  PWLU restrict(double const& xL, double const& xU) const
   {
 #ifdef MC__PWLU_CHECK
     if (_dx.empty()) throw Exceptions(Exceptions::RANGE);
@@ -561,8 +563,8 @@ class PWLU
 #endif
     if (xU < xL) throw Exceptions(Exceptions::RANGE);
     PWLU res;
-    res._x0 = xL;
-    res._y0 = val(xL, true);
+    res._x0  = xL;
+    res._y0  = val(xL, true);
     double x = xL, xi = _x0;
     for (size_t k = 0; k < _dx.size(); ++k)
     {
@@ -615,8 +617,9 @@ class PWLU
     for (size_t k = 1; k < HX.size(); ++k)
     {
       res._dx.push_back(HX[k] - HX[k - 1]);
-      res._dy.push_back(HX[k] > HX[k - 1] ? (HY[k] - HY[k - 1]) / (HX[k] - HX[k - 1])
-                                          : _dy[k - 1]);
+      res._dy.push_back(HX[k] > HX[k - 1]
+                            ? (HY[k] - HY[k - 1]) / (HX[k] - HX[k - 1])
+                            : _dy[k - 1]);
     }
     if (res._dx.empty())
     {
@@ -650,8 +653,10 @@ class PWLU
       std::vector<double> t(1, 0.);
       if (_dy[k] != 0.)
       {
-        auto const lo = std::upper_bound(bk.cbegin(), bk.cend(), std::min(ya, yb));
-        auto const up = std::lower_bound(bk.cbegin(), bk.cend(), std::max(ya, yb));
+        auto const lo =
+            std::upper_bound(bk.cbegin(), bk.cend(), std::min(ya, yb));
+        auto const up =
+            std::lower_bound(bk.cbegin(), bk.cend(), std::max(ya, yb));
         for (auto it = lo; it != up; ++it) t.push_back((*it - ya) / _dy[k]);
         std::sort(t.begin(), t.end());
       }
@@ -904,14 +909,16 @@ class PWLU
     // within the tolerances times the number of segments
     if (idx1 != _dx.end())
     {
-      double rem    = 0.;
-      size_t nrem   = 0;
+      double rem  = 0.;
+      size_t nrem = 0;
       for (auto it = idx1; it != _dx.end(); ++it, ++nrem) rem += *it;
-      double const tol = static_cast<double>(_dx.size() + var._dx.size()) *
-                         (options.BKPTATOL + options.BKPTRTOL * std::fabs(xU() - _x0));
+      double const tol =
+          static_cast<double>(_dx.size() + var._dx.size()) *
+          (options.BKPTATOL + options.BKPTRTOL * std::fabs(xU() - _x0));
 #ifdef MC__PWLU_CHECK
       std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << "  " << nrem
-                << " segment(s) left, of length " << rem << " (tolerance " << tol << ")" << std::endl;
+                << " segment(s) left, of length " << rem << " (tolerance "
+                << tol << ")" << std::endl;
 #endif
       if (nrem > 1 && rem > tol) throw Exceptions(Exceptions::RANGE);
       double const dy2 = *(--idy2);
@@ -974,14 +981,16 @@ class PWLU
     // within the tolerances times the number of segments
     if (idx1 != _dx.end())
     {
-      double rem    = 0.;
-      size_t nrem   = 0;
+      double rem  = 0.;
+      size_t nrem = 0;
       for (auto it = idx1; it != _dx.end(); ++it, ++nrem) rem += *it;
-      double const tol = static_cast<double>(_dx.size() + var._dx.size()) *
-                         (options.BKPTATOL + options.BKPTRTOL * std::fabs(xU() - _x0));
+      double const tol =
+          static_cast<double>(_dx.size() + var._dx.size()) *
+          (options.BKPTATOL + options.BKPTRTOL * std::fabs(xU() - _x0));
 #ifdef MC__PWLU_CHECK
       std::cout << " xU = " << xU() << "  var.xU = " << var.xU() << "  " << nrem
-                << " segment(s) left, of length " << rem << " (tolerance " << tol << ")" << std::endl;
+                << " segment(s) left, of length " << rem << " (tolerance "
+                << tol << ")" << std::endl;
 #endif
       if (nrem > 1 && rem > tol) throw Exceptions(Exceptions::RANGE);
       double const dy2 = *(--idy2);
@@ -1998,13 +2007,12 @@ PWLU::_reduce_heap(bool const isUnder, size_t const nseg)
     nxtInd[i] = i + 1;
   }
 
-  auto& aMin =
-      areaLoss[0];  // bind the reference to the top of the heap,
-                    // heappop(areaLoss,hind) in python std::cout << "aMin " <<
-                    // aMin.first << " at " << aMin.second << std::endl;
-                    // std::cout << "areaLoss len" << areaLoss.size() <<
-                    // std::endl; std::cout << "aMin1 " << areaLoss[1].first <<
-                    // " at " << areaLoss[1].second << std::endl;
+  auto& aMin = areaLoss[0];  // bind the reference to the top of the heap,
+      // heappop(areaLoss,hind) in python std::cout << "aMin " <<
+      // aMin.first << " at " << aMin.second << std::endl;
+      // std::cout << "areaLoss len" << areaLoss.size() <<
+      // std::endl; std::cout << "aMin1 " << areaLoss[1].first <<
+      // " at " << areaLoss[1].second << std::endl;
   // unsigned int ctr = areaLoss.size();
 
   // if (isUnder){

@@ -115,8 +115,7 @@ class FFMAP
   // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar,
-       FFEXTERN<T, MAP> const& parent)
+  _set(size_t const nVar, FFVar const* pVar, FFEXTERN<T, MAP> const& parent)
   {
     this->owndata = false;
     this->_join(parent);
@@ -165,8 +164,7 @@ class FFMAP
   }
 
   FFVar**
-  operator()(size_t const nVar, FFVar const* pVar, MAP* pMap,
-             int policy = COPY)
+  operator()(size_t const nVar, FFVar const* pVar, MAP* pMap, int policy = COPY)
   {
     if (!pMap || nVar != pMap->nvar())
       throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
@@ -177,8 +175,8 @@ class FFMAP
   }
 
   FFVar&
-  operator()(size_t const idep, size_t const nVar, FFVar const* pVar,
-             MAP* pMap, int policy = COPY)
+  operator()(size_t const idep, size_t const nVar, FFVar const* pVar, MAP* pMap,
+             int policy = COPY)
   {
     if (!pMap || idep >= pMap->nout())
       throw std::runtime_error("FFMAP: no output " + std::to_string(idep) +
@@ -239,61 +237,61 @@ class FFMAP
   feval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
   {
-    if (mc::same_type( idU, typeid(FFVar) ))
+    if (mc::same_type(idU, typeid(FFVar)))
       return eval(nRes, static_cast<FFVar*>(vRes), nVar,
                   static_cast<FFVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FADType<FFVar>) ))
+    else if (mc::same_type(idU, typeid(FADType<FFVar>)))
       return eval(nRes, static_cast<FADType<FFVar>*>(vRes), nVar,
                   static_cast<FADType<FFVar> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFDep) ))
+    else if (mc::same_type(idU, typeid(FFDep)))
       return eval(nRes, static_cast<FFDep*>(vRes), nVar,
                   static_cast<FFDep const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFInv) ))
+    else if (mc::same_type(idU, typeid(FFInv)))
       return eval(nRes, static_cast<FFInv*>(vRes), nVar,
                   static_cast<FFInv const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(double) ))
+    else if (mc::same_type(idU, typeid(double)))
       return eval(nRes, static_cast<double*>(vRes), nVar,
                   static_cast<double const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FADType<double>) ))
+    else if (mc::same_type(idU, typeid(FADType<double>)))
       return eval(nRes, static_cast<FADType<double>*>(vRes), nVar,
                   static_cast<FADType<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(BADType<double>) ))
+    else if (mc::same_type(idU, typeid(BADType<double>)))
       return evalbad(nRes, static_cast<BADType<double>*>(vRes), nVar,
                      static_cast<BADType<double> const*>(vVar));
-    else if (mc::same_type( idU, typeid(T) ))
+    else if (mc::same_type(idU, typeid(T)))
       return eval(nRes, static_cast<T*>(vRes), nVar,
                   static_cast<T const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(Specbnd<T>) ))
+    else if (mc::same_type(idU, typeid(Specbnd<T>)))
       return eval(nRes, static_cast<Specbnd<T>*>(vRes), nVar,
                   static_cast<Specbnd<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SCVar<T>) ))
+    else if (mc::same_type(idU, typeid(SCVar<T>)))
       return eval(nRes, static_cast<SCVar<T>*>(vRes), nVar,
                   static_cast<SCVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(McCormick<T>) ))
+    else if (mc::same_type(idU, typeid(McCormick<T>)))
       return eval(nRes, static_cast<McCormick<T>*>(vRes), nVar,
                   static_cast<McCormick<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWCU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
       return eval(nRes, static_cast<SupVar<PWCU>*>(vRes), nVar,
                   static_cast<SupVar<PWCU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWLU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
       return eval(nRes, static_cast<SupVar<PWLU>*>(vRes), nVar,
                   static_cast<SupVar<PWLU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(PolVar<T>) ))
+    else if (mc::same_type(idU, typeid(PolVar<T>)))
       return eval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
                   static_cast<PolVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<double>) ))
+    else if (mc::same_type(idU, typeid(OCVar<double>)))
       return eval(nRes, static_cast<OCVar<double>*>(vRes), nVar,
                   static_cast<OCVar<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FADType<double>>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
       return eval(nRes, static_cast<OCVar<FADType<double>>*>(vRes), nVar,
                   static_cast<OCVar<FADType<double>> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FFDep>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
       return eval(nRes, static_cast<OCVar<FFDep>*>(vRes), nVar,
                   static_cast<OCVar<FFDep> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SLiftVar) ))
+    else if (mc::same_type(idU, typeid(SLiftVar)))
       return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
                   static_cast<SLiftVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFExpr) ))
+    else if (mc::same_type(idU, typeid(FFExpr)))
       return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
                   static_cast<FFExpr const*>(vVar), mVar);
 
@@ -306,8 +304,9 @@ class FFMAP
   //! node whose partial derivatives are the Jacobian of the map, computed in
   //! double precision by its member grad, in place of a tape of every
   //! operation within the map
-  void evalbad(size_t const nRes, BADType<double>* vRes, size_t const nVar,
-               BADType<double> const* vVar) const
+  void
+  evalbad(size_t const nRes, BADType<double>* vRes, size_t const nVar,
+          BADType<double> const* vVar) const
   {
 #ifdef MC__FFMAP_CHECK
     assert(_ptrObj && nRes == _ptrObj->nout() && nVar == _ptrObj->nvar());
@@ -349,9 +348,9 @@ class FFMAP
   reval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void* vVar) const
   {
-    if (mc::same_type( idU, typeid(T) ))
+    if (mc::same_type(idU, typeid(T)))
       return reval(nRes, static_cast<T*>(vRes), nVar, static_cast<T*>(vVar));
-    else if (mc::same_type( idU, typeid(PolVar<T>) ))
+    else if (mc::same_type(idU, typeid(PolVar<T>)))
       return reval(nRes, static_cast<PolVar<T>*>(vRes), nVar,
                    static_cast<PolVar<T>*>(vVar));
 
@@ -374,7 +373,8 @@ class FFMAP
   // adjoint_pays, and taken to be so where it has not
   template <typename M>
   static auto
-  _tangent_pays(M const* pMap, unsigned const nSweep, int) -> decltype(bool(pMap->tangent_pays(nSweep)))
+  _tangent_pays(M const* pMap, unsigned const nSweep,
+                int) -> decltype(bool(pMap->tangent_pays(nSweep)))
   {
     return pMap->tangent_pays(nSweep);
   }
@@ -386,7 +386,8 @@ class FFMAP
   }
   template <typename M>
   static auto
-  _adjoint_pays(M const* pMap, unsigned const nSweep, int) -> decltype(bool(pMap->adjoint_pays(nSweep)))
+  _adjoint_pays(M const* pMap, unsigned const nSweep,
+                int) -> decltype(bool(pMap->adjoint_pays(nSweep)))
   {
     return pMap->adjoint_pays(nSweep);
   }
@@ -405,7 +406,8 @@ class FFMAP
   bool
   has_tangent(unsigned const nSweep) const
   {
-    return _ptrObj && _ptrObj->options.TANGENT && _tangent_pays(_ptrObj, nSweep, 0);
+    return _ptrObj && _ptrObj->options.TANGENT &&
+           _tangent_pays(_ptrObj, nSweep, 0);
   }
   void tangent(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
                FFVar const* vVar, FFVar const* const* vTan,
@@ -419,7 +421,8 @@ class FFMAP
   bool
   has_adjoint(unsigned const nSweep) const
   {
-    return _ptrObj && _ptrObj->options.ADJOINT && _adjoint_pays(_ptrObj, nSweep, 0);
+    return _ptrObj && _ptrObj->options.ADJOINT &&
+           _adjoint_pays(_ptrObj, nSweep, 0);
   }
   void adjoint(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
                FFVar const* vVar, FFVar const* const* vResAdj,
@@ -479,20 +482,20 @@ class FFGradMAP
     // afterwards -- see mc::FFEXTERN::_attach
     this->owndata = false;
     this->_attach(this->_dag_of(nVar, pVar), pMap, policy);
-    FFVar** ppRes =
-        this->insert_external_operation(*this, nVar * _ptrObj->nout(), nVar, pVar);
+    FFVar** ppRes = this->insert_external_operation(
+        *this, nVar * _ptrObj->nout(), nVar, pVar);
     return ppRes;
   }
 
   // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar,
-       FFEXTERN<T, MAP> const& parent)
+  _set(size_t const nVar, FFVar const* pVar, FFEXTERN<T, MAP> const& parent)
   {
     this->owndata = false;
     this->_join(parent);
-    return this->insert_external_operation(*this, nVar * _ptrObj->nout(), nVar, pVar);
+    return this->insert_external_operation(*this, nVar * _ptrObj->nout(), nVar,
+                                           pVar);
   }
 
  public:
@@ -532,8 +535,7 @@ class FFGradMAP
   }
 
   FFVar**
-  operator()(size_t const nVar, FFVar const* pVar, MAP* pMap,
-             int policy = COPY)
+  operator()(size_t const nVar, FFVar const* pVar, MAP* pMap, int policy = COPY)
   {
     if (!pMap || nVar != pMap->nvar())
       throw std::runtime_error("FFMAP: " + std::to_string(nVar) +
@@ -544,8 +546,8 @@ class FFGradMAP
   }
 
   FFVar&
-  operator()(size_t const idep, size_t const nVar, FFVar const* pVar,
-             MAP* pMap, int policy = COPY)
+  operator()(size_t const idep, size_t const nVar, FFVar const* pVar, MAP* pMap,
+             int policy = COPY)
   {
     if (!pMap || idep >= pMap->nout() * pMap->nvar())
       throw std::runtime_error("FFMAP: no derivative " + std::to_string(idep) +
@@ -567,49 +569,49 @@ class FFGradMAP
   feval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
   {
-    if (mc::same_type( idU, typeid(FFVar) ))
+    if (mc::same_type(idU, typeid(FFVar)))
       return eval(nRes, static_cast<FFVar*>(vRes), nVar,
                   static_cast<FFVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFDep) ))
+    else if (mc::same_type(idU, typeid(FFDep)))
       return eval(nRes, static_cast<FFDep*>(vRes), nVar,
                   static_cast<FFDep const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFInv) ))
+    else if (mc::same_type(idU, typeid(FFInv)))
       return eval(nRes, static_cast<FFInv*>(vRes), nVar,
                   static_cast<FFInv const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(double) ))
+    else if (mc::same_type(idU, typeid(double)))
       return eval(nRes, static_cast<double*>(vRes), nVar,
                   static_cast<double const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(T) ))
+    else if (mc::same_type(idU, typeid(T)))
       return eval(nRes, static_cast<T*>(vRes), nVar,
                   static_cast<T const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(Specbnd<T>) ))
+    else if (mc::same_type(idU, typeid(Specbnd<T>)))
       return eval(nRes, static_cast<Specbnd<T>*>(vRes), nVar,
                   static_cast<Specbnd<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SCVar<T>) ))
+    else if (mc::same_type(idU, typeid(SCVar<T>)))
       return eval(nRes, static_cast<SCVar<T>*>(vRes), nVar,
                   static_cast<SCVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(McCormick<T>) ))
+    else if (mc::same_type(idU, typeid(McCormick<T>)))
       return eval(nRes, static_cast<McCormick<T>*>(vRes), nVar,
                   static_cast<McCormick<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWCU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
       return eval(nRes, static_cast<SupVar<PWCU>*>(vRes), nVar,
                   static_cast<SupVar<PWCU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWLU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
       return eval(nRes, static_cast<SupVar<PWLU>*>(vRes), nVar,
                   static_cast<SupVar<PWLU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<double>) ))
+    else if (mc::same_type(idU, typeid(OCVar<double>)))
       return eval(nRes, static_cast<OCVar<double>*>(vRes), nVar,
                   static_cast<OCVar<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FADType<double>>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
       return eval(nRes, static_cast<OCVar<FADType<double>>*>(vRes), nVar,
                   static_cast<OCVar<FADType<double>> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FFDep>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
       return eval(nRes, static_cast<OCVar<FFDep>*>(vRes), nVar,
                   static_cast<OCVar<FFDep> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SLiftVar) ))
+    else if (mc::same_type(idU, typeid(SLiftVar)))
       return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
                   static_cast<SLiftVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFExpr) ))
+    else if (mc::same_type(idU, typeid(FFExpr)))
       return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
                   static_cast<FFExpr const*>(vVar), mVar);
 
@@ -711,8 +713,7 @@ class FFTanMAP
   // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar,
-       FFEXTERN<T, MAP> const& parent)
+  _set(size_t const nVar, FFVar const* pVar, FFEXTERN<T, MAP> const& parent)
   {
     this->owndata = false;
     this->_join(parent);
@@ -765,49 +766,49 @@ class FFTanMAP
   feval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
   {
-    if (mc::same_type( idU, typeid(FFVar) ))
+    if (mc::same_type(idU, typeid(FFVar)))
       return eval(nRes, static_cast<FFVar*>(vRes), nVar,
                   static_cast<FFVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFDep) ))
+    else if (mc::same_type(idU, typeid(FFDep)))
       return eval(nRes, static_cast<FFDep*>(vRes), nVar,
                   static_cast<FFDep const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFInv) ))
+    else if (mc::same_type(idU, typeid(FFInv)))
       return eval(nRes, static_cast<FFInv*>(vRes), nVar,
                   static_cast<FFInv const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(double) ))
+    else if (mc::same_type(idU, typeid(double)))
       return eval(nRes, static_cast<double*>(vRes), nVar,
                   static_cast<double const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(T) ))
+    else if (mc::same_type(idU, typeid(T)))
       return eval(nRes, static_cast<T*>(vRes), nVar,
                   static_cast<T const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(Specbnd<T>) ))
+    else if (mc::same_type(idU, typeid(Specbnd<T>)))
       return eval(nRes, static_cast<Specbnd<T>*>(vRes), nVar,
                   static_cast<Specbnd<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SCVar<T>) ))
+    else if (mc::same_type(idU, typeid(SCVar<T>)))
       return eval(nRes, static_cast<SCVar<T>*>(vRes), nVar,
                   static_cast<SCVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(McCormick<T>) ))
+    else if (mc::same_type(idU, typeid(McCormick<T>)))
       return eval(nRes, static_cast<McCormick<T>*>(vRes), nVar,
                   static_cast<McCormick<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWCU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
       return eval(nRes, static_cast<SupVar<PWCU>*>(vRes), nVar,
                   static_cast<SupVar<PWCU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWLU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
       return eval(nRes, static_cast<SupVar<PWLU>*>(vRes), nVar,
                   static_cast<SupVar<PWLU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<double>) ))
+    else if (mc::same_type(idU, typeid(OCVar<double>)))
       return eval(nRes, static_cast<OCVar<double>*>(vRes), nVar,
                   static_cast<OCVar<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FADType<double>>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
       return eval(nRes, static_cast<OCVar<FADType<double>>*>(vRes), nVar,
                   static_cast<OCVar<FADType<double>> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FFDep>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
       return eval(nRes, static_cast<OCVar<FFDep>*>(vRes), nVar,
                   static_cast<OCVar<FFDep> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SLiftVar) ))
+    else if (mc::same_type(idU, typeid(SLiftVar)))
       return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
                   static_cast<SLiftVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFExpr) ))
+    else if (mc::same_type(idU, typeid(FFExpr)))
       return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
                   static_cast<FFExpr const*>(vVar), mVar);
 
@@ -865,8 +866,8 @@ class FFTanMAP
 template <typename T, typename MAP>
 template <typename U>
 inline void
-FFTanMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* vVar,
-                  unsigned const* mVar) const
+FFTanMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar,
+                       U const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFTanMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
@@ -881,7 +882,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* v
 template <typename T, typename MAP>
 inline void
 FFTanMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
-                  FFDep const* vVar, unsigned const* mVar) const
+                       FFDep const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
@@ -896,7 +897,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFTanMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
-                  FFInv const* vVar, unsigned const* mVar) const
+                       FFInv const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
@@ -911,7 +912,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFTanMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
-                  FFVar const* vVar, unsigned const* mVar) const
+                       FFVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
@@ -924,7 +925,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFTanMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
-                  SLiftVar const* vVar, unsigned const* mVar) const
+                       SLiftVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nout() && nVar == 2 * _ptrObj->nvar());
@@ -936,7 +937,7 @@ FFTanMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFTanMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
-                  FFExpr const* vVar, unsigned const* mVar) const
+                       FFExpr const* vVar, unsigned const* mVar) const
 {
   switch (FFExpr::options.LANG)
   {
@@ -1002,8 +1003,7 @@ class FFAdjMAP
   // set the operation in DAG on the map of another operation, whose home
   // it shares
   FFVar**
-  _set(size_t const nVar, FFVar const* pVar,
-       FFEXTERN<T, MAP> const& parent)
+  _set(size_t const nVar, FFVar const* pVar, FFEXTERN<T, MAP> const& parent)
   {
     this->owndata = false;
     this->_join(parent);
@@ -1057,49 +1057,49 @@ class FFAdjMAP
   feval(std::type_info const& idU, unsigned const nRes, void* vRes,
         unsigned const nVar, void const* vVar, unsigned const* mVar) const
   {
-    if (mc::same_type( idU, typeid(FFVar) ))
+    if (mc::same_type(idU, typeid(FFVar)))
       return eval(nRes, static_cast<FFVar*>(vRes), nVar,
                   static_cast<FFVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFDep) ))
+    else if (mc::same_type(idU, typeid(FFDep)))
       return eval(nRes, static_cast<FFDep*>(vRes), nVar,
                   static_cast<FFDep const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFInv) ))
+    else if (mc::same_type(idU, typeid(FFInv)))
       return eval(nRes, static_cast<FFInv*>(vRes), nVar,
                   static_cast<FFInv const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(double) ))
+    else if (mc::same_type(idU, typeid(double)))
       return eval(nRes, static_cast<double*>(vRes), nVar,
                   static_cast<double const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(T) ))
+    else if (mc::same_type(idU, typeid(T)))
       return eval(nRes, static_cast<T*>(vRes), nVar,
                   static_cast<T const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(Specbnd<T>) ))
+    else if (mc::same_type(idU, typeid(Specbnd<T>)))
       return eval(nRes, static_cast<Specbnd<T>*>(vRes), nVar,
                   static_cast<Specbnd<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SCVar<T>) ))
+    else if (mc::same_type(idU, typeid(SCVar<T>)))
       return eval(nRes, static_cast<SCVar<T>*>(vRes), nVar,
                   static_cast<SCVar<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(McCormick<T>) ))
+    else if (mc::same_type(idU, typeid(McCormick<T>)))
       return eval(nRes, static_cast<McCormick<T>*>(vRes), nVar,
                   static_cast<McCormick<T> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWCU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWCU>)))
       return eval(nRes, static_cast<SupVar<PWCU>*>(vRes), nVar,
                   static_cast<SupVar<PWCU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SupVar<PWLU>) ))
+    else if (mc::same_type(idU, typeid(SupVar<PWLU>)))
       return eval(nRes, static_cast<SupVar<PWLU>*>(vRes), nVar,
                   static_cast<SupVar<PWLU> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<double>) ))
+    else if (mc::same_type(idU, typeid(OCVar<double>)))
       return eval(nRes, static_cast<OCVar<double>*>(vRes), nVar,
                   static_cast<OCVar<double> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FADType<double>>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FADType<double>>)))
       return eval(nRes, static_cast<OCVar<FADType<double>>*>(vRes), nVar,
                   static_cast<OCVar<FADType<double>> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(OCVar<FFDep>) ))
+    else if (mc::same_type(idU, typeid(OCVar<FFDep>)))
       return eval(nRes, static_cast<OCVar<FFDep>*>(vRes), nVar,
                   static_cast<OCVar<FFDep> const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(SLiftVar) ))
+    else if (mc::same_type(idU, typeid(SLiftVar)))
       return eval(nRes, static_cast<SLiftVar*>(vRes), nVar,
                   static_cast<SLiftVar const*>(vVar), mVar);
-    else if (mc::same_type( idU, typeid(FFExpr) ))
+    else if (mc::same_type(idU, typeid(FFExpr)))
       return eval(nRes, static_cast<FFExpr*>(vRes), nVar,
                   static_cast<FFExpr const*>(vVar), mVar);
 
@@ -1157,8 +1157,8 @@ class FFAdjMAP
 template <typename T, typename MAP>
 template <typename U>
 inline void
-FFAdjMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* vVar,
-                  unsigned const* mVar) const
+FFAdjMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar,
+                       U const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFAdjMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
@@ -1174,7 +1174,7 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* v
 template <typename T, typename MAP>
 inline void
 FFAdjMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
-                  FFDep const* vVar, unsigned const* mVar) const
+                       FFDep const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nvar() &&
@@ -1190,7 +1190,7 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFAdjMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
-                  FFInv const* vVar, unsigned const* mVar) const
+                       FFInv const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nvar() &&
@@ -1206,7 +1206,7 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFAdjMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
-                  FFVar const* vVar, unsigned const* mVar) const
+                       FFVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nvar() &&
@@ -1220,7 +1220,7 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFAdjMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
-                  SLiftVar const* vVar, unsigned const* mVar) const
+                       SLiftVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_CHECK
   assert(_ptrObj && nRes == _ptrObj->nvar() &&
@@ -1233,7 +1233,7 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFAdjMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
-                  FFExpr const* vVar, unsigned const* mVar) const
+                       FFExpr const* vVar, unsigned const* mVar) const
 {
   switch (FFExpr::options.LANG)
   {
@@ -1253,9 +1253,9 @@ FFAdjMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
 
 template <typename T, typename MAP>
 inline void
-FFMAP<T, MAP>::tangent(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
-                  FFVar const* vVar, FFVar const* const* vTan,
-                  FFVar* vResTan) const
+FFMAP<T, MAP>::tangent(unsigned const nRes, FFVar const* vRes,
+                       unsigned const nVar, FFVar const* vVar,
+                       FFVar const* const* vTan, FFVar* vResTan) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::tangent\n";
@@ -1278,9 +1278,9 @@ FFMAP<T, MAP>::tangent(unsigned const nRes, FFVar const* vRes, unsigned const nV
 
 template <typename T, typename MAP>
 inline void
-FFMAP<T, MAP>::adjoint(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
-                  FFVar const* vVar, FFVar const* const* vResAdj,
-                  FFVar* vVarAdj) const
+FFMAP<T, MAP>::adjoint(unsigned const nRes, FFVar const* vRes,
+                       unsigned const nVar, FFVar const* vVar,
+                       FFVar const* const* vResAdj, FFVar* vVarAdj) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::adjoint\n";
@@ -1304,7 +1304,7 @@ FFMAP<T, MAP>::adjoint(unsigned const nRes, FFVar const* vRes, unsigned const nV
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
-               FFDep const* vVar, unsigned const* mVar) const
+                    FFDep const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: FFDep\n";
@@ -1322,7 +1322,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
-               FFInv const* vVar, unsigned const* mVar) const
+                    FFInv const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: FFInv\n";
@@ -1340,7 +1340,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFGradMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
-                   FFDep const* vVar, unsigned const* mVar) const
+                        FFDep const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFGradMAP::eval: FFDep\n";
@@ -1359,7 +1359,7 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFDep* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFGradMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
-                   FFInv const* vVar, unsigned const* mVar) const
+                        FFInv const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFGradMAP::eval: FFInv\n";
@@ -1378,7 +1378,7 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFInv* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
-               FFVar const* vVar, unsigned const* mVar) const
+                    FFVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: FFVar\n";
@@ -1396,7 +1396,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFGradMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
-                   FFVar const* vVar, unsigned const* mVar) const
+                        FFVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFGradMAP::eval: FFVar\n";
@@ -1415,8 +1415,8 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 template <typename U>
 inline void
-FFMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* vVar,
-               unsigned const* mVar) const
+FFMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar,
+                    U const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
@@ -1431,8 +1431,8 @@ FFMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* vVar
 template <typename T, typename MAP>
 template <typename U>
 inline void
-FFGradMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* vVar,
-                   unsigned const* mVar) const
+FFGradMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar,
+                        U const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFGradMAP::eval: " << typeid(vRes[0]).name() << " (generic)\n";
@@ -1448,7 +1448,7 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, U* vRes, size_t const nVar, U const* 
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, FADType<FFVar>* vRes, size_t const nVar,
-               FADType<FFVar> const* vVar, unsigned const* mVar) const
+                    FADType<FFVar> const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: FADType<FFVar>\n";
@@ -1463,8 +1463,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FADType<FFVar>* vRes, size_t const nVar,
       this->_reinsert(*this, nRes, nVar, vVarVal.data());
 
   FFGradMAP<T, MAP> ResDer;
-  FFVar const* const* vResDer =
-      ResDer._set(nVar, vVarVal.data(), *this);
+  FFVar const* const* vResDer = ResDer._set(nVar, vVarVal.data(), *this);
 
   for (unsigned k = 0; k < nRes; ++k)
   {
@@ -1485,8 +1484,8 @@ FFMAP<T, MAP>::eval(size_t const nRes, FADType<FFVar>* vRes, size_t const nVar,
 
 template <typename T, typename MAP>
 inline void
-FFMAP<T, MAP>::deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar,
-                FFVar const* vVar, FFVar** vDer) const
+FFMAP<T, MAP>::deriv(unsigned const nRes, FFVar const* vRes,
+                     unsigned const nVar, FFVar const* vVar, FFVar** vDer) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::deriv\n";
@@ -1506,7 +1505,7 @@ FFMAP<T, MAP>::deriv(unsigned const nRes, FFVar const* vRes, unsigned const nVar
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
-               SLiftVar const* vVar, unsigned const* mVar) const
+                    SLiftVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: SLiftVar\n";
@@ -1521,7 +1520,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFGradMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
-                   SLiftVar const* vVar, unsigned const* mVar) const
+                        SLiftVar const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFGradMAP::eval: SLiftVar\n";
@@ -1537,7 +1536,7 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, SLiftVar* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
-               FFExpr const* vVar, unsigned const* mVar) const
+                    FFExpr const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: FFExpr\n";
@@ -1562,7 +1561,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFGradMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
-                   FFExpr const* vVar, unsigned const* mVar) const
+                        FFExpr const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFGradMAP::eval: FFExpr\n";
@@ -1587,7 +1586,7 @@ FFGradMAP<T, MAP>::eval(size_t const nRes, FFExpr* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline void
 FFMAP<T, MAP>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
-               PolVar<T> const* vVar, unsigned const* mVar) const
+                    PolVar<T> const* vVar, unsigned const* mVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::eval: PolVar\n";
@@ -1600,7 +1599,8 @@ FFMAP<T, MAP>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
   size_t i = 0;
   while (i < nVar && !vVar[i].image()) ++i;
   if (i == nVar)
-    throw std::runtime_error("FFMAP::eval ** No operand in a polyhedral image\n");
+    throw std::runtime_error(
+        "FFMAP::eval ** No operand in a polyhedral image\n");
   PolImg<T>* img = vVar[i].image();
   FFBase* dag    = vVar[i].var().dag();
 #ifdef MC__FFMAP_CHECK
@@ -1618,7 +1618,7 @@ FFMAP<T, MAP>::eval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
 template <typename T, typename MAP>
 inline bool
 FFMAP<T, MAP>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
-                PolVar<T>* vVar) const
+                     PolVar<T>* vVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::reval: PolVar\n";
@@ -1640,7 +1640,8 @@ FFMAP<T, MAP>::reval(size_t const nRes, PolVar<T>* vRes, size_t const nVar,
 
 template <typename T, typename MAP>
 inline bool
-FFMAP<T, MAP>::reval(size_t const nRes, T* vRes, size_t const nVar, T* vVar) const
+FFMAP<T, MAP>::reval(size_t const nRes, T* vRes, size_t const nVar,
+                     T* vVar) const
 {
 #ifdef MC__FFMAP_TRACE
   std::cout << "FFMAP::reval: T\n";

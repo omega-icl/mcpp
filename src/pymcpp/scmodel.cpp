@@ -299,9 +299,9 @@ Number of variables participating in this variable (int).
           R"doc(
 Number of nonzero monomial terms in the polynomial part (int).
 )doc")
-      .def_property_readonly(
-          "coefmon", py::overload_cast<>(&SCV::coefmon, py::const_),
-          R"doc(
+      .def_property_readonly("coefmon",
+                             py::overload_cast<>(&SCV::coefmon, py::const_),
+                             R"doc(
 Monomial-coefficient map of the polynomial part: dict mapping ``SMon``
 monomials to float coefficients. With the default option
 ``BASIS = CHEB``, an entry (k, e) in a monomial denotes the Chebyshev
@@ -771,7 +771,6 @@ Number of digits used when printing Chebyshev model coefficients
 (int). Default is 7.
 )doc");
 
-
   py::enum_<SCM::Options::MONBASIS>(pySCModelOptions, "MONBASIS")
       .value("MONOM", SCM::Options::MONBASIS::MONOM, "Monomial basis")
       .value("CHEB", SCM::Options::MONBASIS::CHEB, "Chebyshev basis")
@@ -817,5 +816,6 @@ Carries an error code (``ierr``) and a description (``what``); see the
 
   pySCModelExceptions.def(py::init<SCM::Exceptions::TYPE>())
       .def("ierr", &SCM::Exceptions::ierr, "Return the error code (int).")
-      .def("what", &SCM::Exceptions::what, "Return the error description (str).");
+      .def("what", &SCM::Exceptions::what,
+           "Return the error description (str).");
 }

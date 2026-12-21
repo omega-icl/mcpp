@@ -64,7 +64,8 @@ sym(size_t const n, double const shift = 0.)
 {
   std::vector<double> z(n * (n + 1) / 2);
   for (size_t i = 0; i < n; ++i)
-    for (size_t j = i; j < n; ++j) z[mc::SymMat::pos(n, i, j)] = U(gen) + (i == j ? shift * (i + 1) : 0.);
+    for (size_t j = i; j < n; ++j)
+      z[mc::SymMat::pos(n, i, j)] = U(gen) + (i == j ? shift * (i + 1) : 0.);
   return z;
 }
 
@@ -92,11 +93,12 @@ static double
 power(std::vector<double> const& z, size_t const n, bool const max)
 {
   std::vector<double> A = full(z, n), x(n, 1.), y(n);
-  double nrm = 0.;
+  double nrm            = 0.;
   for (double const& a : A) nrm += std::fabs(a);
   for (size_t i = 0; i < n; ++i)
     for (size_t j = 0; j < n; ++j)
-      A[i * n + j] = (max ? A[i * n + j] : -A[i * n + j]) + (i == j ? nrm : 0.);  // positive definite
+      A[i * n + j] = (max ? A[i * n + j] : -A[i * n + j]) +
+                     (i == j ? nrm : 0.);  // positive definite
   for (size_t k = 0; k < n; ++k) x[k] += 0.1 * k;
   double lam = 0.;
   for (int it = 0; it < 200000; ++it)
@@ -108,7 +110,7 @@ power(std::vector<double> const& z, size_t const n, bool const max)
       for (size_t j = 0; j < n; ++j) y[i] += A[i * n + j] * x[j];
       s += y[i] * y[i];
     }
-    s = std::sqrt(s);
+    s        = std::sqrt(s);
     double l = 0.;
     for (size_t i = 0; i < n; ++i)
     {
@@ -126,7 +128,7 @@ static void
 checks(bool const MAX)
 {
   std::string const name = MAX ? "EigMax" : "EigMin";
-  auto value = [MAX](std::vector<double> const& z, size_t const n)
+  auto value             = [MAX](std::vector<double> const& z, size_t const n)
   {
     std::vector<double> w;
     mc::SymMat::eig(n, full(z, n), w);
@@ -156,21 +158,27 @@ checks(bool const MAX)
       mc::FFGraph DAG;
       std::vector<mc::FFVar> A = DAG.add_vars(m);
       FFOP<I> Op;
-      mc::FFVar L = Op(A);
+      mc::FFVar L           = Op(A);
       std::vector<double> z = sym(n), y(1);
       DAG.eval({L}, y, A, z);
       err = std::max(err, std::fabs(y[0] - power(z, n, MAX)));
       if (n == 2)
       {
-        double const t = 0.5 * (z[0] + z[2]), d = std::sqrt(0.25 * (z[0] - z[2]) * (z[0] - z[2]) + z[1] * z[1]);
-        err = std::max(err, std::fabs(y[0] - (MAX ? t + d : t - d)));
+        double const t = 0.5 * (z[0] + z[2]),
+                     d = std::sqrt(0.25 * (z[0] - z[2]) * (z[0] - z[2]) +
+                                   z[1] * z[1]);
+        err            = std::max(err, std::fabs(y[0] - (MAX ? t + d : t - d)));
       }
       std::vector<mc::FFVar> Al(m);
       for (size_t i = 0; i < n; ++i)
-        for (size_t j = 0; j <= i; ++j) Al[mc::SymMat::pos_lower(i, j)] = A[mc::SymMat::pos(n, j, i)];
+        for (size_t j = 0; j <= i; ++j)
+          Al[mc::SymMat::pos_lower(i, j)] = A[mc::SymMat::pos(n, j, i)];
       lower = lower && Op(Al, Op.LOWER) == L;
     }
-    check(name + ": against the power method (and the closed form for 2x2), n = 1..6", err < 1e-9);
+    check(name +
+              ": against the power method (and the closed form for 2x2), n = "
+              "1..6",
+          err < 1e-9);
     check(name + ": lower layout, the same operation", lower);
   }
 
@@ -199,7 +207,8 @@ checks(bool const MAX)
           lo             = std::min(lo, f);
           hi             = std::max(hi, f);
         }
-        encl = encl && mc::Op<I>::l(yc) <= lo + 1e-10 && hi <= mc::Op<I>::u(yc) + 1e-10 &&
+        encl = encl && mc::Op<I>::l(yc) <= lo + 1e-10 &&
+               hi <= mc::Op<I>::u(yc) + 1e-10 &&
                mc::Op<I>::l(yn) <= lo + 1e-10 && hi <= mc::Op<I>::u(yn) + 1e-10;
         // the far end -- the maximum of the convex largest eigenvalue, the minimum of the concave smallest
         // one -- is at a vertex, and Hertz's bound is exact
@@ -209,37 +218,50 @@ checks(bool const MAX)
           std::vector<double> v(m);
           for (uint64_t s = 0; s < (uint64_t(1) << m); ++s)
           {
-            for (size_t k = 0; k < m; ++k) v[k] = (s >> k & 1) ? mc::Op<I>::u(B[k]) : mc::Op<I>::l(B[k]);
+            for (size_t k = 0; k < m; ++k)
+              v[k] = (s >> k & 1) ? mc::Op<I>::u(B[k]) : mc::Op<I>::l(B[k]);
             far = MAX ? std::max(far, value(v, n)) : std::min(far, value(v, n));
           }
-          exact = exact && std::fabs((MAX ? mc::Op<I>::u(yc) : mc::Op<I>::l(yc)) - far) < 1e-10;
+          exact = exact &&
+                  std::fabs((MAX ? mc::Op<I>::u(yc) : mc::Op<I>::l(yc)) - far) <
+                      1e-10;
         }
         wc += mc::Op<I>::diam(yc);
         wn += mc::Op<I>::diam(yn);
         ws += hi - lo;
       }
-      std::cout << "  n = " << n << ", radius " << r << ": width / sampled range, with the centred form "
-                << std::defaultfloat << std::setprecision(3) << wc / ws << ", without " << wn / ws << std::setprecision(6) << std::endl;
-      check(name + ": bounds enclose 400 sample values, n = " + std::to_string(n) + ", radius " + std::to_string(r),
+      std::cout << "  n = " << n << ", radius " << r
+                << ": width / sampled range, with the centred form "
+                << std::defaultfloat << std::setprecision(3) << wc / ws
+                << ", without " << wn / ws << std::setprecision(6) << std::endl;
+      check(name + ": bounds enclose 400 sample values, n = " +
+                std::to_string(n) + ", radius " + std::to_string(r),
             encl);
-      check(name + ": the far end is exact (vertices of the box), and the centred form does not widen them",
+      check(name +
+                ": the far end is exact (vertices of the box), and the centred "
+                "form does not widen them",
             exact && wc <= wn + 1e-12);
     }
   }
 
   // ---------------------------------------------------------------------------
-  std::cout << name << ": McCormick relaxations and spectral bounds" << std::endl;
+  std::cout << name << ": McCormick relaxations and spectral bounds"
+            << std::endl;
   {
     size_t const n = 3, m = 6;
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     FFOP<I> Op;
     mc::FFVar L = Op(A);
-    for (double shift : {0., 1.5})  // without a gap on the box (the identity in its middle), and with one
+    for (double shift : {0., 1.5})  // without a gap on the box (the identity in
+                                    // its middle), and with one
     {
-      std::vector<double> z = shift ? sym(n, shift) : std::vector<double>{1., 0., 0., 1., 0., 1.}, y(1);
-      std::vector<I> IA     = box(z, 0.05);
-      bool ok = true;
+      std::vector<double> z = shift
+                                  ? sym(n, shift)
+                                  : std::vector<double>{1., 0., 0., 1., 0., 1.},
+                          y(1);
+      std::vector<I> IA = box(z, 0.05);
+      bool ok           = true;
       for (int s = 0; s < 50; ++s)
       {
         std::vector<double> a = point(IA, 0.);
@@ -261,8 +283,8 @@ checks(bool const MAX)
           ok = ok && lin <= fb + 1e-10 && fb <= uin + 1e-10;
         }
       }
-      check(name + ": McCormick relaxations and their subgradients valid, " + (shift ? "with" : "without") +
-                " a gap",
+      check(name + ": McCormick relaxations and their subgradients valid, " +
+                (shift ? "with" : "without") + " a gap",
             ok);
 
       std::vector<SB> SA(m), SL(1);
@@ -272,9 +294,11 @@ checks(bool const MAX)
       for (int s = 0; s < 50; ++s)
       {
         std::vector<double> a = point(IA), g = fdgrad(a, n);
-        ok = ok && mc::Op<I>::l(SL[0].I()) <= value(a, n) + 1e-12 && value(a, n) <= mc::Op<I>::u(SL[0].I()) + 1e-12;
+        ok = ok && mc::Op<I>::l(SL[0].I()) <= value(a, n) + 1e-12 &&
+             value(a, n) <= mc::Op<I>::u(SL[0].I()) + 1e-12;
         for (size_t k = 0; k < m; ++k)
-          ok = ok && mc::Op<I>::l(SL[0].FI()[k]) <= g[k] + 1e-6 && g[k] <= mc::Op<I>::u(SL[0].FI()[k]) + 1e-6;
+          ok = ok && mc::Op<I>::l(SL[0].FI()[k]) <= g[k] + 1e-6 &&
+               g[k] <= mc::Op<I>::u(SL[0].FI()[k]) + 1e-6;
         if (!shift) continue;
         // Hessian by central differences of the gradient, where the eigenvalue is simple
         std::vector<double> H(m * m), w;
@@ -290,8 +314,8 @@ checks(bool const MAX)
             zp[l] += 1e-4;
             zm[l] -= 1e-4;
             gp[l] = (value(zp, n) - value(zm, n)) / 2e-4;
-            zp = am;
-            zm = am;
+            zp    = am;
+            zm    = am;
             zp[l] += 1e-4;
             zm[l] -= 1e-4;
             gm[l] = (value(zp, n) - value(zm, n)) / 2e-4;
@@ -299,14 +323,18 @@ checks(bool const MAX)
           for (size_t l = 0; l < m; ++l) H[l * m + k] = (gp[l] - gm[l]) / 2e-4;
         }
         for (size_t k = 0; k < m; ++k)
-          for (size_t l = 0; l < k; ++l) H[k * m + l] = H[l * m + k] = 0.5 * (H[k * m + l] + H[l * m + k]);
+          for (size_t l = 0; l < k; ++l)
+            H[k * m + l] = H[l * m + k] = 0.5 * (H[k * m + l] + H[l * m + k]);
         mc::SymMat::eig(m, H, w);
-        ok = ok && mc::Op<I>::l(SL[0].SI()) <= w[0] + 1e-3 && w[m - 1] <= mc::Op<I>::u(SL[0].SI()) + 1e-3;
+        ok = ok && mc::Op<I>::l(SL[0].SI()) <= w[0] + 1e-3 &&
+             w[m - 1] <= mc::Op<I>::u(SL[0].SI()) + 1e-3;
       }
       std::cout << "  spectral bound " << SL[0].SI() << std::endl;
       check(name + ": spectral bounds enclose the value and gradient" +
-                (shift ? ", and the Hessian spectrum, with a gap" : ", without a gap (unbounded Hessian)"),
-            ok && (shift || std::isinf(MAX ? mc::Op<I>::u(SL[0].SI()) : mc::Op<I>::l(SL[0].SI()))));
+                (shift ? ", and the Hessian spectrum, with a gap"
+                       : ", without a gap (unbounded Hessian)"),
+            ok && (shift || std::isinf(MAX ? mc::Op<I>::u(SL[0].SI())
+                                           : mc::Op<I>::l(SL[0].SI()))));
     }
   }
 
@@ -318,7 +346,7 @@ checks(bool const MAX)
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     FFOP<I> Op;
-    mc::FFVar L = Op(A);
+    mc::FFVar L           = Op(A);
     std::vector<double> z = sym(n, 1.), g = fdgrad(z, n);
     auto dagrad = [&](bool const backward)
     {
@@ -326,14 +354,19 @@ checks(bool const MAX)
       std::vector<double> dg(m);
       DAG.eval(G, dg, A, z);
       double err = 0.;
-      for (size_t k = 0; k < m; ++k) err = std::max(err, std::fabs(dg[k] - g[k]));
+      for (size_t k = 0; k < m; ++k)
+        err = std::max(err, std::fabs(dg[k] - g[k]));
       return err;
     };
     std::string const sz = std::to_string(n) + "x" + std::to_string(n);
-    check(name + ": forward and backward derivatives against finite differences, " + sz,
-          dagrad(false) < 1e-7 && dagrad(true) < 1e-7);
+    check(
+        name +
+            ": forward and backward derivatives against finite differences, " +
+            sz,
+        dagrad(false) < 1e-7 && dagrad(true) < 1e-7);
     Op.options.TANGENT = Op.options.ADJOINT = true;
-    check(name + ": by the tangent and adjoint operations, " + sz, dagrad(false) < 1e-7 && dagrad(true) < 1e-7);
+    check(name + ": by the tangent and adjoint operations, " + sz,
+          dagrad(false) < 1e-7 && dagrad(true) < 1e-7);
     Op.options.TANGENT = Op.options.ADJOINT = false;
 
     MAP<I> ev(n);
@@ -345,8 +378,10 @@ checks(bool const MAX)
     }
     ev.eval(FA.data(), FL.data());
     double err = std::fabs(FL[0].x() - value(z, n));
-    for (size_t k = 0; k < m; ++k) err = std::max(err, std::fabs(FL[0].d(k) - g[k]));
-    check(name + ": forward derivatives of the map (FADType), " + sz, err < 1e-7);
+    for (size_t k = 0; k < m; ++k)
+      err = std::max(err, std::fabs(FL[0].d(k) - g[k]));
+    check(name + ": forward derivatives of the map (FADType), " + sz,
+          err < 1e-7);
 
     for (double r : {0.02, 0.5})
     {
@@ -357,31 +392,37 @@ checks(bool const MAX)
       {
         std::vector<double> gb = fdgrad(point(IA), n);
         for (size_t k = 0; k < m; ++k)
-          ok = ok && mc::Op<I>::l(IG[k]) <= gb[k] + 1e-6 && gb[k] <= mc::Op<I>::u(IG[k]) + 1e-6;
+          ok = ok && mc::Op<I>::l(IG[k]) <= gb[k] + 1e-6 &&
+               gb[k] <= mc::Op<I>::u(IG[k]) + 1e-6;
       }
-      check(name + ": interval gradient encloses those at 50 points, " + sz + ", radius " + std::to_string(r), ok);
+      check(name + ": interval gradient encloses those at 50 points, " + sz +
+                ", radius " + std::to_string(r),
+            ok);
     }
   }
 
   // ---------------------------------------------------------------------------
-  std::cout << name << ": options, relaxations, refusals, backward propagation" << std::endl;
+  std::cout << name << ": options, relaxations, refusals, backward propagation"
+            << std::endl;
   {
     size_t const n = 3, m = 6;
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     FFOP<I> Op;
-    mc::FFVar L = Op(A);
+    mc::FFVar L       = Op(A);
     std::vector<I> IA = box(sym(n), 0.1), IL(1);
     DAG.eval({L}, IL, A, IA);
-    double const wc = mc::Op<I>::diam(IL[0]);
+    double const wc    = mc::Op<I>::diam(IL[0]);
     Op.options.CENTRED = false;
     DAG.eval({L}, IL, A, IA);
-    double const wn = mc::Op<I>::diam(IL[0]);
+    double const wn    = mc::Op<I>::diam(IL[0]);
     Op.options.CENTRED = true;
-    check(name + ": CENTRED changed after the insertion: the operation follows", wc < wn);
+    check(name + ": CENTRED changed after the insertion: the operation follows",
+          wc < wn);
     typedef typename FFOP<I>::Options O;
     check(name + ": relaxations MC and SB by default",
-          FFOP<I>().options.RELAX == std::set<typename O::RELAX_TYPE>{O::MC, O::SB});
+          FFOP<I>().options.RELAX ==
+              std::set<typename O::RELAX_TYPE>{O::MC, O::SB});
 
     for (auto relax : {O::MC, O::SB})
     {
@@ -391,7 +432,7 @@ checks(bool const MAX)
       for (size_t k = 0; k < m; ++k) PA.push_back(POLV(&IMG, A[k], IA[k]));
       DAG.eval({L}, PL, A, PA);
       IMG.generate_cuts(PL);
-      bool ok    = true;
+      bool ok     = true;
       size_t ncut = 0;
       for (int s = 0; s < 200; ++s)
       {
@@ -424,19 +465,26 @@ checks(bool const MAX)
           double const rhs = cut->rhs(), tol = 1e-8 * (1. + std::fabs(rhs));
           switch (cut->type())
           {
-            case mc::PolCut<I>::LE: ok = ok && v <= rhs + tol; break;
-            case mc::PolCut<I>::GE: ok = ok && v >= rhs - tol; break;
-            case mc::PolCut<I>::EQ: ok = ok && std::fabs(v - rhs) <= tol; break;
-            default: break;
+            case mc::PolCut<I>::LE:
+              ok = ok && v <= rhs + tol;
+              break;
+            case mc::PolCut<I>::GE:
+              ok = ok && v >= rhs - tol;
+              break;
+            case mc::PolCut<I>::EQ:
+              ok = ok && std::fabs(v - rhs) <= tol;
+              break;
+            default:
+              break;
           }
         }
       }
-      check(name + ": polyhedral relaxation " + (relax == O::MC ? "MC" : "SB") + ", " + std::to_string(ncut) +
-                " cuts valid at 200 points",
+      check(name + ": polyhedral relaxation " + (relax == O::MC ? "MC" : "SB") +
+                ", " + std::to_string(ncut) + " cuts valid at 200 points",
             ncut > 0 && ok);
     }
     Op.options.RELAX = {O::AUX};
-    bool thrown = false;
+    bool thrown      = false;
     try
     {
       mc::PolImg<I> IMG;
@@ -455,7 +503,7 @@ checks(bool const MAX)
     }
     check(name + ": relaxation AUX refused (no expression tree)", thrown);
     Op.options.RELAX = {O::MC, O::SB};
-    thrown = false;
+    thrown           = false;
     try
     {
       mc::SCModel<I> mod(3);
@@ -473,12 +521,15 @@ checks(bool const MAX)
     mc::FFGraph DAG2;
     std::vector<mc::FFVar> X = DAG2.add_vars(2);
     FFOP<I> Op2;
-    mc::FFVar E = Op2({X[0], 0., X[1]});
-    std::vector<I> IX = {I(0., 2.), I(0.5, 1.5)}, IE = {MAX ? I(-1e10, 1.) : I(1., 1e10)};
+    mc::FFVar E       = Op2({X[0], 0., X[1]});
+    std::vector<I> IX = {I(0., 2.), I(0.5, 1.5)},
+                   IE = {MAX ? I(-1e10, 1.) : I(1., 1e10)};
     int const flag    = DAG2.reval({E}, IE, X, IX, I(-1e10, 1e10), 10);
     std::cout << "  " << flag << " passes: a in " << IX[0] << std::endl;
-    check(name + ": contraction of the diagonal", flag >= 0 && std::fabs(mc::Op<I>::l(IX[0]) - (MAX ? 0. : 1.)) < 1e-12 &&
-                                                   std::fabs(mc::Op<I>::u(IX[0]) - (MAX ? 1. : 2.)) < 1e-12);
+    check(name + ": contraction of the diagonal",
+          flag >= 0 &&
+              std::fabs(mc::Op<I>::l(IX[0]) - (MAX ? 0. : 1.)) < 1e-12 &&
+              std::fabs(mc::Op<I>::u(IX[0]) - (MAX ? 1. : 2.)) < 1e-12);
   }
 }
 

@@ -11,3 +11,11 @@ PointerAlignment: Left
 ReferenceAlignment: Left
 DerivePointerAlignment: false
 AlignConsecutiveAssignments: Consecutive
+# The order of the #include lines is part of the code in MC++ (the interval
+# type first, then the headers that use it): it is left as written.
+SortIncludes: Never
+# Comments are not re-wrapped: the Doxygen pages hold formulas, lists, code
+# samples and program output, which wrapping joins and breaks; so does the
+# SPDX line of the file headers. A comment that trails code and runs past the
+# column limit is to be wrapped by hand, or the code before it gets broken.
+ReflowComments: false

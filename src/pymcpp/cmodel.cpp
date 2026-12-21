@@ -675,7 +675,6 @@ reset : bool, optional
 
   // Nested class Options
 
-
   pyCModelOptions.def(py::init<>(), "Construct options with default values.")
       .def(py::init<CM::Options const&>(), "Copy constructor.")
       .def("reset", &CM::Options::reset, R"doc(
@@ -715,7 +714,6 @@ Number of digits used when printing Chebyshev model coefficients (int).
 Default is 7.
 )doc");
 
-
   // Nested class Exceptions
   py::class_<CM::Exceptions> pyCModelExceptions(pyCModel, "Exceptions", R"doc(
 Exception data thrown by dense Chebyshev model arithmetic.
@@ -754,5 +752,6 @@ Carries an error code (``ierr``) and a description (``what``); see the
 
   pyCModelExceptions.def(py::init<CM::Exceptions::TYPE>())
       .def("ierr", &CM::Exceptions::ierr, "Return the error code (int).")
-      .def("what", &CM::Exceptions::what, "Return the error description (str).");
+      .def("what", &CM::Exceptions::what,
+           "Return the error description (str).");
 }

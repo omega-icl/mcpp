@@ -96,11 +96,12 @@ class NETIO
   //! wrong one it lost tens of microseconds, and 0.2 to 0.7 ms (16 to 34%)
   //! at worst, with 200 inputs for 5 outputs and 12 to 16 sweeps
   static bool
-  passes_pay(size_t const nwei, size_t const nvar, size_t const nout, unsigned const nSweep,
-             double const npass)
+  passes_pay(size_t const nwei, size_t const nvar, size_t const nout,
+             unsigned const nSweep, double const npass)
   {
     double const W = nwei, E = nvar * nout, R = std::min(nvar, nout);
-    return nSweep * (npass * W + 100. - 35. * E) <= W * (0.5 + 0.25 * R) + 35. * E;
+    return nSweep * (npass * W + 100. - 35. * E) <=
+           W * (0.5 + 0.25 * R) + 35. * E;
   }
 
   //! @brief Seeded generator for the starting points of mc::ANNFit and
@@ -134,20 +135,21 @@ class NETIO
     normal()
     {
       double const u1 = 1. - uniform(), u2 = uniform();
-      return std::sqrt(-2. * std::log(u1)) * std::cos(6.283185307179586476925 * u2);
+      return std::sqrt(-2. * std::log(u1)) *
+             std::cos(6.283185307179586476925 * u2);
     }
   };
 
   //! @brief Read the layers of the network in the ONNX file filename into
   //! data: false, with the reason in msg, where the file cannot be read or
   //! holds anything else than a network of dense layers (see mc::NETIO)
-  static bool
-  read_onnx(std::string const& filename, t_Data& data, std::string& msg);
+  static bool read_onnx(std::string const& filename, t_Data& data,
+                        std::string& msg);
 
   //! @brief Read the layers of the network in an ONNX model held in memory,
   //! the bytes of an ONNX file
-  static bool
-  read_onnx_bytes(std::string const& bytes, t_Data& data, std::string& msg);
+  static bool read_onnx_bytes(std::string const& bytes, t_Data& data,
+                              std::string& msg);
 
 #if defined(MC__USE_TORCH)
   //! @brief Read the layers of the submodule 'net' of a TorchScript Module
@@ -155,21 +157,21 @@ class NETIO
   //! a Sequential of Linear layers each followed by at most one activation
   //! function (Tanh, ReLU, Sigmoid), Identity and Dropout aside. With disp,
   //! the submodules and parameters are displayed
-  static bool
-  read_torch_net(torch::jit::script::Module const& module, t_Data& data,
-                 std::string& msg, bool const disp = false);
+  static bool read_torch_net(torch::jit::script::Module const& module,
+                             t_Data& data, std::string& msg,
+                             bool const disp = false);
 
   //! @brief Linear submodules of the submodule 'net' of a TorchScript Module,
   //! in their order: their weight and bias (undefined where there is none)
-  static std::vector<std::pair<at::Tensor, at::Tensor>>
-  torch_linear(torch::jit::script::Module const& module);
+  static std::vector<std::pair<at::Tensor, at::Tensor>> torch_linear(
+      torch::jit::script::Module const& module);
 
   //! @brief Rows of the tensor t, a vector or a matrix, written in the
   //! columns of v from column offset -- the rows of v being made, or as many
   //! already
-  static bool
-  tensor_to_rows(std::vector<std::vector<double>>& v, at::Tensor const& t,
-                 size_t const offset, bool const disp = false);
+  static bool tensor_to_rows(std::vector<std::vector<double>>& v,
+                             at::Tensor const& t, size_t const offset,
+                             bool const disp = false);
 #endif
 
   //! @brief Whether the name of the file filename ends with .onnx (whatever
@@ -186,8 +188,7 @@ class NETIO
   //! @brief Check the layers of a network: false, with the reason in msg,
   //! where a layer is empty or its neurons do not have one bias and one
   //! weight per neuron of the previous layer
-  static bool
-  check(t_Data const& data, std::string& msg);
+  static bool check(t_Data const& data, std::string& msg);
 
   //! @brief Value held in a file saved by torch.save: none, a boolean, an
   //! integer, a real, a string, a list or tuple, a dictionary, a tensor, or
@@ -204,16 +205,18 @@ class NETIO
       STR,       //!< String, in s
       LIST,      //!< List or tuple, in list
       DICT,      //!< Dictionary, in dict, in the order of the file
-      TENSOR,    //!< Tensor: dimensions in dims, entries in val in row-major order
+      TENSOR,    //!< Tensor: dimensions in dims, entries in val in row-major
+                 //!< order
       OTHER      //!< Any other object: its name in s
     };
-    int kind = NONE;
-    bool b = false;
+    int kind    = NONE;
+    bool b      = false;
     long long n = 0;
-    double x = 0.;
+    double x    = 0.;
     std::string s;
     std::vector<std::shared_ptr<PValue>> list;
-    std::vector<std::pair<std::shared_ptr<PValue>, std::shared_ptr<PValue>>> dict;
+    std::vector<std::pair<std::shared_ptr<PValue>, std::shared_ptr<PValue>>>
+        dict;
     std::vector<size_t> dims;
     std::vector<double> val;
 
@@ -286,8 +289,8 @@ class NETIO
   //! such an archive, is compressed, or holds values other than those of
   //! mc::NETIO::PValue -- tensors of floats, doubles, half floats, integers
   //! and booleans, as contiguous or strided views of their storage
-  static bool read_pickle(std::string const& filename, std::shared_ptr<PValue>& root,
-                          std::string& msg);
+  static bool read_pickle(std::string const& filename,
+                          std::shared_ptr<PValue>& root, std::string& msg);
 
   //! @brief Read the network saved as a dictionary by torch.save in the file
   //! filename, without Torch. The dictionary holds
@@ -317,8 +320,8 @@ class NETIO
   //! layer, from the pre-activation bounds of the layer before, gives back
   //! those of the file. False, with the reason in msg, where the file cannot
   //! be read or holds anything else
-  static bool read_dict(std::string const& filename, Dict& dict, std::string& msg,
-                        int const activ = -1);
+  static bool read_dict(std::string const& filename, Dict& dict,
+                        std::string& msg, int const activ = -1);
 
   //! @brief Fold the min-max scalings of dict into the first and last layers
   //! of the network data, which then maps raw inputs to raw outputs: false,
@@ -328,9 +331,10 @@ class NETIO
  private:
   //! @brief Entries of a zip archive held in memory: offset and size of the
   //! data of each, the offset being npos for a compressed entry
-  static bool _zip_entries(std::string const& bytes,
-                           std::map<std::string, std::pair<size_t, size_t>>& entries,
-                           std::string& msg);
+  static bool _zip_entries(
+      std::string const& bytes,
+      std::map<std::string, std::pair<size_t, size_t>>& entries,
+      std::string& msg);
   //! @brief Bytes of a file
   static bool _file_bytes(std::string const& filename, std::string& bytes);
 
@@ -554,9 +558,11 @@ NETIO::check(t_Data const& data, std::string& msg)
   for (size_t l = 0; l < data.size(); ++l)
   {
     auto const& [layer, activ] = data[l];
-    if (layer.empty() || layer[0].size() < 2 || (l && layer[0].size() != nprv + 1))
+    if (layer.empty() || layer[0].size() < 2 ||
+        (l && layer[0].size() != nprv + 1))
     {
-      msg = "layer " + std::to_string(l) + " is empty or does not match the previous one";
+      msg = "layer " + std::to_string(l) +
+            " is empty or does not match the previous one";
       return false;
     }
     for (auto const& neuron : layer)
@@ -567,7 +573,8 @@ NETIO::check(t_Data const& data, std::string& msg)
       }
     if (activ < LINEAR || activ > SIGMOID)
     {
-      msg = "layer " + std::to_string(l) + " has an unknown activation function";
+      msg =
+          "layer " + std::to_string(l) + " has an unknown activation function";
       return false;
     }
     nprv = layer.size();
@@ -658,7 +665,8 @@ NETIO::_read_tensor(PB pb, Tensor& t)
       if (!raw.empty())
       {
         if (raw.size() != 4 * n) PB::fail("size of tensor '" + t.name + "'");
-        for (size_t k = 0; k < n; ++k) t.val.push_back(_f32((uint32_t)rd(k, 4)));
+        for (size_t k = 0; k < n; ++k)
+          t.val.push_back(_f32((uint32_t)rd(k, 4)));
       }
       else
         t.val = fdata;
@@ -676,7 +684,8 @@ NETIO::_read_tensor(PB pb, Tensor& t)
       if (!raw.empty())
       {
         if (raw.size() != 2 * n) PB::fail("size of tensor '" + t.name + "'");
-        for (size_t k = 0; k < n; ++k) t.val.push_back(_f16((uint16_t)rd(k, 2)));
+        for (size_t k = 0; k < n; ++k)
+          t.val.push_back(_f16((uint16_t)rd(k, 2)));
       }
       else
         for (double const v : idata) t.val.push_back(_f16((uint16_t)v));
@@ -818,7 +827,7 @@ NETIO::_read_valueinfo(PB pb, std::string& name, std::vector<int64_t>& shape)
               sh.skip(w3);
               continue;
             }
-            PB dim = sh.sub();
+            PB dim    = sh.sub();
             int64_t d = -1;
             uint32_t n4, w4;
             while (dim.field(n4, w4))
@@ -853,7 +862,7 @@ NETIO::_read_graph(PB pb, Graph& g)
         Tensor t;
         _read_tensor(pb.sub(), t);
         std::string const name = t.name;
-        g.init[name] = std::move(t);
+        g.init[name]           = std::move(t);
         break;
       }
       case 11:
@@ -983,7 +992,8 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
     if (n.op == "Constant") continue;
     if (!n.domain.empty() && n.domain != "ai.onnx")
     {
-      msg = "node " + n.label() + " of domain '" + n.domain + "' is not supported";
+      msg = "node " + n.label() + " of domain '" + n.domain +
+            "' is not supported";
       return false;
     }
     if (n.in.empty() || n.out.empty())
@@ -994,10 +1004,12 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
 
     // The data path enters each node through its first input, except for an
     // Add whose first input is the bias
-    size_t const ipath = (n.op == "Add" && n.in.size() == 2 && n.in[1] == cur ? 1 : 0);
+    size_t const ipath =
+        (n.op == "Add" && n.in.size() == 2 && n.in[1] == cur ? 1 : 0);
     if (n.in[ipath] != cur)
     {
-      msg = "node " + n.label() + " is not on the path from the input to the output: "
+      msg = "node " + n.label() +
+            " is not on the path from the input to the output: "
             "only a chain of layers is supported";
       return false;
     }
@@ -1008,7 +1020,8 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
       if (n.in.size() < 2 || !weights(n.in[1], B)) return false;
       if (B->dims.size() != 2)
       {
-        msg = "node " + n.label() + ": weights of " + std::to_string(B->dims.size()) + " dimensions";
+        msg = "node " + n.label() + ": weights of " +
+              std::to_string(B->dims.size()) + " dimensions";
         return false;
       }
       bool const transB  = (n.op == "Gemm" && n.geti("transB", 0));
@@ -1027,18 +1040,21 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
               " features where there are " + std::to_string(nfeat());
         return false;
       }
-      std::vector<std::vector<double>> layer(nneu, std::vector<double>(nprv + 1, 0.));
+      std::vector<std::vector<double>> layer(nneu,
+                                             std::vector<double>(nprv + 1, 0.));
       for (size_t i = 0; i < nneu; ++i)
         for (size_t j = 0; j < nprv; ++j)
-          layer[i][1 + j] = alpha * B->val[transB ? i * nprv + j : j * nneu + i];
+          layer[i][1 + j] =
+              alpha * B->val[transB ? i * nprv + j : j * nneu + i];
       if (n.op == "Gemm" && n.in.size() > 2 && !n.in[2].empty())
       {
         Tensor const* C = nullptr;
         if (!weights(n.in[2], C)) return false;
         if (C->val.size() != nneu && C->val.size() != 1)
         {
-          msg = "node " + n.label() + ": bias of " + std::to_string(C->val.size()) +
-                " values for " + std::to_string(nneu) + " neurons";
+          msg = "node " + n.label() + ": bias of " +
+                std::to_string(C->val.size()) + " values for " +
+                std::to_string(nneu) + " neurons";
           return false;
         }
         for (size_t i = 0; i < nneu; ++i)
@@ -1053,7 +1069,8 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
       Tensor const* C = nullptr;
       if (n.in.size() == 2 && !cst.count(n.in[1 - ipath]))
       {
-        msg = "node " + n.label() + " adds two values computed by the network: "
+        msg = "node " + n.label() +
+              " adds two values computed by the network: "
               "only a chain of layers is supported";
         return false;
       }
@@ -1078,7 +1095,8 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
       if (!open || S->val.size() != nneu || Bb->val.size() != nneu ||
           M->val.size() != nneu || V->val.size() != nneu)
       {
-        msg = "node " + n.label() + " does not follow a dense layer of its size";
+        msg =
+            "node " + n.label() + " does not follow a dense layer of its size";
         return false;
       }
       double const eps = n.getf("epsilon", 1e-5);
@@ -1098,8 +1116,10 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
         msg = "activation " + n.label() + " without a dense layer before it";
         return false;
       }
-      data.back().second = (n.op == "Relu" ? RELU : n.op == "Tanh" ? TANH : SIGMOID);
-      open = false;
+      data.back().second = (n.op == "Relu"   ? RELU
+                            : n.op == "Tanh" ? TANH
+                                             : SIGMOID);
+      open               = false;
     }
 
     else if (n.op == "Identity" || n.op == "Dropout" || n.op == "Flatten" ||
@@ -1118,7 +1138,8 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
         int64_t const to = n.geti("to", 1);
         if (to != 1 && to != 10 && to != 11)
         {
-          msg = "node " + n.label() + " casts to a type that is not floating-point";
+          msg = "node " + n.label() +
+                " casts to a type that is not floating-point";
           return false;
         }
       }
@@ -1135,7 +1156,8 @@ NETIO::_chain(Graph const& g, t_Data& data, std::string& msg)
 
   if (cur != g.outputs[0])
   {
-    msg = "the output of the graph, '" + g.outputs[0] + "', is not the end of the chain";
+    msg = "the output of the graph, '" + g.outputs[0] +
+          "', is not the end of the chain";
     return false;
   }
   return check(data, msg);
@@ -1147,7 +1169,8 @@ NETIO::read_onnx_bytes(std::string const& bytes, t_Data& data, std::string& msg)
   t_Data res;
   try
   {
-    PB pb{(uint8_t const*)bytes.data(), (uint8_t const*)bytes.data() + bytes.size()};
+    PB pb{(uint8_t const*)bytes.data(),
+          (uint8_t const*)bytes.data() + bytes.size()};
     Graph g;
     bool hasgraph = false;
     uint32_t num, wt;
@@ -1226,7 +1249,8 @@ NETIO::tensor_to_rows(std::vector<std::vector<double>>& v, at::Tensor const& t,
   }
 
   // In double precision on the CPU, whatever the type and device of the tensor
-  at::Tensor const tc = t.detach().to(torch::kCPU, torch::kFloat64).contiguous();
+  at::Tensor const tc =
+      t.detach().to(torch::kCPU, torch::kFloat64).contiguous();
   double const* data_ptr = tc.data_ptr<double>();
 
   // One row of v per element along dimension 0; rows that exist already --
@@ -1240,7 +1264,8 @@ NETIO::tensor_to_rows(std::vector<std::vector<double>>& v, at::Tensor const& t,
   for (size_t i0 = 0; i0 < n0; ++i0)
   {
     if (v[i0].size() < offset + n1) v[i0].resize(offset + n1, 0.);
-    for (size_t i1 = 0; i1 < n1; ++i1) v[i0][offset + i1] = data_ptr[i0 * n1 + i1];
+    for (size_t i1 = 0; i1 < n1; ++i1)
+      v[i0][offset + i1] = data_ptr[i0 * n1 + i1];
   }
   return true;
 }
@@ -1252,7 +1277,9 @@ NETIO::read_torch_net(torch::jit::script::Module const& module, t_Data& data,
   data.clear();
   if (!module.hasattr("net"))
   {
-    msg = "Module has no 'net' submodule; cannot inspect layers and activation functions";
+    msg =
+        "Module has no 'net' submodule; cannot inspect layers and activation "
+        "functions";
     return false;
   }
 
@@ -1269,7 +1296,8 @@ NETIO::read_torch_net(torch::jit::script::Module const& module, t_Data& data,
     std::string const type_str = child.value.type()->str();
     std::string const type     = type_str.substr(type_str.rfind('.') + 1);
     if (disp)
-      std::cout << "Submodule '" << child.name << "'  type: " << type_str << "\n";
+      std::cout << "Submodule '" << child.name << "'  type: " << type_str
+                << "\n";
 
     if (type == "Linear")
     {
@@ -1314,8 +1342,10 @@ NETIO::read_torch_net(torch::jit::script::Module const& module, t_Data& data,
         msg = "Activation function without a Linear layer before it";
         return false;
       }
-      data.back().second = (type == "Tanh" ? TANH : type == "ReLU" ? RELU : SIGMOID);
-      pending = false;
+      data.back().second = (type == "Tanh"   ? TANH
+                            : type == "ReLU" ? RELU
+                                             : SIGMOID);
+      pending            = false;
     }
 
     // No effect in evaluation mode
@@ -1362,17 +1392,20 @@ NETIO::_file_bytes(std::string const& filename, std::string& bytes)
 {
   std::ifstream is(filename, std::ios::binary);
   if (!is) return false;
-  bytes.assign(std::istreambuf_iterator<char>(is), std::istreambuf_iterator<char>());
+  bytes.assign(std::istreambuf_iterator<char>(is),
+               std::istreambuf_iterator<char>());
   return true;
 }
 
 inline bool
 NETIO::_zip_entries(std::string const& bytes,
-                    std::map<std::string, std::pair<size_t, size_t>>& entries, std::string& msg)
+                    std::map<std::string, std::pair<size_t, size_t>>& entries,
+                    std::string& msg)
 {
   auto const* p   = reinterpret_cast<uint8_t const*>(bytes.data());
   size_t const sz = bytes.size();
-  auto u16 = [&](size_t const o) { return (uint64_t)p[o] | ((uint64_t)p[o + 1] << 8); };
+  auto u16        = [&](size_t const o)
+  { return (uint64_t)p[o] | ((uint64_t)p[o + 1] << 8); };
   auto u32 = [&](size_t const o) { return u16(o) | (u16(o + 2) << 16); };
   auto u64 = [&](size_t const o) { return u32(o) | (u32(o + 4) << 32); };
 
@@ -1478,9 +1511,13 @@ NETIO::is_torch_dict(std::string const& filename)
 {
   std::string bytes, msg;
   std::map<std::string, std::pair<size_t, size_t>> entries;
-  if (!_file_bytes(filename, bytes) || !_zip_entries(bytes, entries, msg)) return false;
-  auto ends = [](std::string const& s, std::string const& e) {
-    return s == e || (s.size() > e.size() && s.compare(s.size() - e.size() - 1, e.size() + 1, "/" + e) == 0);
+  if (!_file_bytes(filename, bytes) || !_zip_entries(bytes, entries, msg))
+    return false;
+  auto ends = [](std::string const& s, std::string const& e)
+  {
+    return s == e ||
+           (s.size() > e.size() &&
+            s.compare(s.size() - e.size() - 1, e.size() + 1, "/" + e) == 0);
   };
   bool pkl = false;
   for (auto const& [name, pos] : entries)
@@ -1492,7 +1529,8 @@ NETIO::is_torch_dict(std::string const& filename)
 }
 
 inline bool
-NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, std::string& msg)
+NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root,
+                   std::string& msg)
 {
   typedef std::shared_ptr<PValue> t_P;
   std::string bytes;
@@ -1509,7 +1547,8 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
   std::pair<size_t, size_t> pkl{0, 0};
   bool found = false;
   for (auto const& [name, pos] : entries)
-    if (name == "data.pkl" || (name.size() > 9 && name.compare(name.size() - 9, 9, "/data.pkl") == 0))
+    if (name == "data.pkl" ||
+        (name.size() > 9 && name.compare(name.size() - 9, 9, "/data.pkl") == 0))
     {
       prefix = name.substr(0, name.size() - 8);
       pkl    = pos;
@@ -1527,8 +1566,9 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
     return false;
   }
   auto itbo = entries.find(prefix + "byteorder");
-  if (itbo != entries.end() && (itbo->second.first == std::string::npos ||
-                                bytes.compare(itbo->second.first, itbo->second.second, "little") != 0))
+  if (itbo != entries.end() &&
+      (itbo->second.first == std::string::npos ||
+       bytes.compare(itbo->second.first, itbo->second.second, "little") != 0))
   {
     msg = "tensors not stored in little-endian byte order";
     return false;
@@ -1538,23 +1578,27 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
   {
     auto const* p = reinterpret_cast<uint8_t const*>(bytes.data()) + pkl.first;
     auto const* e = p + pkl.second;
-    auto need = [&](size_t const n) {
+    auto need     = [&](size_t const n)
+    {
       if ((size_t)(e - p) < n) throw std::runtime_error("truncated pickle");
     };
-    auto le = [&](size_t const n) {
+    auto le = [&](size_t const n)
+    {
       need(n);
       uint64_t v = 0;
       for (size_t k = 0; k < n; ++k) v |= (uint64_t)p[k] << (8 * k);
       p += n;
       return v;
     };
-    auto str = [&](size_t const n) {
+    auto str = [&](size_t const n)
+    {
       need(n);
       std::string s(reinterpret_cast<char const*>(p), n);
       p += n;
       return s;
     };
-    auto line = [&]() {
+    auto line = [&]()
+    {
       std::string s;
       for (;; ++p)
       {
@@ -1565,7 +1609,8 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
       ++p;
       return s;
     };
-    auto make = [](int const kind) {
+    auto make = [](int const kind)
+    {
       t_P v   = std::make_shared<PValue>();
       v->kind = kind;
       return v;
@@ -1574,13 +1619,16 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
     std::vector<t_P> stack;
     std::vector<size_t> marks;
     std::map<uint64_t, t_P> memo;
-    auto pop = [&]() {
-      if (stack.empty()) throw std::runtime_error("corrupted pickle (empty stack)");
+    auto pop = [&]()
+    {
+      if (stack.empty())
+        throw std::runtime_error("corrupted pickle (empty stack)");
       t_P v = stack.back();
       stack.pop_back();
       return v;
     };
-    auto popmark = [&]() {
+    auto popmark = [&]()
+    {
       if (marks.empty() || marks.back() > stack.size())
         throw std::runtime_error("corrupted pickle (no mark)");
       std::vector<t_P> v(stack.begin() + marks.back(), stack.end());
@@ -1588,44 +1636,55 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
       marks.pop_back();
       return v;
     };
-    auto top = [&]() -> PValue& {
-      if (stack.empty()) throw std::runtime_error("corrupted pickle (empty stack)");
+    auto top = [&]() -> PValue&
+    {
+      if (stack.empty())
+        throw std::runtime_error("corrupted pickle (empty stack)");
       return *stack.back();
     };
 
     // Tensor from its storage, offset, sizes and strides
-    auto tensor = [&](std::vector<t_P> const& args) {
-      if (args.size() < 4 || !args[0] || args[0]->kind != PValue::OTHER || args[0]->list.size() != 2 ||
-          args[1]->kind != PValue::INT || args[2]->kind != PValue::LIST || args[3]->kind != PValue::LIST ||
+    auto tensor = [&](std::vector<t_P> const& args)
+    {
+      if (args.size() < 4 || !args[0] || args[0]->kind != PValue::OTHER ||
+          args[0]->list.size() != 2 || args[1]->kind != PValue::INT ||
+          args[2]->kind != PValue::LIST || args[3]->kind != PValue::LIST ||
           args[2]->list.size() != args[3]->list.size())
         throw std::runtime_error("unsupported tensor");
       std::string const& type = args[0]->s;
       size_t const elsize =
-          (type == "torch.DoubleStorage" || type == "torch.LongStorage" ? 8
-           : type == "torch.FloatStorage" || type == "torch.IntStorage" ? 4
+          (type == "torch.DoubleStorage" || type == "torch.LongStorage"  ? 8
+           : type == "torch.FloatStorage" || type == "torch.IntStorage"  ? 4
            : type == "torch.HalfStorage" || type == "torch.ShortStorage" ? 2
-           : type == "torch.CharStorage" || type == "torch.ByteStorage" || type == "torch.BoolStorage" ? 1
-                                                                                                         : 0);
-      if (!elsize) throw std::runtime_error("unsupported tensor storage " + type);
+           : type == "torch.CharStorage" || type == "torch.ByteStorage" ||
+                   type == "torch.BoolStorage"
+               ? 1
+               : 0);
+      if (!elsize)
+        throw std::runtime_error("unsupported tensor storage " + type);
       auto its = entries.find(prefix + "data/" + args[0]->list[0]->s);
       if (its == entries.end() || its->second.first == std::string::npos)
-        throw std::runtime_error("tensor storage not found in the archive, or compressed");
-      auto const* d      = reinterpret_cast<uint8_t const*>(bytes.data()) + its->second.first;
+        throw std::runtime_error(
+            "tensor storage not found in the archive, or compressed");
+      auto const* d =
+          reinterpret_cast<uint8_t const*>(bytes.data()) + its->second.first;
       size_t const numel = its->second.second / elsize;
 
-      t_P t          = make(PValue::TENSOR);
+      t_P t           = make(PValue::TENSOR);
       size_t const nd = args[2]->list.size();
       std::vector<size_t> stride(nd);
       size_t total = 1;
       for (size_t k = 0; k < nd; ++k)
       {
-        if (args[2]->list[k]->kind != PValue::INT || args[3]->list[k]->kind != PValue::INT ||
-            args[2]->list[k]->n < 0 || args[3]->list[k]->n < 0)
+        if (args[2]->list[k]->kind != PValue::INT ||
+            args[3]->list[k]->kind != PValue::INT || args[2]->list[k]->n < 0 ||
+            args[3]->list[k]->n < 0)
           throw std::runtime_error("unsupported tensor");
         t->dims.push_back((size_t)args[2]->list[k]->n);
         stride[k] = (size_t)args[3]->list[k]->n;
         total *= t->dims.back();
-        if (total > numel) throw std::runtime_error("tensor larger than its storage");
+        if (total > numel)
+          throw std::runtime_error("tensor larger than its storage");
       }
       t->val.resize(total);
       std::vector<size_t> idx(nd, 0);
@@ -1633,7 +1692,8 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
       {
         size_t o = (size_t)args[1]->n;
         for (size_t k = 0; k < nd; ++k) o += idx[k] * stride[k];
-        if (o >= numel) throw std::runtime_error("tensor larger than its storage");
+        if (o >= numel)
+          throw std::runtime_error("tensor larger than its storage");
         uint8_t const* q = d + o * elsize;
         double v         = 0.;
         if (type == "torch.DoubleStorage")
@@ -1648,10 +1708,11 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
         {
           uint16_t h;
           std::memcpy(&h, q, 2);
-          int const ex   = (h >> 10) & 0x1f, fr = h & 0x3ff;
-          double const m = (ex == 0 ? std::ldexp((double)fr, -24)
-                            : ex == 31 ? (fr ? std::nan("") : INFINITY)
-                                       : std::ldexp((double)(fr | 0x400), ex - 25));
+          int const ex = (h >> 10) & 0x1f, fr = h & 0x3ff;
+          double const m =
+              (ex == 0    ? std::ldexp((double)fr, -24)
+               : ex == 31 ? (fr ? std::nan("") : INFINITY)
+                          : std::ldexp((double)(fr | 0x400), ex - 25));
           v = (h & 0x8000 ? -m : m);
         }
         else if (type == "torch.LongStorage")
@@ -1692,35 +1753,44 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
       uint8_t const op = *p++;
       switch (op)
       {
-        case 0x80: le(1); break;                      // PROTO
-        case 0x95: le(8); break;                      // FRAME
-        case '.': stop = true; break;                   // STOP
-        case 'N': stack.push_back(make(PValue::NONE)); break;
+        case 0x80:
+          le(1);
+          break;  // PROTO
+        case 0x95:
+          le(8);
+          break;  // FRAME
+        case '.':
+          stop = true;
+          break;  // STOP
+        case 'N':
+          stack.push_back(make(PValue::NONE));
+          break;
         case 0x88:
         case 0x89:
           stack.push_back(make(PValue::BOOL));
           top().b = (op == 0x88);
           break;
-        case 'J':                                       // BININT (signed)
+        case 'J':  // BININT (signed)
           stack.push_back(make(PValue::INT));
           top().n = (int32_t)le(4);
           break;
         case 'K':
-        case 'M':                                       // BININT1, BININT2
+        case 'M':  // BININT1, BININT2
           stack.push_back(make(PValue::INT));
           top().n = (long long)le(op == 'K' ? 1 : 2);
           break;
-        case 0x8a:                                      // LONG1
+        case 0x8a:  // LONG1
         {
           size_t const n = le(1);
           if (n > 8) throw std::runtime_error("integer too large");
           uint64_t v = le(n);
-          if (n && n < 8 && (v >> (8 * n - 1)) & 1) v |= ~uint64_t(0) << (8 * n);
+          if (n && n < 8 && (v >> (8 * n - 1)) & 1)
+            v |= ~uint64_t(0) << (8 * n);
           stack.push_back(make(PValue::INT));
           top().n = (long long)v;
           break;
         }
-        case 'G':                                       // BINFLOAT, big-endian
+        case 'G':  // BINFLOAT, big-endian
         {
           need(8);
           uint64_t v = 0;
@@ -1732,26 +1802,32 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
         }
         case 'X':
         case 'T':
-        case 'B':                                       // BINUNICODE, BINSTRING, BINBYTES
+        case 'B':  // BINUNICODE, BINSTRING, BINBYTES
           stack.push_back(make(PValue::STR));
           top().s = str(le(4));
           break;
         case 0x8c:
         case 'U':
-        case 'C':                                       // SHORT_BINUNICODE, SHORT_BINSTRING, SHORT_BINBYTES
+        case 'C':  // SHORT_BINUNICODE, SHORT_BINSTRING, SHORT_BINBYTES
           stack.push_back(make(PValue::STR));
           top().s = str(le(1));
           break;
-        case 0x8d:                                      // BINUNICODE8
+        case 0x8d:  // BINUNICODE8
           stack.push_back(make(PValue::STR));
           top().s = str(le(8));
           break;
         case ']':
-        case ')': stack.push_back(make(PValue::LIST)); break;
-        case '}': stack.push_back(make(PValue::DICT)); break;
-        case '(': marks.push_back(stack.size()); break;
+        case ')':
+          stack.push_back(make(PValue::LIST));
+          break;
+        case '}':
+          stack.push_back(make(PValue::DICT));
+          break;
+        case '(':
+          marks.push_back(stack.size());
+          break;
         case 't':
-        case 'l':                                       // TUPLE, LIST
+        case 'l':  // TUPLE, LIST
         {
           std::vector<t_P> items = popmark();
           stack.push_back(make(PValue::LIST));
@@ -1760,96 +1836,106 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
         }
         case 0x85:
         case 0x86:
-        case 0x87:                                      // TUPLE1, TUPLE2, TUPLE3
+        case 0x87:  // TUPLE1, TUPLE2, TUPLE3
         {
           size_t const n = op - 0x84;
-          if (stack.size() < n) throw std::runtime_error("corrupted pickle (empty stack)");
+          if (stack.size() < n)
+            throw std::runtime_error("corrupted pickle (empty stack)");
           std::vector<t_P> items(stack.end() - n, stack.end());
           stack.resize(stack.size() - n);
           stack.push_back(make(PValue::LIST));
           top().list = items;
           break;
         }
-        case 'd':                                       // DICT
+        case 'd':  // DICT
         {
           std::vector<t_P> items = popmark();
           stack.push_back(make(PValue::DICT));
-          for (size_t k = 0; k + 1 < items.size(); k += 2) top().dict.push_back({items[k], items[k + 1]});
+          for (size_t k = 0; k + 1 < items.size(); k += 2)
+            top().dict.push_back({items[k], items[k + 1]});
           break;
         }
-        case 'a':                                       // APPEND
+        case 'a':  // APPEND
         {
           t_P v = pop();
-          if (top().kind != PValue::LIST) throw std::runtime_error("corrupted pickle (append)");
+          if (top().kind != PValue::LIST)
+            throw std::runtime_error("corrupted pickle (append)");
           top().list.push_back(v);
           break;
         }
-        case 'e':                                       // APPENDS
+        case 'e':  // APPENDS
         {
           std::vector<t_P> items = popmark();
-          if (top().kind != PValue::LIST) throw std::runtime_error("corrupted pickle (append)");
+          if (top().kind != PValue::LIST)
+            throw std::runtime_error("corrupted pickle (append)");
           top().list.insert(top().list.end(), items.begin(), items.end());
           break;
         }
-        case 's':                                       // SETITEM
+        case 's':  // SETITEM
         {
           t_P v = pop(), k = pop();
           if (top().kind == PValue::DICT) top().dict.push_back({k, v});
           break;
         }
-        case 'u':                                       // SETITEMS
+        case 'u':  // SETITEMS
         {
           std::vector<t_P> items = popmark();
           if (top().kind == PValue::DICT)
-            for (size_t k = 0; k + 1 < items.size(); k += 2) top().dict.push_back({items[k], items[k + 1]});
+            for (size_t k = 0; k + 1 < items.size(); k += 2)
+              top().dict.push_back({items[k], items[k + 1]});
           break;
         }
         case 'q':
-        case 'r':                                       // BINPUT, LONG_BINPUT
+        case 'r':  // BINPUT, LONG_BINPUT
         {
           uint64_t const k = le(op == 'q' ? 1 : 4);
-          if (stack.empty()) throw std::runtime_error("corrupted pickle (empty stack)");
+          if (stack.empty())
+            throw std::runtime_error("corrupted pickle (empty stack)");
           memo[k] = stack.back();
           break;
         }
-        case 0x94:                                      // MEMOIZE
-          if (stack.empty()) throw std::runtime_error("corrupted pickle (empty stack)");
+        case 0x94:  // MEMOIZE
+          if (stack.empty())
+            throw std::runtime_error("corrupted pickle (empty stack)");
           memo[memo.size()] = stack.back();
           break;
         case 'h':
-        case 'j':                                       // BINGET, LONG_BINGET
+        case 'j':  // BINGET, LONG_BINGET
         {
           auto it = memo.find(le(op == 'h' ? 1 : 4));
-          if (it == memo.end()) throw std::runtime_error("corrupted pickle (memo)");
+          if (it == memo.end())
+            throw std::runtime_error("corrupted pickle (memo)");
           stack.push_back(it->second);
           break;
         }
-        case 'c':                                       // GLOBAL
+        case 'c':  // GLOBAL
         {
           std::string const mod = line(), name = line();
           stack.push_back(make(PValue::OTHER));
           top().s = mod + "." + name;
           break;
         }
-        case 0x93:                                      // STACK_GLOBAL
+        case 0x93:  // STACK_GLOBAL
         {
           t_P name = pop(), mod = pop();
           stack.push_back(make(PValue::OTHER));
           top().s = mod->s + "." + name->s;
           break;
         }
-        case 'Q':                                       // BINPERSID: storage of a tensor
+        case 'Q':  // BINPERSID: storage of a tensor
         {
           t_P pid = pop();
-          if (pid->kind != PValue::LIST || pid->list.size() < 5 || pid->list[0]->s != "storage" ||
-              pid->list[1]->kind != PValue::OTHER || pid->list[2]->kind != PValue::STR)
+          if (pid->kind != PValue::LIST || pid->list.size() < 5 ||
+              pid->list[0]->s != "storage" ||
+              pid->list[1]->kind != PValue::OTHER ||
+              pid->list[2]->kind != PValue::STR)
             throw std::runtime_error("unsupported persistent object");
           stack.push_back(make(PValue::OTHER));
           top().s    = pid->list[1]->s;
           top().list = {pid->list[2], pid->list[4]};
           break;
         }
-        case 'R':                                       // REDUCE
+        case 'R':  // REDUCE
         {
           t_P args = pop(), fct = pop();
           if (fct->kind != PValue::OTHER || args->kind != PValue::LIST)
@@ -1869,20 +1955,26 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
           }
           break;
         }
-        case 0x81:                                      // NEWOBJ
+        case 0x81:  // NEWOBJ
         {
           t_P args = pop(), cls = pop();
           stack.push_back(make(PValue::OTHER));
           top().s = cls->s;
           break;
         }
-        case 'b': pop(); break;                         // BUILD: state ignored
-        case '0': pop(); break;                         // POP
+        case 'b':
+          pop();
+          break;  // BUILD: state ignored
+        case '0':
+          pop();
+          break;  // POP
         default:
-          throw std::runtime_error("unsupported pickle opcode " + std::to_string((int)op));
+          throw std::runtime_error("unsupported pickle opcode " +
+                                   std::to_string((int)op));
       }
     }
-    if (stack.size() != 1) throw std::runtime_error("corrupted pickle (stack at the end)");
+    if (stack.size() != 1)
+      throw std::runtime_error("corrupted pickle (stack at the end)");
     root = stack.back();
   }
   catch (std::exception const& ex)
@@ -1894,25 +1986,31 @@ NETIO::read_pickle(std::string const& filename, std::shared_ptr<PValue>& root, s
 }
 
 inline bool
-NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int const activ)
+NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg,
+                 int const activ)
 {
   Dict D;
   if (!read_pickle(filename, D.root, msg)) return false;
   PValue const& root = *D.root;
-  auto fail = [&](std::string const& what) {
+  auto fail          = [&](std::string const& what)
+  {
     msg = what;
     return false;
   };
 
   PValue const *type = root.at("model_type"), *config = root.at("config"),
                *state = root.at("state_dict");
-  if (!type || type->kind != PValue::STR || !config || !state || state->kind != PValue::DICT)
-    return fail("not a dictionary with entries model_type, config and state_dict");
+  if (!type || type->kind != PValue::STR || !config || !state ||
+      state->kind != PValue::DICT)
+    return fail(
+        "not a dictionary with entries model_type, config and state_dict");
   D.type = type->s;
   if (D.type == "KAN" || D.type == "ANN") D.type += "model";
-  if (D.type != "KANmodel" && D.type != "ANNmodel") return fail("unknown model type '" + type->s + "'");
+  if (D.type != "KANmodel" && D.type != "ANNmodel")
+    return fail("unknown model type '" + type->s + "'");
   std::vector<double> widths, intervals;
-  if (!config->at("widths") || !config->at("widths")->numbers(widths) || widths.size() < 2)
+  if (!config->at("widths") || !config->at("widths")->numbers(widths) ||
+      widths.size() < 2)
     return fail("no list widths of at least two numbers in config");
   for (double const w : widths)
   {
@@ -1923,29 +2021,35 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
 
   // Tensor of the state dictionary with the given dimensions
   auto tensor = [&](std::string const& name, std::vector<size_t> const& dims,
-                    std::vector<double>& val) {
+                    std::vector<double>& val)
+  {
     PValue const* t = state->at(name);
-    if (!t || t->kind != PValue::TENSOR) return fail("no tensor " + name + " in state_dict");
-    if (t->dims != dims) return fail("tensor " + name + " of unexpected dimensions");
+    if (!t || t->kind != PValue::TENSOR)
+      return fail("no tensor " + name + " in state_dict");
+    if (t->dims != dims)
+      return fail("tensor " + name + " of unexpected dimensions");
     for (double const v : t->val)
-      if (!std::isfinite(v)) return fail("tensor " + name + " with entries that are not finite");
+      if (!std::isfinite(v))
+        return fail("tensor " + name + " with entries that are not finite");
     val = t->val;
     return true;
   };
 
   if (D.type == "KANmodel")
   {
-    if (!config->at("intervals") || !config->at("intervals")->numbers(intervals) ||
+    if (!config->at("intervals") ||
+        !config->at("intervals")->numbers(intervals) ||
         intervals.size() != nlay)
       return fail("no list intervals with one number per layer in config");
     D.kan.resize(nlay);
     for (size_t l = 0; l < nlay; ++l)
     {
-      if (!(intervals[l] >= 1.)) return fail("number of intervals below 1 in config");
-      Dict::KANLayer& K = D.kan[l];
-      K.nin             = D.widths[l];
-      K.nout            = D.widths[l + 1];
-      K.R               = (size_t)intervals[l] - 1;
+      if (!(intervals[l] >= 1.))
+        return fail("number of intervals below 1 in config");
+      Dict::KANLayer& K   = D.kan[l];
+      K.nin               = D.widths[l];
+      K.nout              = D.widths[l + 1];
+      K.R                 = (size_t)intervals[l] - 1;
       std::string const k = "layers." + std::to_string(l) + ".";
       if (!tensor(k + "edge_bias", {K.nout, K.nin}, K.c) ||
           !tensor(k + "linear_weight", {K.nout, K.nin, 1}, K.v) ||
@@ -1974,7 +2078,10 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
     {
       std::string s = a->s;
       for (auto& c : s) c = (char)std::tolower((unsigned char)c);
-      act = (s == "relu" ? (int)RELU : s == "tanh" ? (int)TANH : s == "sigmoid" ? (int)SIGMOID : -2);
+      act = (s == "relu"      ? (int)RELU
+             : s == "tanh"    ? (int)TANH
+             : s == "sigmoid" ? (int)SIGMOID
+                              : -2);
       if (act == -2) return fail("activation '" + a->s + "' is not supported");
     }
     else if (act != RELU && act != TANH && act != SIGMOID && nlay > 1)
@@ -1983,21 +2090,26 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
       // Sets of bounds, each with its entry of bounds: in an entry bounds of each entry, or a
       // single set, entry bounds itself holding layers
       std::vector<std::pair<PValue const*, PValue const*>> sets;
-      if (PValue const* bounds = root.at("bounds"); bounds && bounds->kind == PValue::DICT)
+      if (PValue const* bounds = root.at("bounds");
+          bounds && bounds->kind == PValue::DICT)
       {
         if (bounds->at("layers"))
           sets.push_back({bounds, bounds});
         else
           for (auto const& e : bounds->dict)
-            if (e.second) sets.push_back({e.second.get(), e.second->at("bounds")});
+            if (e.second)
+              sets.push_back({e.second.get(), e.second->at("bounds")});
       }
       for (size_t s = 0; act < 0 && s < sets.size(); ++s)
       {
         PValue const* b = sets[s].second;
         PValue const* L = b ? b->at("layers") : nullptr;
-        if (!L || L->kind != PValue::LIST || L->list.empty() || !L->list[0]) continue;
-        PValue const *pre = L->list[0]->at("pre"), *post = L->list[0]->at("post");
-        if (!pre || !post || pre->kind != PValue::TENSOR || post->kind != PValue::TENSOR ||
+        if (!L || L->kind != PValue::LIST || L->list.empty() || !L->list[0])
+          continue;
+        PValue const *pre  = L->list[0]->at("pre"),
+                     *post = L->list[0]->at("post");
+        if (!pre || !post || pre->kind != PValue::TENSOR ||
+            post->kind != PValue::TENSOR ||
             pre->val.size() != post->val.size() || pre->val.empty())
           continue;
         for (int cand : {(int)RELU, (int)TANH, (int)SIGMOID})
@@ -2006,8 +2118,9 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
           for (size_t k = 0; match && k < pre->val.size(); ++k)
           {
             double const z = pre->val[k],
-                         g = (cand == RELU ? std::max(z, 0.) : cand == TANH ? std::tanh(z)
-                                                                            : 1. / (1. + std::exp(-z)));
+                         g = (cand == RELU   ? std::max(z, 0.)
+                              : cand == TANH ? std::tanh(z)
+                                             : 1. / (1. + std::exp(-z)));
             match = std::fabs(g - post->val[k]) <= 1e-6 * (1. + std::fabs(g));
           }
           if (match)
@@ -2034,15 +2147,19 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
           pre[l] = L->list[l] ? L->list[l]->at("pre") : nullptr;
           valid  = pre[l] && pre[l]->kind == PValue::TENSOR &&
                   pre[l]->dims == std::vector<size_t>{D.widths[l + 1], 2};
-          for (size_t k = 0; valid && k < (pre[l] ? pre[l]->val.size() : 0); ++k)
+          for (size_t k = 0; valid && k < (pre[l] ? pre[l]->val.size() : 0);
+               ++k)
             valid = std::isfinite(pre[l]->val[k]);
         }
         if (!valid) continue;
         int found = -1, nfound = 0;
         for (int cand : {(int)RELU, (int)TANH, (int)SIGMOID})
         {
-          auto g = [cand](double const z) {
-            return cand == RELU ? std::max(z, 0.) : cand == TANH ? std::tanh(z) : 1. / (1. + std::exp(-z));
+          auto g = [cand](double const z)
+          {
+            return cand == RELU   ? std::max(z, 0.)
+                   : cand == TANH ? std::tanh(z)
+                                  : 1. / (1. + std::exp(-z));
           };
           bool match = true;
           for (size_t l = 1; match && l < nlay; ++l)
@@ -2054,7 +2171,8 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
               double lo = bl[l][j], up = bl[l][j];
               for (size_t i = 0; i < nin; ++i)
               {
-                double const w = Wl[l][j * nin + i], gl = g(pre[l - 1]->val[2 * i]),
+                double const w  = Wl[l][j * nin + i],
+                             gl = g(pre[l - 1]->val[2 * i]),
                              gu = g(pre[l - 1]->val[2 * i + 1]);
                 lo += std::min(w * gl, w * gu);
                 up += std::max(w * gl, w * gu);
@@ -2073,8 +2191,10 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
         if (nfound == 1) act = found;
       }
       if (act < 0)
-        return fail("activation of the hidden layers neither named in config nor recognised from the "
-                    "bounds in the file");
+        return fail(
+            "activation of the hidden layers neither named in config nor "
+            "recognised from the "
+            "bounds in the file");
     }
     for (size_t l = 0; l < nlay; ++l)
     {
@@ -2084,26 +2204,34 @@ NETIO::read_dict(std::string const& filename, Dict& dict, std::string& msg, int 
       for (size_t j = 0; j < nout; ++j)
       {
         layer[j].push_back(b[j]);
-        layer[j].insert(layer[j].end(), W.begin() + j * nin, W.begin() + (j + 1) * nin);
+        layer[j].insert(layer[j].end(), W.begin() + j * nin,
+                        W.begin() + (j + 1) * nin);
       }
       D.ann.push_back({layer, l + 1 < nlay ? act : (int)LINEAR});
     }
   }
 
   // Scalings
-  if (PValue const* norm = root.at("normalization"); norm && norm->kind == PValue::DICT)
+  if (PValue const* norm = root.at("normalization");
+      norm && norm->kind == PValue::DICT)
   {
-    auto scaling = [&](std::string const& side, size_t const n, std::vector<double>& lower,
-                       std::vector<double>& upper) {
+    auto scaling = [&](std::string const& side, size_t const n,
+                       std::vector<double>& lower, std::vector<double>& upper)
+    {
       PValue const* sc = norm->at(side);
       if (!sc || sc->kind == PValue::NONE) return true;
-      if (!sc->at("lower") || !sc->at("upper") || !sc->at("lower")->numbers(lower) ||
-          !sc->at("upper")->numbers(upper) || lower.size() != n || upper.size() != n)
-        return fail("normalization of " + side + " without lists lower and upper of " +
-                    std::to_string(n) + " numbers");
+      if (!sc->at("lower") || !sc->at("upper") ||
+          !sc->at("lower")->numbers(lower) ||
+          !sc->at("upper")->numbers(upper) || lower.size() != n ||
+          upper.size() != n)
+        return fail("normalization of " + side +
+                    " without lists lower and upper of " + std::to_string(n) +
+                    " numbers");
       for (size_t i = 0; i < n; ++i)
-        if (!(upper[i] > lower[i]) || !std::isfinite(lower[i]) || !std::isfinite(upper[i]))
-          return fail("normalization of " + side + " with upper not above lower");
+        if (!(upper[i] > lower[i]) || !std::isfinite(lower[i]) ||
+            !std::isfinite(upper[i]))
+          return fail("normalization of " + side +
+                      " with upper not above lower");
       return true;
     };
     if (!scaling("x", D.widths.front(), D.xlower, D.xupper) ||
@@ -2139,7 +2267,9 @@ NETIO::fold_scaling(t_Data& data, Dict const& dict, std::string& msg)
   {
     if (data.back().second != LINEAR)
     {
-      msg = "scaling of the outputs cannot be folded into a layer that is not linear";
+      msg =
+          "scaling of the outputs cannot be folded into a layer that is not "
+          "linear";
       return false;
     }
     if (data.back().first.size() != dict.zlower.size())

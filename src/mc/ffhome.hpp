@@ -195,8 +195,8 @@ class FFHOME
   //! ffhome_traits<O>::copy(obj) otherwise
   template <typename OBJ>
   static auto
-  _copy_of(OBJ const& obj, std::shared_ptr<OPT> const& popt, int)
-      -> decltype(ffhome_traits<OBJ>::copy(obj, popt))
+  _copy_of(OBJ const& obj, std::shared_ptr<OPT> const& popt,
+           int) -> decltype(ffhome_traits<OBJ>::copy(obj, popt))
   {
     return ffhome_traits<OBJ>::copy(obj, popt);
   }
@@ -264,7 +264,8 @@ class FFHOME
   //! through <a>hold</a> if not null
   static std::shared_ptr<Home>
   _home_make(FFBase const* dag, t_Key const& key, O* pObj,
-             std::shared_ptr<void> const& hold, std::shared_ptr<OPT> const& popt,
+             std::shared_ptr<void> const& hold,
+             std::shared_ptr<OPT> const& popt,
              std::shared_ptr<Home> const& parent)
   {
     std::shared_ptr<Home> home(new Home(dag, key, pObj, hold, popt, parent));
@@ -301,7 +302,7 @@ class FFHOME
   _set_home(std::shared_ptr<Home> const& home)
   {
     if (_ownObj && _ptrObj && !_keep) delete _ptrObj;
-    _ownObj    = false;
+    _ownObj = false;
     _keep.reset();
     _home      = home;
     _ptrObj    = home->obj;
@@ -351,8 +352,8 @@ class FFHOME
       {
         std::shared_ptr<O> copy;
         if (policy > 0) copy = _copy_of(*pObj, _popt, 0);
-        home = _home_make(dag, key, policy > 0 ? copy.get() : pObj, copy,
-                          _popt, nullptr);
+        home = _home_make(dag, key, policy > 0 ? copy.get() : pObj, copy, _popt,
+                          nullptr);
       }
     }
     // an object handed over is deleted with its home, or now if the home
@@ -441,8 +442,13 @@ class FFHOME
     Home(FFBase const* dag_, t_Key const& key_, O* obj_,
          std::shared_ptr<void> const& hold_, std::shared_ptr<OPT> const& popt_,
          std::shared_ptr<Home> const& parent_)
-        : dag(dag_), key(key_), serial(ffhome_uid()), obj(obj_), hold(hold_),
-          popt(popt_), parent(parent_)
+        : dag(dag_),
+          key(key_),
+          serial(ffhome_uid()),
+          obj(obj_),
+          hold(hold_),
+          popt(popt_),
+          parent(parent_)
     {
     }
 

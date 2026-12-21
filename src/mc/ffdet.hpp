@@ -249,10 +249,14 @@ class Det
   {
     if (!_set_plan())
       throw std::runtime_error(
-          std::string("mc::Det::") + what + " ** Matrix of size " + std::to_string(_n) +
-          (dense() ? "" : ", whose Laplace expansion has more minors than a dense matrix of size MAXSIZE,") +
+          std::string("mc::Det::") + what + " ** Matrix of size " +
+          std::to_string(_n) +
+          (dense() ? ""
+                   : ", whose Laplace expansion has more minors than a dense "
+                     "matrix of size MAXSIZE,") +
           " beyond Options::MAXSIZE = " + std::to_string(options.MAXSIZE) +
-          " (at most 30): only the evaluations in double precision and with forward "
+          " (at most 30): only the evaluations in double precision and with "
+          "forward "
           "derivatives are available\n");
   }
 
@@ -275,7 +279,8 @@ class Det
   //! @brief LU factorization with partial pivoting of the n-by-n matrix A
   //! (row-major, overwritten by the factors, the unit lower factor below the
   //! diagonal), the row of each pivot in piv; returns the determinant
-  static double _lu(size_t const n, std::vector<double>& A, std::vector<size_t>& piv);
+  static double _lu(size_t const n, std::vector<double>& A,
+                    std::vector<size_t>& piv);
 
   //! @brief Mean-value form of the determinant in interval arithmetic
   T _meanvalue(T const* x) const;
@@ -447,7 +452,8 @@ class Det
     }
 #if defined(MC__USE_ARMADILLO)
     arma::mat A(_n, _n, arma::fill::zeros);
-    for (size_t k = 0; k < _ent.size(); ++k) A(_ent[k] / _n, _ent[k] % _n) = x[k];
+    for (size_t k = 0; k < _ent.size(); ++k)
+      A(_ent[k] / _n, _ent[k] % _n) = x[k];
     y[0] = arma::det(A);
 #else
     std::vector<double> A(_n * _n, 0.);
@@ -500,7 +506,8 @@ class Det
   {
     _check_size("eval");
     _set_dag();
-    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), y, _varin.size(), _varin.data(), x);
+    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), y,
+               _varin.size(), _varin.data(), x);
   }
 
   //! @brief Contract the bounds x on the entries and y on the determinant:
@@ -638,7 +645,8 @@ Det<T>::_set_plan() const
   std::unordered_map<uint64_t, size_t> memo;
   bool over = false;
   std::vector<std::vector<Term>> stack(n);
-  std::function<size_t(size_t, uint64_t)> minor = [&](size_t const r, uint64_t const S) -> size_t
+  std::function<size_t(size_t, uint64_t)> minor =
+      [&](size_t const r, uint64_t const S) -> size_t
   {
     auto const it = memo.find(S);
     if (it != memo.end()) return it->second;
@@ -662,7 +670,8 @@ Det<T>::_set_plan() const
         terms.push_back(Term{static_cast<size_t>(op), NOMINOR, false});
         continue;
       }
-      size_t const sub = minor(r + 1, S & ~(uint64_t(1) << j));  // uses the stacks of the rows below
+      size_t const sub = minor(
+          r + 1, S & ~(uint64_t(1) << j));  // uses the stacks of the rows below
       if (over) return NOMINOR;
       if (sub == NOMINOR) continue;
       terms.push_back(Term{static_cast<size_t>(op), sub, neg});
@@ -671,7 +680,8 @@ Det<T>::_set_plan() const
     if (!terms.empty())
     {
       idx = _minors.size();
-      _minors.push_back(std::make_pair(_terms.size(), _terms.size() + terms.size()));
+      _minors.push_back(
+          std::make_pair(_terms.size(), _terms.size() + terms.size()));
       _terms.insert(_terms.end(), terms.begin(), terms.end());
     }
     memo[S] = idx;
@@ -846,7 +856,8 @@ Det<T>::_cofactors(double const* x, double* C, double& d) const
     suf(n - 1) = 1.;
     for (size_t i = n - 1; i-- > 0;) suf(i) = suf(i + 1) * s(i + 1);
     for (size_t i = 0; i < n; ++i) p(i) = pre(i) * suf(i);
-    double const sg = (arma::det(U) < 0. ? -1. : 1.) * (arma::det(V) < 0. ? -1. : 1.);
+    double const sg =
+        (arma::det(U) < 0. ? -1. : 1.) * (arma::det(V) < 0. ? -1. : 1.);
     arma::mat const Cm = sg * U * arma::diagmat(p) * V.t();
     for (size_t k = 0; k < nn; ++k) C[k] = Cm(_ent[k] / n, _ent[k] % n);
     return;
@@ -868,8 +879,9 @@ Det<T>::_cofactors(double const* x, double* C, double& d) const
   // beyond: C = det(A) inv(A)^T, from the LU factors (P A = L U)
   for (size_t k = 0; k < n; ++k)
     if (LU[k * n + k] == 0.)
-      throw std::runtime_error("mc::Det::grad ** Singular matrix of size " + std::to_string(n) +
-                               " beyond Options::MAXSIZE: cofactors need MC__USE_ARMADILLO\n");
+      throw std::runtime_error(
+          "mc::Det::grad ** Singular matrix of size " + std::to_string(n) +
+          " beyond Options::MAXSIZE: cofactors need MC__USE_ARMADILLO\n");
   for (size_t j = 0; j < n; ++j)
   {
     // column j of inv(A): solve A z = e_j, i.e. L U z = P e_j
@@ -884,7 +896,8 @@ Det<T>::_cofactors(double const* x, double* C, double& d) const
       z[i] /= LU[i * n + i];
     }
     for (size_t i = 0; i < n; ++i)
-      if (_op[j * n + i] >= 0) C[_op[j * n + i]] = d * z[i];  // C(j,i) = det(A) inv(A)(i,j)
+      if (_op[j * n + i] >= 0)
+        C[_op[j * n + i]] = d * z[i];  // C(j,i) = det(A) inv(A)(i,j)
   }
 #endif
 }
@@ -896,7 +909,8 @@ Det<T>::_meanvalue(T const* x) const
   size_t const nn = _ent.size();
   std::vector<T> c(nn), G(nn), M;
   for (size_t k = 0; k < nn; ++k) c[k] = Op<T>::point(Op<T>::mid(x[k]));
-  T r = _laplace(c.data(), M);  // determinant at the midpoint, in interval arithmetic
+  T r = _laplace(c.data(),
+                 M);  // determinant at the midpoint, in interval arithmetic
   _laplace_grad(x, G.data(), static_cast<T*>(nullptr));
   for (size_t k = 0; k < nn; ++k) r = r + G[k] * (x[k] - c[k]);
   return r;
@@ -920,7 +934,7 @@ Det<T>::reval(T* x, T* y) const
   for (size_t k = 0; k < nn; ++k)
   {
     if (Op<T>::l(G[k]) <= 0. && Op<T>::u(G[k]) >= 0.) continue;
-    xk[k] = Op<T>::point(0.);
+    xk[k]     = Op<T>::point(0.);
     T const R = _laplace(xk.data(), M);
     if (!Op<T>::inter(x[k], x[k], (y[0] - R) / G[k])) return false;
     xk[k] = x[k];
@@ -944,7 +958,8 @@ Det<T>::_set_dag()
 //! @brief Options of the operations on a determinant (mc::FFDet): those of
 //! its relaxations (mc::FFEXTERN_OPTIONS) and those of the map (mc::Det::Options)
 template <typename T>
-struct FFEXTERN_OPTIONS<T, Det<T>> : public FFEXTERN_OPTIONS<T, void>, public Det<T>::Options
+struct FFEXTERN_OPTIONS<T, Det<T>> : public FFEXTERN_OPTIONS<T, void>,
+                                     public Det<T>::Options
 {
   //! @brief Default constructor
   FFEXTERN_OPTIONS() { reset(); }
@@ -970,9 +985,11 @@ struct ffhome_traits<Det<T>>
   template <typename OPT>
   static auto
   copy(Det<T> const& obj, std::shared_ptr<OPT> const& popt)
-      -> decltype(std::shared_ptr<typename Det<T>::Options>(popt), std::shared_ptr<Det<T>>())
+      -> decltype(std::shared_ptr<typename Det<T>::Options>(popt),
+                  std::shared_ptr<Det<T>>())
   {
-    return std::make_shared<Det<T>>(obj, std::shared_ptr<typename Det<T>::Options>(popt));
+    return std::make_shared<Det<T>>(
+        obj, std::shared_ptr<typename Det<T>::Options>(popt));
   }
 };
 
@@ -1002,15 +1019,19 @@ class FFDet
   static Det<T>*
   _map(size_t const nA, FFVar const* pA, std::vector<FFVar>& vOp)
   {
-    size_t n = static_cast<size_t>(std::llround(std::sqrt(static_cast<double>(nA))));
+    size_t n =
+        static_cast<size_t>(std::llround(std::sqrt(static_cast<double>(nA))));
     if (!n || n * n != nA)
       throw std::runtime_error("mc::FFDet ** " + std::to_string(nA) +
-                               " operands: the determinant takes the n*n entries of a square matrix, row by row\n");
+                               " operands: the determinant takes the n*n "
+                               "entries of a square matrix, row by row\n");
     std::vector<bool> zero(nA, false);
     vOp.clear();
     for (size_t k = 0; k < nA; ++k)
     {
-      zero[k] = ((pA[k].id().first == FFVar::CINT || pA[k].id().first == FFVar::CREAL) && pA[k].num().val() == 0.);
+      zero[k] = ((pA[k].id().first == FFVar::CINT ||
+                  pA[k].id().first == FFVar::CREAL) &&
+                 pA[k].num().val() == 0.);
       if (!zero[k]) vOp.push_back(pA[k]);
     }
     static std::mutex mtx;

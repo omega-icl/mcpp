@@ -53,8 +53,8 @@ main()
     }
   }
   check(ncuts[0] > 0 && ncuts[1] == ncuts[0],
-        "PolImg::generate_cuts with a constant dependent: " + std::to_string(ncuts[1]) +
-            " cuts, as without it");
+        "PolImg::generate_cuts with a constant dependent: " +
+            std::to_string(ncuts[1]) + " cuts, as without it");
 
   // Zero polynomial
   mc::SLiftEnv SPE(&DAG);
@@ -69,7 +69,8 @@ main()
   {
     thrown = true;
   }
-  check(!thrown && Z.cst() && Z.num().val() == 0., "SLiftEnv::insert_dag of the zero polynomial: the constant 0");
+  check(!thrown && Z.cst() && Z.num().val() == 0.,
+        "SLiftEnv::insert_dag of the zero polynomial: the constant 0");
 
   std::cout << npass << " passed, " << nfail << " failed" << std::endl;
   return nfail ? 1 : 0;

@@ -1,8 +1,7 @@
 #define TEST_POLY       // <-- select test function here
 const int NX = 40;      // <-- select discretization here
 #define SAVE_RESULTS    // <-- specify whether to save results to file
-#define ADD_BREAKPOINT  // <-- specify whether to add breakpoints to the
-                        // variables
+#define ADD_BREAKPOINT  // <-- specify whether to add breakpoints to the variables
 const int NDIV = 5;     // <-- select number of breakpoints
 #undef USE_MIP          // <-- specify whether to use piecewise-linear cuts
 

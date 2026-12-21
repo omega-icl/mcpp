@@ -228,91 +228,73 @@ var : SLiftVar
       .def(py::self / double())
       .def(double() / py::self);
 
-  m.def(
-      "inv", [](SV const& x) { return mc::inv(x); }, py::arg("x"), R"doc(
+  m.def("inv", [](SV const& x) { return mc::inv(x); }, py::arg("x"), R"doc(
 SLiftVar overload: reciprocal 1/x in the lifting arithmetic (rational).
 )doc");
-  m.def(
-      "sqr", [](SV const& x) { return mc::sqr(x); }, py::arg("x"), R"doc(
+  m.def("sqr", [](SV const& x) { return mc::sqr(x); }, py::arg("x"), R"doc(
 SLiftVar overload: square x**2 in the lifting arithmetic (polynomial).
 )doc");
-  m.def(
-      "sqrt", [](SV const& x) { return mc::sqrt(x); }, py::arg("x"), R"doc(
+  m.def("sqrt", [](SV const& x) { return mc::sqrt(x); }, py::arg("x"), R"doc(
 SLiftVar overload: sqrt(x) in the lifting arithmetic; lifted as a new
 auxiliary (converted to a sqr constraint if option SQRT2SQR is enabled).
 )doc");
-  m.def(
-      "exp", [](SV const& x) { return mc::exp(x); }, py::arg("x"), R"doc(
+  m.def("exp", [](SV const& x) { return mc::exp(x); }, py::arg("x"), R"doc(
 SLiftVar overload: exp(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "log", [](SV const& x) { return mc::log(x); }, py::arg("x"), R"doc(
+  m.def("log", [](SV const& x) { return mc::log(x); }, py::arg("x"), R"doc(
 SLiftVar overload: log(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint (as exp if option LOG2EXP is enabled).
 )doc");
-  m.def(
-      "xlog", [](SV const& x) { return mc::xlog(x); }, py::arg("x"), R"doc(
+  m.def("xlog", [](SV const& x) { return mc::xlog(x); }, py::arg("x"), R"doc(
 SLiftVar overload: x*log(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "cos", [](SV const& x) { return mc::cos(x); }, py::arg("x"), R"doc(
+  m.def("cos", [](SV const& x) { return mc::cos(x); }, py::arg("x"), R"doc(
 SLiftVar overload: cos(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "sin", [](SV const& x) { return mc::sin(x); }, py::arg("x"), R"doc(
+  m.def("sin", [](SV const& x) { return mc::sin(x); }, py::arg("x"), R"doc(
 SLiftVar overload: sin(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "tan", [](SV const& x) { return mc::tan(x); }, py::arg("x"), R"doc(
+  m.def("tan", [](SV const& x) { return mc::tan(x); }, py::arg("x"), R"doc(
 SLiftVar overload: tan(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint (as atan if option TAN2ATAN is enabled).
 )doc");
-  m.def(
-      "acos", [](SV const& x) { return mc::acos(x); }, py::arg("x"), R"doc(
+  m.def("acos", [](SV const& x) { return mc::acos(x); }, py::arg("x"), R"doc(
 SLiftVar overload: acos(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint (as cos if option ACOS2COS is enabled).
 )doc");
-  m.def(
-      "asin", [](SV const& x) { return mc::asin(x); }, py::arg("x"), R"doc(
+  m.def("asin", [](SV const& x) { return mc::asin(x); }, py::arg("x"), R"doc(
 SLiftVar overload: asin(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint (as sin if option ASIN2SIN is enabled).
 )doc");
-  m.def(
-      "atan", [](SV const& x) { return mc::atan(x); }, py::arg("x"), R"doc(
+  m.def("atan", [](SV const& x) { return mc::atan(x); }, py::arg("x"), R"doc(
 SLiftVar overload: atan(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint (as tan if option ATAN2TAN is enabled).
 )doc");
-  m.def(
-      "cosh", [](SV const& x) { return mc::cosh(x); }, py::arg("x"), R"doc(
+  m.def("cosh", [](SV const& x) { return mc::cosh(x); }, py::arg("x"), R"doc(
 SLiftVar overload: cosh(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "sinh", [](SV const& x) { return mc::sinh(x); }, py::arg("x"), R"doc(
+  m.def("sinh", [](SV const& x) { return mc::sinh(x); }, py::arg("x"), R"doc(
 SLiftVar overload: sinh(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "tanh", [](SV const& x) { return mc::tanh(x); }, py::arg("x"), R"doc(
+  m.def("tanh", [](SV const& x) { return mc::tanh(x); }, py::arg("x"), R"doc(
 SLiftVar overload: tanh(x) in the lifting arithmetic; introduces a
 transcendental lifting constraint.
 )doc");
-  m.def(
-      "fabs", [](SV const& x) { return mc::fabs(x); }, py::arg("x"), R"doc(
+  m.def("fabs", [](SV const& x) { return mc::fabs(x); }, py::arg("x"), R"doc(
 SLiftVar overload: absolute value |x| in the lifting arithmetic; introduces
 a lifting constraint.
 )doc");
-  m.def(
-      "erf", [](SV const& x) { return mc::erf(x); }, py::arg("x"), R"doc(
+  m.def("erf", [](SV const& x) { return mc::erf(x); }, py::arg("x"), R"doc(
 SLiftVar overload: error function erf(x) in the lifting arithmetic;
 introduces a transcendental lifting constraint.
 )doc");
-  m.def(
-      "fstep", [](SV const& x) { return mc::fstep(x); }, py::arg("x"), R"doc(
+  m.def("fstep", [](SV const& x) { return mc::fstep(x); }, py::arg("x"), R"doc(
 SLiftVar overload: forward step function (1 if x>=0, else 0) in the lifting
 arithmetic; introduces a lifting constraint.
 )doc");

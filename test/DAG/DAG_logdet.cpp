@@ -88,7 +88,7 @@ static std::vector<double>
 gradient(std::vector<double> const& z, size_t const n)
 {
   std::vector<double> const A = full(z, n);
-  double const d = leibniz(A, n);
+  double const d              = leibniz(A, n);
   std::vector<double> g(z.size());
   for (size_t i = 0; i < n; ++i)
     for (size_t j = i; j < n; ++j)
@@ -97,7 +97,8 @@ gradient(std::vector<double> const& z, size_t const n)
       for (size_t k = 0; k < n; ++k)
         for (size_t l = 0; l < n; ++l)
           if (k != i && l != j) m.push_back(A[k * n + l]);
-      double const c = (n == 1 ? 1. : leibniz(m, n - 1)) * (((i + j) % 2) ? -1. : 1.);
+      double const c =
+          (n == 1 ? 1. : leibniz(m, n - 1)) * (((i + j) % 2) ? -1. : 1.);
       g[mc::SymMat::pos(n, i, j)] = (i == j ? 1. : 2.) * c / d;
     }
   return g;
@@ -115,7 +116,8 @@ spd(size_t const n, double const cond = 10.)
   for (auto& l : lam) l = std::exp(U01(gen) * std::log(cond));
   for (size_t i = 0; i < n; ++i)
     for (size_t j = 0; j < n; ++j)
-      for (size_t k = 0; k < n; ++k) A[i * n + j] += Q[i * n + k] * lam[k] * Q[j * n + k];
+      for (size_t k = 0; k < n; ++k)
+        A[i * n + j] += Q[i * n + k] * lam[k] * Q[j * n + k];
   std::vector<double> z(n * (n + 1) / 2);
   for (size_t i = 0; i < n; ++i)
     for (size_t j = i; j < n; ++j) z[mc::SymMat::pos(n, i, j)] = A[i * n + j];
@@ -131,7 +133,8 @@ box(std::vector<double> const& z, size_t const n, double const delta)
     for (size_t j = i; j < n; ++j)
     {
       size_t const k = mc::SymMat::pos(n, i, j);
-      double const r = delta * std::sqrt(z[mc::SymMat::pos(n, i, i)] * z[mc::SymMat::pos(n, j, j)]);
+      double const r = delta * std::sqrt(z[mc::SymMat::pos(n, i, i)] *
+                                         z[mc::SymMat::pos(n, j, j)]);
       B[k]           = I(z[k] - r, z[k] + r);
     }
   return B;
@@ -182,7 +185,7 @@ main()
     }
     check("eigenpairs of random symmetric matrices, n = 1, 2, 5, 9", ok);
     // bounds on the eigenvalues of an interval matrix enclose those at sample points
-    size_t const n = 4;
+    size_t const n        = 4;
     std::vector<double> z = spd(n);
     std::vector<I> B      = box(z, n, 0.05);
     std::vector<double> c(z.size()), r(z.size()), Ac, R, w;
@@ -193,15 +196,20 @@ main()
     }
     mc::SymMat::unpack(n, c.data(), Ac);
     mc::SymMat::unpack(n, r.data(), R);
-    auto const eh = mc::SymMat::eigbnd(n, Ac, R, 8), er = mc::SymMat::eigbnd(n, Ac, R, 0);
-    ok = eh.lmin >= er.lmin - 1e-12 && eh.lmax <= er.lmax + 1e-12;
+    auto const eh = mc::SymMat::eigbnd(n, Ac, R, 8),
+               er = mc::SymMat::eigbnd(n, Ac, R, 0);
+    ok            = eh.lmin >= er.lmin - 1e-12 && eh.lmax <= er.lmax + 1e-12;
     for (int s = 0; s < 300; ++s)
     {
       mc::SymMat::eig(n, full(point(B), n), w);
       ok = ok && eh.lmin <= w[0] + 1e-12 && w[n - 1] <= eh.lmax + 1e-12;
     }
-    std::cout << "  smallest eigenvalue >= " << eh.lmin << " (Hertz), " << er.lmin << " (Gershgorin, Rohn)" << std::endl;
-    check("eigenvalue bounds enclose 300 sample matrices; Hertz's tighten Gershgorin's and Rohn's", ok);
+    std::cout << "  smallest eigenvalue >= " << eh.lmin << " (Hertz), "
+              << er.lmin << " (Gershgorin, Rohn)" << std::endl;
+    check(
+        "eigenvalue bounds enclose 300 sample matrices; Hertz's tighten "
+        "Gershgorin's and Rohn's",
+        ok);
   }
 
   // ---------------------------------------------------------------------------
@@ -215,17 +223,20 @@ main()
       mc::FFGraph DAG;
       std::vector<mc::FFVar> A = DAG.add_vars(m);
       mc::FFLogDet<I> Op;
-      mc::FFVar L = Op(A);
+      mc::FFVar L           = Op(A);
       std::vector<double> z = spd(n), y(1);
       DAG.eval({L}, y, A, z);
       err = std::max(err, std::fabs(y[0] - logdet(z, n)));
       // the lower triangle, row by row, is the upper one column by column
       std::vector<mc::FFVar> Al(m);
       for (size_t i = 0; i < n; ++i)
-        for (size_t j = 0; j <= i; ++j) Al[mc::SymMat::pos_lower(i, j)] = A[mc::SymMat::pos(n, j, i)];
-      lower = lower && Op(Al, Op.LOWER) == L && Op(m, Al.data(), Op.LOWER) == L && Op(m, A.data()) == L;
+        for (size_t j = 0; j <= i; ++j)
+          Al[mc::SymMat::pos_lower(i, j)] = A[mc::SymMat::pos(n, j, i)];
+      lower = lower && Op(Al, Op.LOWER) == L &&
+              Op(m, Al.data(), Op.LOWER) == L && Op(m, A.data()) == L;
     }
-    check("Cholesky factorization against the Leibniz formula, n = 1..6", err < 1e-12);
+    check("Cholesky factorization against the Leibniz formula, n = 1..6",
+          err < 1e-12);
     check("lower layout and array overloads: the same operation", lower);
     mc::LogDet<I> ld(2);
     double y;
@@ -252,7 +263,7 @@ main()
     for (double delta : {0.01, 0.1})
     {
       double wall = 0., wnoc = 0., wnoch = 0., wsamp = 0.;
-      bool encl = true;
+      bool encl        = true;
       int const ntrial = 10;
       for (int t = 0; t < ntrial; ++t)
       {
@@ -281,17 +292,23 @@ main()
           hi             = std::max(hi, f);
         }
         for (I const* y : {&yall, &ynoc, &ynoch})
-          encl = encl && mc::Op<I>::l(*y) <= lo + 1e-10 && mc::Op<I>::u(*y) >= hi - 1e-10;
+          encl = encl && mc::Op<I>::l(*y) <= lo + 1e-10 &&
+                 mc::Op<I>::u(*y) >= hi - 1e-10;
         wall += mc::Op<I>::diam(yall);
         wnoc += mc::Op<I>::diam(ynoc);
         wnoch += mc::Op<I>::diam(ynoch);
         wsamp += hi - lo;
       }
-      std::cout << "  n = " << n << ", radius " << delta << ": width / sampled range, all " << std::setprecision(3)
-                << wall / wsamp << ", without centred forms " << wnoc / wsamp << ", without either "
-                << wnoch / wsamp << std::setprecision(6) << std::endl;
-      check("bounds enclose 400 sample values, n = " + std::to_string(n) + ", radius " + std::to_string(delta), encl);
-      check("the centred forms and the factorization do not widen them", wall <= wnoc + 1e-12 && wnoc <= wnoch + 1e-12);
+      std::cout << "  n = " << n << ", radius " << delta
+                << ": width / sampled range, all " << std::setprecision(3)
+                << wall / wsamp << ", without centred forms " << wnoc / wsamp
+                << ", without either " << wnoch / wsamp << std::setprecision(6)
+                << std::endl;
+      check("bounds enclose 400 sample values, n = " + std::to_string(n) +
+                ", radius " + std::to_string(delta),
+            encl);
+      check("the centred forms and the factorization do not widen them",
+            wall <= wnoc + 1e-12 && wnoc <= wnoch + 1e-12);
     }
   }
   {
@@ -300,15 +317,16 @@ main()
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     mc::FFLogDet<I> Op;
-    mc::FFVar F = sqr(Op(A)) + A[0];
+    mc::FFVar F           = sqr(Op(A)) + A[0];
     std::vector<double> z = spd(n), f(1);
-    std::vector<I> IA = box(z, n, 0.05), IF(1);
+    std::vector<I> IA     = box(z, n, 0.05), IF(1);
     DAG.eval({F}, IF, A, IA);
     bool ok = true;
     for (int s = 0; s < 200; ++s)
     {
       DAG.eval({F}, f, A, point(IA));
-      ok = ok && mc::Op<I>::l(IF[0]) <= f[0] + 1e-12 && f[0] <= mc::Op<I>::u(IF[0]) + 1e-12;
+      ok = ok && mc::Op<I>::l(IF[0]) <= f[0] + 1e-12 &&
+           f[0] <= mc::Op<I>::u(IF[0]) + 1e-12;
     }
     check("bounds through a DAG enclose 200 sample values", ok);
     // a box with an indefinite matrix: refused
@@ -326,17 +344,18 @@ main()
   }
 
   // ---------------------------------------------------------------------------
-  std::cout << "McCormick relaxations, spectral bounds and Chebyshev models" << std::endl;
+  std::cout << "McCormick relaxations, spectral bounds and Chebyshev models"
+            << std::endl;
   {
     size_t const n = 3, m = 6;
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     mc::FFLogDet<I> Op;
-    mc::FFVar L = Op(A);
+    mc::FFVar L           = Op(A);
     std::vector<double> z = spd(n), y(1);
     std::vector<I> IA     = box(z, n, 0.1);
-    bool ok = true;
-    double gap = 0.;
+    bool ok               = true;
+    double gap            = 0.;
     for (int s = 0; s < 100; ++s)
     {
       std::vector<double> a = point(IA, 0.);
@@ -361,7 +380,10 @@ main()
       gap += (ML[0].cc() - ML[0].cv()) / 100.;
     }
     std::cout << "  mean gap cc - cv: " << gap << std::endl;
-    check("McCormick relaxations: cv <= f <= cc at 100 points, their subgradients valid at 2000", ok);
+    check(
+        "McCormick relaxations: cv <= f <= cc at 100 points, their "
+        "subgradients valid at 2000",
+        ok);
 
     // spectral bounds: value, gradient and Hessian spectrum
     std::vector<SB> SA(m), SL(1);
@@ -372,9 +394,11 @@ main()
     {
       std::vector<double> a = point(IA);
       std::vector<double> g = gradient(a, n);
-      ok = ok && mc::Op<I>::l(SL[0].I()) <= logdet(a, n) + 1e-12 && logdet(a, n) <= mc::Op<I>::u(SL[0].I()) + 1e-12;
+      ok = ok && mc::Op<I>::l(SL[0].I()) <= logdet(a, n) + 1e-12 &&
+           logdet(a, n) <= mc::Op<I>::u(SL[0].I()) + 1e-12;
       for (size_t k = 0; k < m; ++k)
-        ok = ok && mc::Op<I>::l(SL[0].FI()[k]) <= g[k] + 1e-12 && g[k] <= mc::Op<I>::u(SL[0].FI()[k]) + 1e-12;
+        ok = ok && mc::Op<I>::l(SL[0].FI()[k]) <= g[k] + 1e-12 &&
+             g[k] <= mc::Op<I>::u(SL[0].FI()[k]) + 1e-12;
       // Hessian by central differences of the gradient
       std::vector<double> H(m * m), w;
       double const h = 1e-5;
@@ -384,15 +408,21 @@ main()
         ap[k] += h;
         am[k] -= h;
         std::vector<double> gp = gradient(ap, n), gm = gradient(am, n);
-        for (size_t l = 0; l < m; ++l) H[l * m + k] = (gp[l] - gm[l]) / (2. * h);
+        for (size_t l = 0; l < m; ++l)
+          H[l * m + k] = (gp[l] - gm[l]) / (2. * h);
       }
       for (size_t k = 0; k < m; ++k)
-        for (size_t l = 0; l < k; ++l) H[k * m + l] = H[l * m + k] = 0.5 * (H[k * m + l] + H[l * m + k]);
+        for (size_t l = 0; l < k; ++l)
+          H[k * m + l] = H[l * m + k] = 0.5 * (H[k * m + l] + H[l * m + k]);
       mc::SymMat::eig(m, H, w);
-      ok = ok && mc::Op<I>::l(SL[0].SI()) <= w[0] + 1e-6 && w[m - 1] <= mc::Op<I>::u(SL[0].SI()) + 1e-6;
+      ok = ok && mc::Op<I>::l(SL[0].SI()) <= w[0] + 1e-6 &&
+           w[m - 1] <= mc::Op<I>::u(SL[0].SI()) + 1e-6;
     }
     std::cout << "  spectral bound " << SL[0].SI() << std::endl;
-    check("spectral bounds enclose the value, gradient and Hessian spectrum at 100 points", ok);
+    check(
+        "spectral bounds enclose the value, gradient and Hessian spectrum at "
+        "100 points",
+        ok);
 
     // sparse Chebyshev model, through the LDL^T factorization
     SCM mod(4);
@@ -404,7 +434,8 @@ main()
     {
       std::vector<double> a = point(IA);
       double const f        = logdet(a, n);
-      ok = ok && mc::Op<I>::l(CL[0].B()) <= f + 1e-10 && f <= mc::Op<I>::u(CL[0].B()) + 1e-10;
+      ok                    = ok && mc::Op<I>::l(CL[0].B()) <= f + 1e-10 &&
+           f <= mc::Op<I>::u(CL[0].B()) + 1e-10;
     }
     std::cout << "  Chebyshev model bound " << CL[0].B() << std::endl;
     check("sparse Chebyshev model of order 4 encloses 100 sample values", ok);
@@ -415,9 +446,9 @@ main()
     size_t const n = 5, m = 15;
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
-    mc::FFVar L = mc::FFLogDet<I>()(A);
-    bool ok = true;
-    int nbox = 0;
+    mc::FFVar L              = mc::FFLogDet<I>()(A);
+    bool ok                  = true;
+    int nbox                 = 0;
     while (nbox < 10)
     {
       std::vector<I> IA = box(spd(n), n, 0.05), IL(1);
@@ -434,7 +465,8 @@ main()
       {
         mc::SupModel<mc::PWLU> pmod(m);
         std::vector<mc::SupVar<mc::PWLU>> PA, PL(1);
-        for (size_t k = 0; k < m; ++k) PA.push_back(mc::SupVar<mc::PWLU>(pmod, k, IA[k], ndiv));
+        for (size_t k = 0; k < m; ++k)
+          PA.push_back(mc::SupVar<mc::PWLU>(pmod, k, IA[k], ndiv));
         try
         {
           DAG.eval({L}, PL, A, PA);
@@ -447,13 +479,15 @@ main()
         for (int s = 0; s < 50; ++s)
         {
           double const f = logdet(point(IA), n);
-          ok             = ok && PL[0].l() <= f + 1e-10 && f <= PL[0].u() + 1e-10;
+          ok = ok && PL[0].l() <= f + 1e-10 && f <= PL[0].u() + 1e-10;
         }
       }
     }
-    check("piecewise-linear superposition models (4 and 16 divisions) on 10 boxes of 5x5 matrices: "
-          "evaluated, and enclosing 50 sample values each",
-          ok);
+    check(
+        "piecewise-linear superposition models (4 and 16 divisions) on 10 "
+        "boxes of 5x5 matrices: "
+        "evaluated, and enclosing 50 sample values each",
+        ok);
   }
 
   // ---------------------------------------------------------------------------
@@ -465,7 +499,7 @@ main()
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     mc::LogDet<I> ld(n);
     mc::FFLogDet<I> Op;
-    mc::FFVar L         = Op(A);
+    mc::FFVar L           = Op(A);
     std::vector<double> z = spd(n), g = gradient(z, n);
     auto dagrad = [&](bool const backward)
     {
@@ -473,14 +507,19 @@ main()
       std::vector<double> dg(m);
       DAG.eval(G, dg, A, z);
       double err = 0.;
-      for (size_t k = 0; k < m; ++k) err = std::max(err, std::fabs(dg[k] - g[k]));
+      for (size_t k = 0; k < m; ++k)
+        err = std::max(err, std::fabs(dg[k] - g[k]));
       return err;
     };
     std::string const sz = std::to_string(n) + "x" + std::to_string(n);
-    check("forward and backward derivatives by the Jacobian, against the inverse, " + sz,
-          dagrad(false) < 1e-11 && dagrad(true) < 1e-11);
+    check(
+        "forward and backward derivatives by the Jacobian, against the "
+        "inverse, " +
+            sz,
+        dagrad(false) < 1e-11 && dagrad(true) < 1e-11);
     Op.options.TANGENT = Op.options.ADJOINT = true;
-    check("by the tangent and adjoint operations, " + sz, dagrad(false) < 1e-11 && dagrad(true) < 1e-11);
+    check("by the tangent and adjoint operations, " + sz,
+          dagrad(false) < 1e-11 && dagrad(true) < 1e-11);
     Op.options.TANGENT = Op.options.ADJOINT = false;
 
     std::vector<mc::FADType<double>> FA(m), FL(1);
@@ -491,7 +530,8 @@ main()
     }
     ld.eval(FA.data(), FL.data());
     double err = std::fabs(FL[0].x() - logdet(z, n));
-    for (size_t k = 0; k < m; ++k) err = std::max(err, std::fabs(FL[0].d(k) - g[k]));
+    for (size_t k = 0; k < m; ++k)
+      err = std::max(err, std::fabs(FL[0].d(k) - g[k]));
     check("forward derivatives of the map (FADType), " + sz, err < 1e-11);
 
     std::vector<I> IA = box(z, n, 0.05), IG(m);
@@ -501,7 +541,8 @@ main()
     {
       std::vector<double> gb = gradient(point(IA), n);
       for (size_t k = 0; k < m; ++k)
-        ok = ok && mc::Op<I>::l(IG[k]) <= gb[k] + 1e-12 && gb[k] <= mc::Op<I>::u(IG[k]) + 1e-12;
+        ok = ok && mc::Op<I>::l(IG[k]) <= gb[k] + 1e-12 &&
+             gb[k] <= mc::Op<I>::u(IG[k]) + 1e-12;
     }
     check("interval gradient encloses those at 50 points, " + sz, ok);
 
@@ -510,8 +551,11 @@ main()
     std::vector<I> DG(m);
     DAG.eval(G, DG, A, IA);
     ok = true;
-    for (size_t k = 0; k < m; ++k) ok = ok && mc::Op<I>::l(DG[k]) <= g[k] && g[k] <= mc::Op<I>::u(DG[k]);
-    check("interval Jacobian operation encloses the gradient at the centre, " + sz, ok);
+    for (size_t k = 0; k < m; ++k)
+      ok = ok && mc::Op<I>::l(DG[k]) <= g[k] && g[k] <= mc::Op<I>::u(DG[k]);
+    check("interval Jacobian operation encloses the gradient at the centre, " +
+              sz,
+          ok);
   }
 
   // ---------------------------------------------------------------------------
@@ -521,33 +565,40 @@ main()
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     mc::FFLogDet<I> Op;
-    mc::FFVar L = Op(A);
+    mc::FFVar L           = Op(A);
     std::vector<double> z = spd(n);
-    std::vector<I> IA = box(z, n, 0.005), IL(1);
+    std::vector<I> IA     = box(z, n, 0.005), IL(1);
     DAG.eval({L}, IL, A, IA);
-    double const wc = mc::Op<I>::diam(IL[0]);
+    double const wc    = mc::Op<I>::diam(IL[0]);
     Op.options.CENTRED = false;  // after the insertion: the operation follows
     DAG.eval({L}, IL, A, IA);
     double const wn = mc::Op<I>::diam(IL[0]);
-    std::cout << "  widths with and without the centred forms: " << wc << ", " << wn << std::endl;
-    check("CENTRED changed after the insertion: the operation follows", wc < wn);
+    std::cout << "  widths with and without the centred forms: " << wc << ", "
+              << wn << std::endl;
+    check("CENTRED changed after the insertion: the operation follows",
+          wc < wn);
     mc::FFLogDet<I> Op2;
-    check("another handle on the same entries: the same operation", Op2(A) == L);
-    check("... whose options are those of the home", Op2.home_options().CENTRED == false);
+    check("another handle on the same entries: the same operation",
+          Op2(A) == L);
+    check("... whose options are those of the home",
+          Op2.home_options().CENTRED == false);
     check("relaxations MC and SB by default",
           Op2.home_options().RELAX ==
-              std::set<mc::FFLogDet<I>::Options::RELAX_TYPE>{mc::FFLogDet<I>::Options::MC, mc::FFLogDet<I>::Options::SB});
+              std::set<mc::FFLogDet<I>::Options::RELAX_TYPE>{
+                  mc::FFLogDet<I>::Options::MC, mc::FFLogDet<I>::Options::SB});
     mc::FFGraph DAG2;
     std::vector<mc::FFVar> A2 = DAG2.add_vars(m), L2(1);
     DAG2.insert(&DAG, std::vector<mc::FFVar>{L}, L2);
     auto vopt = mc::FFLogDet<I>::dag_options(&DAG2);
-    check("the other DAG has one set of options for the log-determinant", vopt.size() == 1);
+    check("the other DAG has one set of options for the log-determinant",
+          vopt.size() == 1);
     vopt[0]->CENTRED = true;
     std::vector<I> IL2(1);
     DAG2.eval(L2, IL2, A2, IA);
     DAG.eval({L}, IL, A, IA);
     check("its copy of the map reads them, and the first DAG keeps its own",
-          std::fabs(mc::Op<I>::diam(IL2[0]) - wc) < 1e-14 && std::fabs(mc::Op<I>::diam(IL[0]) - wn) < 1e-14);
+          std::fabs(mc::Op<I>::diam(IL2[0]) - wc) < 1e-14 &&
+              std::fabs(mc::Op<I>::diam(IL[0]) - wn) < 1e-14);
     Op.options.CENTRED = true;
   }
 
@@ -558,7 +609,7 @@ main()
     mc::FFGraph DAG;
     std::vector<mc::FFVar> A = DAG.add_vars(m);
     mc::FFLogDet<I> Op;
-    mc::FFVar L = Op(A);
+    mc::FFVar L           = Op(A);
     std::vector<double> z = spd(n);
     std::vector<I> IA     = box(z, n, 0.1);
     typedef mc::FFLogDet<I>::Options O;
@@ -570,10 +621,13 @@ main()
       for (size_t k = 0; k < m; ++k) PA.push_back(POLV(&IMG, A[k], IA[k]));
       DAG.eval({L}, PL, A, PA);
       IMG.generate_cuts(PL);
-      std::string const name = relax == O::MC ? "MC" : relax == O::SB ? "SB" : "AUX";
-      std::cout << "  " << name << ": " << IMG.Vars().size() << " variables, " << IMG.Cuts().size() << " cuts" << std::endl;
+      std::string const name = relax == O::MC   ? "MC"
+                               : relax == O::SB ? "SB"
+                                                : "AUX";
+      std::cout << "  " << name << ": " << IMG.Vars().size() << " variables, "
+                << IMG.Cuts().size() << " cuts" << std::endl;
       // the cuts in the entries and the log-determinant alone hold at points of the graph
-      bool ok    = true;
+      bool ok     = true;
       size_t ncut = 0;
       if (relax != O::AUX)
         for (int s = 0; s < 200; ++s)
@@ -582,7 +636,7 @@ main()
           double const f        = logdet(a, n);
           for (auto const& cut : IMG.Cuts())
           {
-            double v = 0.;
+            double v  = 0.;
             bool mine = true;
             for (unsigned i = 0; i < cut->nvar(); ++i)
             {
@@ -607,15 +661,24 @@ main()
             double const rhs = cut->rhs(), tol = 1e-8 * (1. + std::fabs(rhs));
             switch (cut->type())
             {
-              case mc::PolCut<I>::LE: ok = ok && v <= rhs + tol; break;
-              case mc::PolCut<I>::GE: ok = ok && v >= rhs - tol; break;
-              case mc::PolCut<I>::EQ: ok = ok && std::fabs(v - rhs) <= tol; break;
-              default: break;
+              case mc::PolCut<I>::LE:
+                ok = ok && v <= rhs + tol;
+                break;
+              case mc::PolCut<I>::GE:
+                ok = ok && v >= rhs - tol;
+                break;
+              case mc::PolCut<I>::EQ:
+                ok = ok && std::fabs(v - rhs) <= tol;
+                break;
+              default:
+                break;
             }
           }
         }
       check("polyhedral relaxation " + name + ": cuts generated" +
-                (relax != O::AUX ? ", the " + std::to_string(ncut) + " in the entries valid at 200 points" : ""),
+                (relax != O::AUX ? ", the " + std::to_string(ncut) +
+                                       " in the entries valid at 200 points"
+                                 : ""),
             IMG.Cuts().size() > 0 && ok);
     }
   }
@@ -627,12 +690,14 @@ main()
     mc::FFGraph DAG;
     std::vector<mc::FFVar> X = DAG.add_vars(2);
     mc::FFLogDet<I> Op;
-    mc::FFVar L = Op({X[0], 0., X[1]});
+    mc::FFVar L       = Op({X[0], 0., X[1]});
     std::vector<I> IX = {I(0.5, 4.), I(1., 2.)}, IL = {I(std::log(4.))};
-    int const flag    = DAG.reval({L}, IL, X, IX, I(-1e10, 1e10), 10);
-    std::cout << "  " << flag << " passes: a in " << IX[0] << ", b in " << IX[1] << std::endl;
+    int const flag = DAG.reval({L}, IL, X, IX, I(-1e10, 1e10), 10);
+    std::cout << "  " << flag << " passes: a in " << IX[0] << ", b in " << IX[1]
+              << std::endl;
     check("contraction of the diagonal from Hadamard's inequality",
-          flag >= 0 && std::fabs(mc::Op<I>::l(IX[0]) - 2.) < 1e-9 && std::fabs(mc::Op<I>::u(IX[0]) - 4.) < 1e-9);
+          flag >= 0 && std::fabs(mc::Op<I>::l(IX[0]) - 2.) < 1e-9 &&
+              std::fabs(mc::Op<I>::u(IX[0]) - 4.) < 1e-9);
     std::vector<I> JX = {I(1., 2.), I(1., 2.)}, JL = {I(std::log(5.))};
     check("infeasibility detected: log det <= log 4 cannot be log 5",
           DAG.reval({L}, JL, X, JX, I(-1e10, 1e10), 10) < 0);

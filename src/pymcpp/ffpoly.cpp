@@ -20,9 +20,10 @@ namespace
 mc::FFVar const*
 dagvar(mc::FFVar const* var)
 {
-  mc::FFBase* dag = var ? var->dag() : nullptr;
+  mc::FFBase* dag       = var ? var->dag() : nullptr;
   mc::FFVar const* node = dag ? dag->find_var(*var) : nullptr;
-  if (!node) throw py::value_error("FFPoly: the variable does not belong to a DAG");
+  if (!node)
+    throw py::value_error("FFPoly: the variable does not belong to a DAG");
   return node;
 }
 
@@ -734,18 +735,15 @@ val : FFVar
              return oss.str();
            });
 
-  m.def(
-      "sqr", [](SP const& s) { return mc::sqr(s); }, R"doc(
+  m.def("sqr", [](SP const& s) { return mc::sqr(s); }, R"doc(
 FFPoly overload: square of a sparse polynomial over DAG variables, in the basis of the
 polynomial.
 )doc");
-  m.def(
-      "pow", [](SP const& s, unsigned n) { return mc::pow(s, n); }, R"doc(
+  m.def("pow", [](SP const& s, unsigned n) { return mc::pow(s, n); }, R"doc(
 FFPoly overload: n-th power of a sparse polynomial over DAG variables for a
 nonnegative integer n, in the basis of the polynomial.
 )doc");
-  m.def(
-      "cheb", [](SP const& s, unsigned n) { return mc::cheb(s, n); }, R"doc(
+  m.def("cheb", [](SP const& s, unsigned n) { return mc::cheb(s, n); }, R"doc(
 FFPoly overload: Chebyshev polynomial of the first kind T_n applied to a
 sparse polynomial over DAG variables, using the recurrence
 T_n = 2*s*T_{n-1} - T_{n-2}.

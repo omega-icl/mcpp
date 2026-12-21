@@ -44,4 +44,3 @@ clean :
 	rm -f LINREL_aux LINREL_breakpoints LINREL_constant LINREL_Doxygen LINREL_build LINREL_build2 LINREL_build3 \
               LINREL_1d LINREL_2d FFDAGEXT_2d PWLREL_1d LINREL_pwlu LINREL_secant LINREL_tangent
 	rm -f *.o *~ *.eps *.lp *.dot *.svg *.out
-

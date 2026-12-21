@@ -249,8 +249,7 @@ Fields can be assigned directly, e.g. ``DAG.options.MAXTHREAD = 4``.
 void
 mc_ffunc(py::module_& m)
 {
-  auto pyFFNum =
-      py::reinterpret_borrow<py::class_<mc::FFNum>>(m.attr("FFNum"));
+  auto pyFFNum = py::reinterpret_borrow<py::class_<mc::FFNum>>(m.attr("FFNum"));
   pyFFNum
       .def(py::init<int const>(), R"doc(
 Construct an integer constant (also the default constructor).
@@ -292,8 +291,7 @@ Constant value held by the numeric field, as a float.
              return Vss.str();
            });
 
-  auto pyFFVar =
-      py::reinterpret_borrow<py::class_<mc::FFVar>>(m.attr("FFVar"));
+  auto pyFFVar = py::reinterpret_borrow<py::class_<mc::FFVar>>(m.attr("FFVar"));
 
   // Equality and hashing as the C++ maps keyed by lt_FFVar (and as FFMon,
   // whose monomials are keyed by lt_FFVar): same type, then same index for a
@@ -323,7 +321,8 @@ Negation of __eq__.
           {
             auto const ty = V.id().first;
             if (ty == mc::FFVar::VAR || ty == mc::FFVar::AUX)
-              return py::hash(py::make_tuple(static_cast<int>(ty), V.id().second));
+              return py::hash(
+                  py::make_tuple(static_cast<int>(ty), V.id().second));
             return py::hash(py::make_tuple(static_cast<int>(ty)));  // constants
           },
           R"doc(
@@ -443,9 +442,10 @@ cst : bool
 Return the DAG environment the variable is attached to, or None if the
 variable is unattached. The DAG is not owned by the returned object.
 )doc")
-      .def("str",
-           [](mc::FFVar const& V) { return mc::FFExpr::dep(V).ostr().str(); },
-           R"doc(
+      .def(
+          "str",
+          [](mc::FFVar const& V) { return mc::FFExpr::dep(V).ostr().str(); },
+          R"doc(
 Return a one-line infix string expression of this node in terms of the
 DAG variables (e.g. ``"X0*exp(X0*X1)+sqr(X1)"``), by traversing its
 subgraph.
@@ -506,139 +506,163 @@ Identifier of the node, as a tuple ``(type, index)`` with ``type`` an
       .def("__pow__", [](mc::FFVar const& V, mc::FFVar const& W)
            { return mc::pow(V, W); });
 
-  m.def("inv", [](mc::FFVar const& V) { return mc::inv(V); },
-        "FFVar overload: add a DAG node for the reciprocal 1/x and return it.",
-        py::arg("x"));
-  m.def("sqr", [](mc::FFVar const& V) { return mc::sqr(V); },
-        "FFVar overload: add a DAG node for the square x**2 and return it.",
-        py::arg("x"));
-  m.def("sqrt", [](mc::FFVar const& V) { return mc::sqrt(V); },
-        "FFVar overload: add a DAG node for the square root of x and return "
-        "it.",
-        py::arg("x"));
-  m.def("exp", [](mc::FFVar const& V) { return mc::exp(V); },
-        "FFVar overload: add a DAG node for the exponential exp(x) and return "
-        "it.",
-        py::arg("x"));
-  m.def("log", [](mc::FFVar const& V) { return mc::log(V); },
-        "FFVar overload: add a DAG node for the natural logarithm log(x) and "
-        "return it.",
-        py::arg("x"));
-  m.def("cos", [](mc::FFVar const& V) { return mc::cos(V); },
-        "FFVar overload: add a DAG node for cos(x) and return it.",
-        py::arg("x"));
-  m.def("sin", [](mc::FFVar const& V) { return mc::sin(V); },
-        "FFVar overload: add a DAG node for sin(x) and return it.",
-        py::arg("x"));
-  m.def("tan", [](mc::FFVar const& V) { return mc::tan(V); },
-        "FFVar overload: add a DAG node for tan(x) and return it.",
-        py::arg("x"));
-  m.def("acos", [](mc::FFVar const& V) { return mc::acos(V); },
-        "FFVar overload: add a DAG node for arccos(x) and return it.",
-        py::arg("x"));
-  m.def("asin", [](mc::FFVar const& V) { return mc::asin(V); },
-        "FFVar overload: add a DAG node for arcsin(x) and return it.",
-        py::arg("x"));
-  m.def("atan", [](mc::FFVar const& V) { return mc::atan(V); },
-        "FFVar overload: add a DAG node for arctan(x) and return it.",
-        py::arg("x"));
-  m.def("cosh", [](mc::FFVar const& V) { return mc::cosh(V); },
-        "FFVar overload: add a DAG node for cosh(x) and return it.",
-        py::arg("x"));
-  m.def("sinh", [](mc::FFVar const& V) { return mc::sinh(V); },
-        "FFVar overload: add a DAG node for sinh(x) and return it.",
-        py::arg("x"));
-  m.def("tanh", [](mc::FFVar const& V) { return mc::tanh(V); },
-        "FFVar overload: add a DAG node for tanh(x) and return it.",
-        py::arg("x"));
-  m.def("fabs", [](mc::FFVar const& V) { return mc::fabs(V); },
-        "FFVar overload: add a DAG node for the absolute value |x| and return "
-        "it.",
-        py::arg("x"));
-  m.def("relu", [](mc::FFVar const& V) { return mc::max(V, 0.); },
-        "FFVar overload: add a DAG node for the rectifier max(x, 0) and "
-        "return it.",
-        py::arg("x"));
-  m.def("xlog", [](mc::FFVar const& V) { return mc::xlog(V); },
-        "FFVar overload: add a DAG node for x*log(x) and return it.",
-        py::arg("x"));
-  m.def("fstep", [](mc::FFVar const& V) { return mc::fstep(V); },
-        "FFVar overload: add a DAG node for the forward unit step at 0 "
-        "(1 if x >= 0, else 0) and return it.",
-        py::arg("x"));
-  m.def("bstep", [](mc::FFVar const& V) { return mc::bstep(V); },
-        "FFVar overload: add a DAG node for the backward unit step at 0 "
-        "(0 if x >= 0, else 1) and return it.",
-        py::arg("x"));
-  m.def("erf", [](mc::FFVar const& V) { return mc::erf(V); },
-        "FFVar overload: add a DAG node for the error function erf(x) and "
-        "return it.",
-        py::arg("x"));
-  m.def("erfc", [](mc::FFVar const& V) { return mc::erfc(V); },
-        "FFVar overload: add a DAG node for the complementary error function "
-        "erfc(x) and return it.",
-        py::arg("x"));
-  m.def("pow", [](I const& x, int const n) { return mc::Op<I>::pow(x, n); },
-        "Interval overload: enclosure of x**n (integer exponent) computed "
-        "with interval arithmetic.",
-        py::arg("x"), py::arg("n"));
-  m.def("pow",
-        [](I const& x, double const& r) { return mc::Op<I>::pow(x, r); },
-        "Interval overload: enclosure of x**r (real exponent) computed with "
-        "interval arithmetic.",
-        py::arg("x"), py::arg("r"));
-  m.def("pow", [](I const& x, I const& y) { return mc::Op<I>::pow(x, y); },
-        "Interval overload: enclosure of x**y for interval exponent y.",
-        py::arg("x"), py::arg("y"));
-  m.def("pow",
-        [](double const& r, I const& y) { return mc::Op<I>::pow(r, y); },
-        "Interval overload: enclosure of r**y for real base r and interval "
-        "exponent y.",
-        py::arg("r"), py::arg("y"));
-  m.def("pow", [](mc::FFVar const& V, int const n) { return mc::pow(V, n); },
-        "FFVar overload: add a DAG node for x**n (integer exponent) and "
-        "return it.",
-        py::arg("x"), py::arg("n"));
-  m.def("pow",
-        [](mc::FFVar const& V, double const& r) { return mc::pow(V, r); },
-        "FFVar overload: add a DAG node for x**r (real exponent) and return "
-        "it.",
-        py::arg("x"), py::arg("r"));
-  m.def("pow",
-        [](mc::FFVar const& V, mc::FFVar const& W) { return mc::pow(V, W); },
-        "FFVar overload: add a DAG node for x**y with FFVar exponent y and "
-        "return it.",
-        py::arg("x"), py::arg("y"));
-  m.def("pow",
-        [](double const& r, mc::FFVar const& W) { return mc::pow(r, W); },
-        "FFVar overload: add a DAG node for r**y with real base r and FFVar "
-        "exponent y, and return it.",
-        py::arg("r"), py::arg("y"));
-  m.def("cheb",
-        [](mc::FFVar const& V, unsigned const n) { return mc::cheb(V, n); },
-        "FFVar overload: add a DAG node for the Chebyshev polynomial of the "
-        "first kind T_n(x) and return it.",
-        py::arg("x"), py::arg("n"));
-  m.def("max",
-        [](mc::FFVar const& V, mc::FFVar const& W) { return mc::max(V, W); },
-        "FFVar overload: add a DAG node for the maximum of x and y and return "
-        "it.",
-        py::arg("x"), py::arg("y"));
-  m.def("min",
-        [](mc::FFVar const& V, mc::FFVar const& W) { return mc::min(V, W); },
-        "FFVar overload: add a DAG node for the minimum of x and y and return "
-        "it.",
-        py::arg("x"), py::arg("y"));
-  m.def("inter",
-        [](mc::FFVar const& V, mc::FFVar const& W) { return mc::inter(V, W); },
-        "FFVar overload: add a DAG node representing the intersection of x "
-        "and y, which is meaningful when the DAG is evaluated in a set "
-        "arithmetic (e.g. intervals), and return it.",
-        py::arg("x"), py::arg("y"));
+  m.def(
+      "inv", [](mc::FFVar const& V) { return mc::inv(V); },
+      "FFVar overload: add a DAG node for the reciprocal 1/x and return it.",
+      py::arg("x"));
+  m.def(
+      "sqr", [](mc::FFVar const& V) { return mc::sqr(V); },
+      "FFVar overload: add a DAG node for the square x**2 and return it.",
+      py::arg("x"));
+  m.def(
+      "sqrt", [](mc::FFVar const& V) { return mc::sqrt(V); },
+      "FFVar overload: add a DAG node for the square root of x and return "
+      "it.",
+      py::arg("x"));
+  m.def(
+      "exp", [](mc::FFVar const& V) { return mc::exp(V); },
+      "FFVar overload: add a DAG node for the exponential exp(x) and return "
+      "it.",
+      py::arg("x"));
+  m.def(
+      "log", [](mc::FFVar const& V) { return mc::log(V); },
+      "FFVar overload: add a DAG node for the natural logarithm log(x) and "
+      "return it.",
+      py::arg("x"));
+  m.def(
+      "cos", [](mc::FFVar const& V) { return mc::cos(V); },
+      "FFVar overload: add a DAG node for cos(x) and return it.", py::arg("x"));
+  m.def(
+      "sin", [](mc::FFVar const& V) { return mc::sin(V); },
+      "FFVar overload: add a DAG node for sin(x) and return it.", py::arg("x"));
+  m.def(
+      "tan", [](mc::FFVar const& V) { return mc::tan(V); },
+      "FFVar overload: add a DAG node for tan(x) and return it.", py::arg("x"));
+  m.def(
+      "acos", [](mc::FFVar const& V) { return mc::acos(V); },
+      "FFVar overload: add a DAG node for arccos(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "asin", [](mc::FFVar const& V) { return mc::asin(V); },
+      "FFVar overload: add a DAG node for arcsin(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "atan", [](mc::FFVar const& V) { return mc::atan(V); },
+      "FFVar overload: add a DAG node for arctan(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "cosh", [](mc::FFVar const& V) { return mc::cosh(V); },
+      "FFVar overload: add a DAG node for cosh(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "sinh", [](mc::FFVar const& V) { return mc::sinh(V); },
+      "FFVar overload: add a DAG node for sinh(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "tanh", [](mc::FFVar const& V) { return mc::tanh(V); },
+      "FFVar overload: add a DAG node for tanh(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "fabs", [](mc::FFVar const& V) { return mc::fabs(V); },
+      "FFVar overload: add a DAG node for the absolute value |x| and return "
+      "it.",
+      py::arg("x"));
+  m.def(
+      "relu", [](mc::FFVar const& V) { return mc::max(V, 0.); },
+      "FFVar overload: add a DAG node for the rectifier max(x, 0) and "
+      "return it.",
+      py::arg("x"));
+  m.def(
+      "xlog", [](mc::FFVar const& V) { return mc::xlog(V); },
+      "FFVar overload: add a DAG node for x*log(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "fstep", [](mc::FFVar const& V) { return mc::fstep(V); },
+      "FFVar overload: add a DAG node for the forward unit step at 0 "
+      "(1 if x >= 0, else 0) and return it.",
+      py::arg("x"));
+  m.def(
+      "bstep", [](mc::FFVar const& V) { return mc::bstep(V); },
+      "FFVar overload: add a DAG node for the backward unit step at 0 "
+      "(0 if x >= 0, else 1) and return it.",
+      py::arg("x"));
+  m.def(
+      "erf", [](mc::FFVar const& V) { return mc::erf(V); },
+      "FFVar overload: add a DAG node for the error function erf(x) and "
+      "return it.",
+      py::arg("x"));
+  m.def(
+      "erfc", [](mc::FFVar const& V) { return mc::erfc(V); },
+      "FFVar overload: add a DAG node for the complementary error function "
+      "erfc(x) and return it.",
+      py::arg("x"));
+  m.def(
+      "pow", [](I const& x, int const n) { return mc::Op<I>::pow(x, n); },
+      "Interval overload: enclosure of x**n (integer exponent) computed "
+      "with interval arithmetic.",
+      py::arg("x"), py::arg("n"));
+  m.def(
+      "pow", [](I const& x, double const& r) { return mc::Op<I>::pow(x, r); },
+      "Interval overload: enclosure of x**r (real exponent) computed with "
+      "interval arithmetic.",
+      py::arg("x"), py::arg("r"));
+  m.def(
+      "pow", [](I const& x, I const& y) { return mc::Op<I>::pow(x, y); },
+      "Interval overload: enclosure of x**y for interval exponent y.",
+      py::arg("x"), py::arg("y"));
+  m.def(
+      "pow", [](double const& r, I const& y) { return mc::Op<I>::pow(r, y); },
+      "Interval overload: enclosure of r**y for real base r and interval "
+      "exponent y.",
+      py::arg("r"), py::arg("y"));
+  m.def(
+      "pow", [](mc::FFVar const& V, int const n) { return mc::pow(V, n); },
+      "FFVar overload: add a DAG node for x**n (integer exponent) and "
+      "return it.",
+      py::arg("x"), py::arg("n"));
+  m.def(
+      "pow", [](mc::FFVar const& V, double const& r) { return mc::pow(V, r); },
+      "FFVar overload: add a DAG node for x**r (real exponent) and return "
+      "it.",
+      py::arg("x"), py::arg("r"));
+  m.def(
+      "pow",
+      [](mc::FFVar const& V, mc::FFVar const& W) { return mc::pow(V, W); },
+      "FFVar overload: add a DAG node for x**y with FFVar exponent y and "
+      "return it.",
+      py::arg("x"), py::arg("y"));
+  m.def(
+      "pow", [](double const& r, mc::FFVar const& W) { return mc::pow(r, W); },
+      "FFVar overload: add a DAG node for r**y with real base r and FFVar "
+      "exponent y, and return it.",
+      py::arg("r"), py::arg("y"));
+  m.def(
+      "cheb",
+      [](mc::FFVar const& V, unsigned const n) { return mc::cheb(V, n); },
+      "FFVar overload: add a DAG node for the Chebyshev polynomial of the "
+      "first kind T_n(x) and return it.",
+      py::arg("x"), py::arg("n"));
+  m.def(
+      "max",
+      [](mc::FFVar const& V, mc::FFVar const& W) { return mc::max(V, W); },
+      "FFVar overload: add a DAG node for the maximum of x and y and return "
+      "it.",
+      py::arg("x"), py::arg("y"));
+  m.def(
+      "min",
+      [](mc::FFVar const& V, mc::FFVar const& W) { return mc::min(V, W); },
+      "FFVar overload: add a DAG node for the minimum of x and y and return "
+      "it.",
+      py::arg("x"), py::arg("y"));
+  m.def(
+      "inter",
+      [](mc::FFVar const& V, mc::FFVar const& W) { return mc::inter(V, W); },
+      "FFVar overload: add a DAG node representing the intersection of x "
+      "and y, which is meaningful when the DAG is evaluated in a set "
+      "arithmetic (e.g. intervals), and return it.",
+      py::arg("x"), py::arg("y"));
 
-
-  auto pyFFOp =
-      py::reinterpret_borrow<py::class_<mc::FFOp>>(m.attr("FFOp"));
+  auto pyFFOp = py::reinterpret_borrow<py::class_<mc::FFOp>>(m.attr("FFOp"));
   pyFFOp
       .def_readwrite("type", &mc::FFOp::type,
                      "Operation type, as an `FFOp.TYPE` enumeration value.")
@@ -662,7 +686,6 @@ Identifier of the node, as a tuple ``(type, index)`` with ``type`` an
              Oss << O;
              return Oss.str();
            });
-
 
   auto pyFFSubgraph =
       py::reinterpret_borrow<py::class_<mc::FFSubgraph>>(m.attr("FFSubgraph"));
@@ -707,7 +730,7 @@ and mutating the returned list has no effect on the subgraph.
           [](mc::FFSubgraph const& sg, py::ssize_t i) -> mc::FFOp const*
           {
             py::ssize_t const n = static_cast<py::ssize_t>(sg.l_op.size());
-            if (i < 0) i += n;                      // Python negative indexing
+            if (i < 0) i += n;  // Python negative indexing
             if (i < 0 || i >= n) throw py::index_error();
             return sg.l_op[static_cast<size_t>(i)];
           },
@@ -720,8 +743,7 @@ DAG traversal: ``sg[ipos - 1]`` is the operation ``set_dep(ipos, ...)``
 refers to.
 )doc")
       .def(
-          "__iter__",
-          [](mc::FFSubgraph const& sg)
+          "__iter__", [](mc::FFSubgraph const& sg)
           { return py::make_iterator(sg.l_op.begin(), sg.l_op.end()); },
           py::keep_alive<0, 1>(),
           "Iterate over the operations in evaluation order.")
@@ -804,7 +826,7 @@ int, length `len_tap`), populated by `set_wk`.
 
 Returned by value: this one is a copy, not a view.
 )doc")
-/*
+      /*
       // --- tape bookkeeping ---------------------------------------------
       .def("set_wk", &mc::FFSubgraph::set_wk,
            R"doc(
@@ -836,25 +858,23 @@ RuntimeError
           R"doc(
 Print the subgraph, as `FFBase.output` does.
 )doc")
-      .def(
-          "__str__",
-          [](mc::FFSubgraph const& sg)
-          {
-            std::ostringstream oss;
-            sg.output("", oss);
-            return oss.str();
-          })
-      .def(
-          "__repr__",
-          [](mc::FFSubgraph const& sg)
-          {
-            std::ostringstream oss;
-            oss << "<FFSubgraph: " << sg.l_op.size() << " operations, "
-                << sg.v_dep.size() << " dependents, " << sg.v_indep.size()
-                << " independents, len_tap=" << sg.len_tap
-                << ", len_wrk=" << sg.len_wrk << ">";
-            return oss.str();
-          });
+      .def("__str__",
+           [](mc::FFSubgraph const& sg)
+           {
+             std::ostringstream oss;
+             sg.output("", oss);
+             return oss.str();
+           })
+      .def("__repr__",
+           [](mc::FFSubgraph const& sg)
+           {
+             std::ostringstream oss;
+             oss << "<FFSubgraph: " << sg.l_op.size() << " operations, "
+                 << sg.v_dep.size() << " dependents, " << sg.v_indep.size()
+                 << " independents, len_tap=" << sg.len_tap
+                 << ", len_wrk=" << sg.len_wrk << ">";
+             return oss.str();
+           });
 
   auto pyFFBase =
       py::reinterpret_borrow<py::class_<mc::FFBase>>(m.attr("FFBase"));
@@ -2012,8 +2032,9 @@ IDep : list of Interval
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return DDep;
           },
@@ -2075,8 +2096,9 @@ DDep : list of list of float
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return DDep;
           },
@@ -2123,8 +2145,9 @@ Examples
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return IDep;
           },
@@ -2161,8 +2184,9 @@ list of `Interval` enclosures of the dependents per scenario, in
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return IDep;
           },
@@ -2198,8 +2222,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return MCDep;
           },
@@ -2236,8 +2261,9 @@ order.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return MCDep;
           },
@@ -2273,8 +2299,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return SBDep;
           },
@@ -2310,8 +2337,9 @@ Evaluate dependents in spectral bound arithmetic for multiple scenarios
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return SBDep;
           },
@@ -2347,8 +2375,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return TDep;
           },
@@ -2384,8 +2413,9 @@ Evaluate dependents in Taylor model arithmetic for multiple scenarios
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return TDep;
           },
@@ -2421,8 +2451,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return CDep;
           },
@@ -2458,8 +2489,9 @@ scenarios (vectorized), using a precomputed subgraph.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return CDep;
           },
@@ -2495,8 +2527,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return SCDep;
           },
@@ -2532,8 +2565,9 @@ scenarios (vectorized), using a precomputed subgraph.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return SCDep;
           },
@@ -2570,8 +2604,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return PWLSDep;
           },
@@ -2610,8 +2645,9 @@ order.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return PWLSDep;
           },
@@ -2649,8 +2685,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return PWCSDep;
           },
@@ -2689,8 +2726,9 @@ order.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return PWCSDep;
           },
@@ -2727,8 +2765,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return PVDep;
           },
@@ -2764,8 +2803,9 @@ scenarios (vectorized), using a precomputed subgraph.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return PVDep;
           },
@@ -2801,8 +2841,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return EVDep;
           },
@@ -2838,8 +2879,9 @@ scenarios (vectorized), using a precomputed subgraph.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return EVDep;
           },
@@ -2875,8 +2917,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return FDDep;
           },
@@ -2912,8 +2955,9 @@ multiple scenarios (vectorized), using a precomputed subgraph.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return FDDep;
           },
@@ -2949,8 +2993,9 @@ call.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return FIDep;
           },
@@ -2987,8 +3032,9 @@ subgraph.
               std::ostringstream oss;
               oss << "vectorized DAG evaluation on " << G.options.MAXTHREAD
                   << " threads: " << wtime.count() * 1e-6 << " sec";
-              py::print(oss.str(), py::arg("file") = py::module_::import("sys")
-                                                         .attr("stderr"));
+              py::print(
+                  oss.str(),
+                  py::arg("file") = py::module_::import("sys").attr("stderr"));
             }
             return FIDep;
           },

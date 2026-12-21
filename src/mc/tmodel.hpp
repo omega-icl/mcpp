@@ -1257,7 +1257,9 @@ class TVar : public PolyVar<T>
   TVar(const TVar<T>& TV) : PolyVar<T>(TV), _TM(TV._TM)
   {
 #ifdef MC__TMODEL_CHECK_PMODEL
-    assert(_TM == mc::type_cast<TModel<T>>(PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
+    assert(_TM ==
+           mc::type_cast<TModel<T>>(
+               PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
 #endif
   }
 
@@ -1265,7 +1267,9 @@ class TVar : public PolyVar<T>
   TVar(TVar<T>&& TV) : PolyVar<T>(std::move(TV)), _TM(TV._TM)
   {
 #ifdef MC__TMODEL_CHECK_PMODEL
-    assert(_TM == mc::type_cast<TModel<T>>(PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
+    assert(_TM ==
+           mc::type_cast<TModel<T>>(
+               PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
 #endif
   }
 
@@ -2069,7 +2073,9 @@ TVar<T>::operator=(const TVar<T>& TV)
   _TM = TV._TM;
   _set(TV);
 #ifdef MC__TMODEL_CHECK_PMODEL
-  assert(_TM == mc::type_cast<TModel<T>>(PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
+  assert(_TM ==
+         mc::type_cast<TModel<T>>(
+             PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
 #endif
   return *this;
 }
@@ -2081,7 +2087,9 @@ TVar<T>::operator=(TVar<T>&& TV)
   std::swap(_TM, TV._TM);
   _set(std::move(TV));
 #ifdef MC__TMODEL_CHECK_PMODEL
-  assert(_TM == mc::type_cast<TModel<T>>(PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
+  assert(_TM ==
+         mc::type_cast<TModel<T>>(
+             PolyVar<T>::_PM));  // debug only; cross-module safe (2026-10-09)
 #endif
   return *this;
 }
@@ -3658,7 +3666,6 @@ inter(TVar<T>& TVR, const TVar<T>& TV1, const TVar<T>& TV2)
 
 }  // namespace mc
 
-
 #ifdef MC__USE_FADBAD
 
 #include "mcfadbad.hpp"
@@ -3671,7 +3678,7 @@ namespace fadbad
 //! mc::TVar of MC++ as a template parameter of the classes fadbad::F, fadbad::B
 //! and fadbad::T of FADBAD++
 template <typename T>
-struct Op<mc::TVar<T> >
+struct Op<mc::TVar<T>>
 {
   typedef mc::TVar<T> TM;
   typedef double Base;
@@ -3852,8 +3859,7 @@ struct Op<mc::TVar<T> >
 
 }  // end namespace fadbad
 
-#endif // MC__USE_FADBAD
-
+#endif  // MC__USE_FADBAD
 
 // #include "mcop.hpp"
 
@@ -3863,7 +3869,7 @@ namespace mc
 //! @brief C++ structure for specialization of the mc::Op templated structure
 //! for use of mc::TVar in other MC++ classes
 template <typename T>
-struct Op<mc::TVar<T> >
+struct Op<mc::TVar<T>>
 {
   typedef mc::TVar<T> TV;
   static TV

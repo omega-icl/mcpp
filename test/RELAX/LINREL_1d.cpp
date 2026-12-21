@@ -2,10 +2,8 @@
 const int NX = 200;   // <-- select discretization here
 const int NE = 5;     // <-- select polynomial model expansion here
 #define SAVE_RESULTS  // <-- specify whether to save results to file
-#undef USE_POLYMOD    // <-- specify whether to use a Chebyshev expansion before
-                      // relaxation
-#undef ADD_BREAKPOINT  // <-- specify whether to add breakpoints to the
-                       // variables
+#undef USE_POLYMOD  // <-- specify whether to use a Chebyshev expansion before relaxation
+#undef ADD_BREAKPOINT  // <-- specify whether to add breakpoints to the variables
 const int NDIV = 2;    // <-- select number of breakpoints
 #undef USE_CMODEL      // <-- Use Chebyshev models?
 #undef USE_MIP         // <-- specify whether to use piecewise-linear cuts

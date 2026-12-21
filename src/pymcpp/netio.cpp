@@ -67,7 +67,8 @@ where the outputs are not scaled.
 list of float: Upper values of the min-max scaling of the outputs; empty
 where the outputs are not scaled.
 )doc")
-      .def("__repr__", [](Dict const& D)
+      .def("__repr__",
+           [](Dict const& D)
            {
              std::ostringstream os;
              os << "NETIO.Dict(" << D.type << ", widths";

@@ -188,9 +188,10 @@ mc_ellimage(py::module& m)
   // std::exception -- as informative Python exceptions, instead of the opaque
   // "Caught an unknown exception!" that pybind's default handler would raise.
   static py::handle pyEllipsoidError;
-  pyEllipsoidError = py::exception<ELL::Exceptions>(m, "EllipsoidError").release();
+  pyEllipsoidError =
+      py::exception<ELL::Exceptions>(m, "EllipsoidError").release();
   static py::handle pyEllImgError;
-  pyEllImgError =  py::exception<EI::Exceptions> (m, "EllImgError").release();
+  pyEllImgError = py::exception<EI::Exceptions>(m, "EllImgError").release();
   py::register_exception_translator(
       [](std::exception_ptr p)
       {
@@ -245,7 +246,8 @@ Examples
 array([3., 4.])
 )doc");
 
-  pyEllipsoid.def(py::init<>(), R"doc(
+  pyEllipsoid
+      .def(py::init<>(), R"doc(
 Construct an empty (0-dimensional) ellipsoid.
 )doc")
       .def(py::init(
@@ -896,7 +898,8 @@ Options for ellipsoidal calculus with `Ellipsoid`.
 The active option set is the class attribute ``Ellipsoid.options``,
 shared by all instances.
 )doc");
-  pyEllipsoidOptions.def(py::init<>(), R"doc(
+  pyEllipsoidOptions
+      .def(py::init<>(), R"doc(
 Construct an option set with default values.
 )doc")
       .def(py::init<ELL::Options const&>(), R"doc(
@@ -912,26 +915,22 @@ bool: Whether to check positive semidefiniteness of shape matrices
 on construction and decomposition, raising EllipsoidError on
 failure. Default is False.
 )doc")
-      .def_readwrite(
-          "PSDTOL", &ELL::Options::PSDTOL, R"doc(
+      .def_readwrite("PSDTOL", &ELL::Options::PSDTOL, R"doc(
 float: Absolute tolerance for the positive-semidefiniteness check
 (most negative eigenvalue allowed). Default is 100 times the machine
 precision (about 2.2e-14).
 )doc")
-      .def_readwrite(
-          "RKTOLA", &ELL::Options::RKTOLA, R"doc(
+      .def_readwrite("RKTOLA", &ELL::Options::RKTOLA, R"doc(
 float: Absolute tolerance below which singular values are treated as
 zero in `Ellipsoid.rankQ` and `Ellipsoid.regQ`. Default is the
 machine precision (about 2.2e-16).
 )doc")
-      .def_readwrite(
-          "RKTOLR", &ELL::Options::RKTOLR, R"doc(
+      .def_readwrite("RKTOLR", &ELL::Options::RKTOLR, R"doc(
 float: Relative tolerance (times the largest singular value) below
 which singular values are treated as zero in `Ellipsoid.rankQ` and
 `Ellipsoid.regQ`. Default is the machine precision (about 2.2e-16).
 )doc")
-      .def_readwrite(
-          "ROOTTOL", &ELL::Options::ROOTTOL, R"doc(
+      .def_readwrite("ROOTTOL", &ELL::Options::ROOTTOL, R"doc(
 float: Absolute stopping tolerance for the root-finding method used
 in ellipsoid intersection computations. Default is 1e-10.
 )doc")
@@ -939,8 +938,7 @@ in ellipsoid intersection computations. Default is 1e-10.
 bool: Whether to try the secant method for root finding before
 falling back to golden-section search. Default is False.
 )doc")
-      .def_readwrite(
-          "ROOTMAXIT", &ELL::Options::ROOTMAXIT, R"doc(
+      .def_readwrite("ROOTMAXIT", &ELL::Options::ROOTMAXIT, R"doc(
 int: Maximum number of root-finding iterations; 0 means no maximum.
 Default is 0.
 )doc");
@@ -964,7 +962,8 @@ Error codes of `Ellipsoid` operations.
       .value("ROOT", ELL::Exceptions::TYPE::ROOT, "root-finding routine failed")
       .export_values();
 
-  pyEllipsoidExceptions.def(py::init<ELL::Exceptions::TYPE>(), R"doc(
+  pyEllipsoidExceptions
+      .def(py::init<ELL::Exceptions::TYPE>(), R"doc(
 Construct an exception payload with the given error code.
 )doc")
       .def("ierr", &ELL::Exceptions::ierr, R"doc(
@@ -1015,7 +1014,8 @@ Examples
 2
 )doc");
 
-  pyEllImg.def(py::init<>(), R"doc(
+  pyEllImg
+      .def(py::init<>(), R"doc(
 Construct an empty (0-dimensional) ellipsoidal image.
 )doc")
       .def(py::init(
@@ -1213,7 +1213,8 @@ Options for ellipsoidal image propagation with `EllImg`.
 The active option set is the class attribute ``EllImg.options``,
 shared by all instances (and distinct from ``Ellipsoid.options``).
 )doc");
-  pyEllImgOptions.def(py::init<>(), R"doc(
+  pyEllImgOptions
+      .def(py::init<>(), R"doc(
 Construct an option set with default values.
 )doc")
       .def(py::init<EI::Options const&>(), R"doc(
@@ -1245,8 +1246,7 @@ Default is 5.
 float: Stopping tolerance of the Remez exchange algorithm.
 Default is 1e-5.
 )doc")
-      .def_readwrite(
-          "REMEZ_MIG", &EI::Options::REMEZ_MIG, R"doc(
+      .def_readwrite("REMEZ_MIG", &EI::Options::REMEZ_MIG, R"doc(
 float: Minimum domain diameter for invoking the Remez algorithm;
 smaller domains fall back to the secant-line approximation.
 Default is 1e-10.
@@ -1288,7 +1288,8 @@ Error codes of ellipsoidal image propagation.
              "feature not yet implemented")
       .export_values();
 
-  pyEllImgExceptions.def(py::init<EI::Exceptions::TYPE>(), R"doc(
+  pyEllImgExceptions
+      .def(py::init<EI::Exceptions::TYPE>(), R"doc(
 Construct an exception payload with the given error code.
 )doc")
       .def("ierr", &EI::Exceptions::ierr, R"doc(
@@ -1328,7 +1329,8 @@ Examples
 4
 )doc");
 
-  pyEllVar.def(py::init<>(), R"doc(
+  pyEllVar
+      .def(py::init<>(), R"doc(
 Construct an uninitialized variable (not attached to any image).
 )doc")
       .def(py::init<EV const&>(), R"doc(
@@ -1430,14 +1432,13 @@ EllVar
       .def_property_readonly("range", &EV::range, R"doc(
 Interval: Interval enclosure of the variable range.
 )doc")
-      .def_property_readonly(
-          "image", &EV::image, py::return_value_policy::reference_internal,
-          R"doc(
+      .def_property_readonly("image", &EV::image,
+                             py::return_value_policy::reference_internal,
+                             R"doc(
 EllImg: Ellipsoidal image the variable belongs to, or None for
 constants and plain ranges.
 )doc")
-      .def_property_readonly(
-          "index", &EV::index, R"doc(
+      .def_property_readonly("index", &EV::index, R"doc(
 int: Row index of the variable in the lifted ellipsoid, or -1 for
 constants and plain ranges.
 )doc")
@@ -1779,8 +1780,7 @@ Returns
 Ellipsoid
     Outer approximation of the Minkowski sum.
 )doc");
-  m.def(
-      "inv", [](ELL const& E) { return mc::inv(E); }, py::arg("E"), R"doc(
+  m.def("inv", [](ELL const& E) { return mc::inv(E); }, py::arg("E"), R"doc(
 Ellipsoid overload: return the ellipsoid with the same center and
 the (pseudo-)inverse of the regularized shape matrix of E as shape.
 
@@ -1798,8 +1798,8 @@ Ellipsoid
     Ellipsoid with inverted shape matrix.
 )doc");
   m.def(
-      "inv", [](std::vector<ELL> const& E) { return mc::inv(E); },
-      py::arg("E"), R"doc(
+      "inv", [](std::vector<ELL> const& E) { return mc::inv(E); }, py::arg("E"),
+      R"doc(
 Ellipsoid overload: apply the shape-matrix inversion elementwise to
 a list of ellipsoids.
 

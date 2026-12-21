@@ -20,12 +20,16 @@
 // The interval type pymcpp's wheels instantiate the template operations with (MC_INTERVAL_LIBRARY=BOOST, the default;
 // src/pymcpp/*.cpp).  Kept in step with them by hand: change both together.
 #ifndef MC__USE_BOOST
-# error "abi_fingerprint: built for the Boost interval library, the wheels' (MC_INTERVAL_LIBRARY=BOOST)"
+#error \
+    "abi_fingerprint: built for the Boost interval library, the wheels' (MC_INTERVAL_LIBRARY=BOOST)"
 #endif
 #include "mcboost.hpp"
-typedef boost::numeric::interval_lib::save_state<boost::numeric::interval_lib::rounded_transc_opp<double>> T_boost_round;
+typedef boost::numeric::interval_lib::save_state<
+    boost::numeric::interval_lib::rounded_transc_opp<double>>
+    T_boost_round;
 typedef boost::numeric::interval_lib::checking_base<double> T_boost_check;
-typedef boost::numeric::interval_lib::policies<T_boost_round, T_boost_check> T_boost_policy;
+typedef boost::numeric::interval_lib::policies<T_boost_round, T_boost_check>
+    T_boost_policy;
 typedef boost::numeric::interval<double, T_boost_policy> I;
 #include "ffunc.hpp"
 #include "ffexpr.hpp"
@@ -42,33 +46,54 @@ typedef boost::numeric::interval<double, T_boost_policy> I;
 typedef mc::SMon<mc::FFVar const*, mc::lt_FFVar> FFMon;
 typedef mc::SPoly<mc::FFVar const*, mc::lt_FFVar> FFPoly;
 
-#define FP( T ) std::printf( "%-22s %4zu %2zu %d\n", #T, sizeof( T ), alignof( T ), (int)std::is_polymorphic<T>::value )
+#define FP(T)                                                    \
+  std::printf("%-22s %4zu %2zu %d\n", #T, sizeof(T), alignof(T), \
+              (int)std::is_polymorphic<T>::value)
 
-int main(){
-  std::printf( "config THREADLOCAL=%d THREAD=%d ARMADILLO=%d interval=%s\n",
+int
+main()
+{
+  std::printf("config THREADLOCAL=%d THREAD=%d ARMADILLO=%d interval=%s\n",
 #ifdef MC__USE_THREADLOCAL
-    1,
+              1,
 #else
-    0,
+              0,
 #endif
 #ifdef MC__USE_THREAD
-    1,
+              1,
 #else
-    0,
+              0,
 #endif
 #ifdef MC__USE_ARMADILLO
-    1,
+              1,
 #else
-    0,
+              0,
 #endif
-    "BOOST" );
-  FP( mc::FFBase );   FP( mc::FFGraph );  FP( mc::FFGraph::Options );  FP( mc::FFVar );  FP( mc::FFNum );
-  FP( mc::FFOp );     FP( mc::FFSubgraph );
-  FP( mc::FFPartial ); FP( mc::FFEval );  FP( mc::FFIntegral );
-  FP( mc::FFCustom<I> ); FP( mc::FFDAGEXT<I> );  FP( mc::FFLin<I> );  FP( mc::FFANN<I> );  FP( mc::FFVect<I> );
-  FP( mc::SMon<> );   FP( mc::SPoly<> );  FP( FFMon );  FP( FFPoly );  FP( mc::FFSPoly<I> );
-  FP( mc::SLiftEnv ); FP( mc::SLiftVar );
-  std::printf( "pybind11 %d.%d.%d internals %d\n", PYBIND11_VERSION_MAJOR, PYBIND11_VERSION_MINOR,
-               PYBIND11_VERSION_PATCH, PYBIND11_INTERNALS_VERSION );
+              "BOOST");
+  FP(mc::FFBase);
+  FP(mc::FFGraph);
+  FP(mc::FFGraph::Options);
+  FP(mc::FFVar);
+  FP(mc::FFNum);
+  FP(mc::FFOp);
+  FP(mc::FFSubgraph);
+  FP(mc::FFPartial);
+  FP(mc::FFEval);
+  FP(mc::FFIntegral);
+  FP(mc::FFCustom<I>);
+  FP(mc::FFDAGEXT<I>);
+  FP(mc::FFLin<I>);
+  FP(mc::FFANN<I>);
+  FP(mc::FFVect<I>);
+  FP(mc::SMon<>);
+  FP(mc::SPoly<>);
+  FP(FFMon);
+  FP(FFPoly);
+  FP(mc::FFSPoly<I>);
+  FP(mc::SLiftEnv);
+  FP(mc::SLiftVar);
+  std::printf("pybind11 %d.%d.%d internals %d\n", PYBIND11_VERSION_MAJOR,
+              PYBIND11_VERSION_MINOR, PYBIND11_VERSION_PATCH,
+              PYBIND11_INTERNALS_VERSION);
   return 0;
 }

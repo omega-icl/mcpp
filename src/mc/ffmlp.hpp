@@ -21,7 +21,8 @@ namespace mc
 template <typename T = mc::Interval>
 using MLP [[deprecated("mc::MLP is now mc::ANN, in ann.hpp")]] = ANN<T>;
 template <typename T = mc::Interval>
-class [[deprecated("mc::FFMLP is now mc::FFANN, in ann.hpp")]] FFMLP : public FFANN<T>
+class [[deprecated("mc::FFMLP is now mc::FFANN, in ann.hpp")]] FFMLP
+    : public FFANN<T>
 {
  public:
   using FFANN<T>::FFANN;
@@ -33,11 +34,15 @@ class [[deprecated("mc::FFMLP is now mc::FFANN, in ann.hpp")]] FFMLP : public FF
   }
 };
 template <typename T = mc::Interval>
-using FFGradMLP [[deprecated("mc::FFGradMLP is now mc::FFGradANN, in ann.hpp")]] = FFGradANN<T>;
+using FFGradMLP
+    [[deprecated("mc::FFGradMLP is now mc::FFGradANN, in ann.hpp")]] =
+        FFGradANN<T>;
 template <typename T = mc::Interval>
-using FFTanMLP [[deprecated("mc::FFTanMLP is now mc::FFTanANN, in ann.hpp")]] = FFTanANN<T>;
+using FFTanMLP [[deprecated("mc::FFTanMLP is now mc::FFTanANN, in ann.hpp")]] =
+    FFTanANN<T>;
 template <typename T = mc::Interval>
-using FFAdjMLP [[deprecated("mc::FFAdjMLP is now mc::FFAdjANN, in ann.hpp")]] = FFAdjANN<T>;
+using FFAdjMLP [[deprecated("mc::FFAdjMLP is now mc::FFAdjANN, in ann.hpp")]] =
+    FFAdjANN<T>;
 
 }  // end namespace mc
 

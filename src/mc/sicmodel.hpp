@@ -5139,7 +5139,6 @@ struct Op<mc::SICVar<T, KEY, COMP>>
 
 }  // namespace mc
 
-
 #ifdef MC__USE_FADBAD
 
 #include "mcfadbad.hpp"
@@ -5332,6 +5331,6 @@ struct Op<mc::SICVar<T, KEY, COMP>>
 
 }  // end namespace fadbad
 
-#endif // MC__USE_FADBAD
+#endif  // MC__USE_FADBAD
 
 #endif

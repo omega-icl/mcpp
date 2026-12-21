@@ -100,7 +100,8 @@ Discard all stored layers and the internal DAG.
 )doc")
       .def(
           "set_data",
-          [](KAN& self, std::vector<std::vector<std::vector<mc::PWLU>>> const& layers)
+          [](KAN& self,
+             std::vector<std::vector<std::vector<mc::PWLU>>> const& layers)
           {
             std::vector<KAN::Layer> data(layers.size());
             for (size_t l = 0; l < layers.size(); ++l) data[l].pwl = layers[l];
@@ -152,7 +153,8 @@ ValueError
 )doc")
       .def(
           "append_data",
-          [](KAN& self, std::vector<std::vector<mc::PWLU>> const& layer, bool const reset)
+          [](KAN& self, std::vector<std::vector<mc::PWLU>> const& layer,
+             bool const reset)
           {
             if (!self.append_data(layer, reset))
               throw std::invalid_argument(
@@ -184,8 +186,8 @@ ValueError
           {
             if (!self.read_data(filename, disp))
               throw std::runtime_error(
-                  "KAN.read_data: failed to load network data from " + filename +
-                  " (call with disp=True for the reason)");
+                  "KAN.read_data: failed to load network data from " +
+                  filename + " (call with disp=True for the reason)");
           },
           py::arg("filename"), py::arg("disp") = false, R"doc(
 Load the network data from a dictionary saved by torch.save.
@@ -496,8 +498,7 @@ str: Name of this operation as displayed in the DAG.
              return Oss.str();
            })
       .def_property(
-          "options",
-          [](mc::FFKAN<I>& self) { return self.share_options(); },
+          "options", [](mc::FFKAN<I>& self) { return self.share_options(); },
           [](mc::FFKAN<I>& self, mc::FFKAN<I>::Options const& opt)
           { self.home_options() = opt; },
           R"doc(
@@ -535,7 +536,6 @@ operation, with a copy of its own.
           R"doc(
 bool: Whether the object has inserted an operation in a DAG.
 )doc");
-
 
   py::enum_<mc::FFKAN<I>::Options::RELAX_TYPE>(pyFFKANOptions, "RELAX_TYPE")
       .value("INT", mc::FFKAN<I>::Options::RELAX_TYPE::INT, "Interval bounds")

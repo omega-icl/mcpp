@@ -819,7 +819,15 @@ class McCormick
   };
 
   //! @brief Default constructor (needed to declare arrays of McCormick class)
-  McCormick() : _nsub(0), _cv(0.), _cc(0.), _cvsub(nullptr), _ccsub(nullptr), _const(true) {}
+  McCormick()
+      : _nsub(0),
+        _cv(0.),
+        _cc(0.),
+        _cvsub(nullptr),
+        _ccsub(nullptr),
+        _const(true)
+  {
+  }
   //! @brief Constructor for a constant value <a>c</a>
   McCormick(const double c)
       : _nsub(0), _cv(c), _cc(c), _cvsub(nullptr), _ccsub(nullptr), _const(true)
@@ -5382,7 +5390,6 @@ operator>(const McCormick<T>& MC1, const McCormick<T>& MC2)
 
 }  // namespace mc
 
-
 #ifdef MC__USE_FADBAD
 
 #include "mcfadbad.hpp"
@@ -5570,8 +5577,7 @@ struct Op<mc::McCormick<T> >
 
 }  // end namespace fadbad
 
-#endif // MC__USE_FADBAD
-
+#endif  // MC__USE_FADBAD
 
 // #include "mcop.hpp"
 

@@ -34,13 +34,24 @@
 
 using namespace mc;
 
-struct Rec { size_t n; double tF, tB; unsigned nnzF, nnzB; };
+struct Rec
+{
+  size_t n;
+  double tF, tB;
+  unsigned nnzF, nnzB;
+};
 
-static double ms( std::chrono::steady_clock::time_point const& t0 )
-{ return std::chrono::duration<double,std::milli>( std::chrono::steady_clock::now() - t0 ).count(); }
+static double
+ms(std::chrono::steady_clock::time_point const& t0)
+{
+  return std::chrono::duration<double, std::milli>(
+             std::chrono::steady_clock::now() - t0)
+      .count();
+}
 
 template <typename BUILD>
-static std::vector<Rec> run( char const* name, size_t const nmax, BUILD const& build )
+static std::vector<Rec>
+run(char const* name, size_t const nmax, BUILD const& build)
 {
   std::vector<Rec> out;
   // Two costs are in each time: the sweep, which the cone restriction made proportional to the cone sizes,
@@ -48,62 +59,104 @@ static std::vector<Rec> run( char const* name, size_t const nmax, BUILD const& b
   // and the cache behaviour of a large DAG).  The second is per ENTRY and grows slowly with n; a fit over
   // the largest sizes reads mostly it.  So beside the fit: the ratio of each doubling (2 is linear), and
   // the microseconds per entry (flat is linear in nnz).
-  std::cout << "\n--- " << name << "\n" << std::setw(8) << "n" << std::setw(12) << "SFAD ms" << std::setw(10) << "nnz"
-            << std::setw(8) << "x2" << std::setw(9) << "us/nnz"
-            << std::setw(12) << "SBAD ms" << std::setw(10) << "nnz" << std::setw(8) << "x2" << std::setw(9) << "us/nnz" << "\n";
-  for( size_t n = 100; n <= nmax; n *= 2 ){
+  std::cout << "\n--- " << name << "\n"
+            << std::setw(8) << "n" << std::setw(12) << "SFAD ms"
+            << std::setw(10) << "nnz" << std::setw(8) << "x2" << std::setw(9)
+            << "us/nnz" << std::setw(12) << "SBAD ms" << std::setw(10) << "nnz"
+            << std::setw(8) << "x2" << std::setw(9) << "us/nnz" << "\n";
+  for (size_t n = 100; n <= nmax; n *= 2)
+  {
     FFGraph G;
-    std::vector<FFVar> X( n ), F;
-    for( size_t i = 0; i < n; ++i ) X[i].set( &G );
-    build( X, F );
-    Rec r{ n, 0., 0., 0, 0 };
-    { auto t0 = std::chrono::steady_clock::now();
-      auto J = G.SFAD( F, X );
-      r.tF = ms( t0 );  r.nnzF = (unsigned)std::get<0>( J ).size(); }
-    { auto t0 = std::chrono::steady_clock::now();
-      auto J = G.SBAD( F, X );
-      r.tB = ms( t0 );  r.nnzB = (unsigned)std::get<0>( J ).size(); }
-    auto ratio = [&]( bool fwd ){ if( out.empty() ) return 0.; double const p = fwd? out.back().tF: out.back().tB; return p > 0.? ( fwd? r.tF: r.tB ) / p: 0.; };
-    std::cout << std::setw(8) << n << std::setw(12) << std::fixed << std::setprecision(1) << r.tF << std::setw(10) << r.nnzF
-              << std::setw(8) << std::setprecision(2) << ratio( true ) << std::setw(9) << std::setprecision(2) << 1e3*r.tF/std::max( 1u, r.nnzF )
-              << std::setw(12) << std::setprecision(1) << r.tB << std::setw(10) << r.nnzB
-              << std::setw(8) << std::setprecision(2) << ratio( false ) << std::setw(9) << std::setprecision(2) << 1e3*r.tB/std::max( 1u, r.nnzB ) << "\n";
-    out.push_back( r );
+    std::vector<FFVar> X(n), F;
+    for (size_t i = 0; i < n; ++i) X[i].set(&G);
+    build(X, F);
+    Rec r{n, 0., 0., 0, 0};
+    {
+      auto t0 = std::chrono::steady_clock::now();
+      auto J  = G.SFAD(F, X);
+      r.tF    = ms(t0);
+      r.nnzF  = (unsigned)std::get<0>(J).size();
+    }
+    {
+      auto t0 = std::chrono::steady_clock::now();
+      auto J  = G.SBAD(F, X);
+      r.tB    = ms(t0);
+      r.nnzB  = (unsigned)std::get<0>(J).size();
+    }
+    auto ratio = [&](bool fwd)
+    {
+      if (out.empty()) return 0.;
+      double const p = fwd ? out.back().tF : out.back().tB;
+      return p > 0. ? (fwd ? r.tF : r.tB) / p : 0.;
+    };
+    std::cout << std::setw(8) << n << std::setw(12) << std::fixed
+              << std::setprecision(1) << r.tF << std::setw(10) << r.nnzF
+              << std::setw(8) << std::setprecision(2) << ratio(true)
+              << std::setw(9) << std::setprecision(2)
+              << 1e3 * r.tF / std::max(1u, r.nnzF) << std::setw(12)
+              << std::setprecision(1) << r.tB << std::setw(10) << r.nnzB
+              << std::setw(8) << std::setprecision(2) << ratio(false)
+              << std::setw(9) << std::setprecision(2)
+              << 1e3 * r.tB / std::max(1u, r.nnzB) << "\n";
+    out.push_back(r);
   }
   // the fitted exponent over EVERY size from 200 on (the 100-point is in the noise): time ~ n^p
-  auto slope = [&]( bool fwd ){
-    if( out.size() < 3 ) return 0.;
-    double sx = 0., sy = 0., sxx = 0., sxy = 0.;  size_t m = 0;
-    for( size_t k = 1; k < out.size(); ++k ){
-      double const x = std::log( (double)out[k].n ), y = std::log( std::max( fwd? out[k].tF: out[k].tB, 1e-3 ) );
-      sx += x; sy += y; sxx += x*x; sxy += x*y; ++m;
+  auto slope = [&](bool fwd)
+  {
+    if (out.size() < 3) return 0.;
+    double sx = 0., sy = 0., sxx = 0., sxy = 0.;
+    size_t m = 0;
+    for (size_t k = 1; k < out.size(); ++k)
+    {
+      double const x = std::log((double)out[k].n),
+                   y = std::log(std::max(fwd ? out[k].tF : out[k].tB, 1e-3));
+      sx += x;
+      sy += y;
+      sxx += x * x;
+      sxy += x * y;
+      ++m;
     }
-    return ( m*sxy - sx*sy ) / ( m*sxx - sx*sx ); };
-  std::cout << "  exponent (fit over n >= 200):  SFAD n^" << std::setprecision(2) << slope( true )
-            << "   SBAD n^" << slope( false ) << "   -- read with the x2 and us/nnz columns: a rising us/nnz is the DAG growing, not the sweep\n";
+    return (m * sxy - sx * sy) / (m * sxx - sx * sx);
+  };
+  std::cout << "  exponent (fit over n >= 200):  SFAD n^"
+            << std::setprecision(2) << slope(true) << "   SBAD n^"
+            << slope(false)
+            << "   -- read with the x2 and us/nnz columns: a rising us/nnz is "
+               "the DAG growing, not the sweep\n";
   return out;
 }
 
-int main( int argc, char** argv )
+int
+main(int argc, char** argv)
 {
-  size_t const nmax = argc > 1? (size_t)std::atoi( argv[1] ): 1600;
+  size_t const nmax = argc > 1 ? (size_t)std::atoi(argv[1]) : 1600;
   std::cout << std::fixed;
-  run( "TRIDIAGONAL  f_i = x_{i-1} - 2 x_i + x_{i+1} + x_i^3", nmax, []( std::vector<FFVar> const& X, std::vector<FFVar>& F ){
-    size_t const n = X.size();
-    for( size_t i = 0; i < n; ++i ){
-      FFVar f = -2.*X[i] + pow( X[i], 3 );
-      if( i )       f += X[i-1];
-      if( i+1 < n ) f += X[i+1];
-      F.push_back( f );
-    } } );
-  run( "DENSE ROW  f_0 = sum x_i^2,  f_i = x_i", nmax, []( std::vector<FFVar> const& X, std::vector<FFVar>& F ){
-    FFVar s = 0.;
-    for( auto const& x : X ) s += sqr( x );
-    F.push_back( s );
-    for( size_t i = 1; i < X.size(); ++i ) F.push_back( X[i] ); } );
-  run( "SHARED  f_i = x_i * s,  s = sum x_j^2", nmax, []( std::vector<FFVar> const& X, std::vector<FFVar>& F ){
-    FFVar s = 0.;
-    for( auto const& x : X ) s += sqr( x );
-    for( auto const& x : X ) F.push_back( x * s ); } );
+  run("TRIDIAGONAL  f_i = x_{i-1} - 2 x_i + x_{i+1} + x_i^3", nmax,
+      [](std::vector<FFVar> const& X, std::vector<FFVar>& F)
+      {
+        size_t const n = X.size();
+        for (size_t i = 0; i < n; ++i)
+        {
+          FFVar f = -2. * X[i] + pow(X[i], 3);
+          if (i) f += X[i - 1];
+          if (i + 1 < n) f += X[i + 1];
+          F.push_back(f);
+        }
+      });
+  run("DENSE ROW  f_0 = sum x_i^2,  f_i = x_i", nmax,
+      [](std::vector<FFVar> const& X, std::vector<FFVar>& F)
+      {
+        FFVar s = 0.;
+        for (auto const& x : X) s += sqr(x);
+        F.push_back(s);
+        for (size_t i = 1; i < X.size(); ++i) F.push_back(X[i]);
+      });
+  run("SHARED  f_i = x_i * s,  s = sum x_j^2", nmax,
+      [](std::vector<FFVar> const& X, std::vector<FFVar>& F)
+      {
+        FFVar s = 0.;
+        for (auto const& x : X) s += sqr(x);
+        for (auto const& x : X) F.push_back(x * s);
+      });
   return 0;
 }

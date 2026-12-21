@@ -56,20 +56,25 @@ main()
   std::cout << "\n--- With NDEBUG defined" << std::endl;
   for (int basis : {mc::SPoly<>::Options::MONOM, mc::SPoly<>::Options::CHEB})
   {
-    std::string const name   = (basis == mc::SPoly<>::Options::MONOM ? "MONOM" : "CHEB");
+    std::string const name =
+        (basis == mc::SPoly<>::Options::MONOM ? "MONOM" : "CHEB");
     mc::SPoly<>::options.BASIS = basis;
     mc::SPoly<> X[3];
     for (unsigned i = 0; i < 3; i++) X[i].var(i);
     mc::SPoly<> const P = fun(X[0], X[1], X[2]);
     std::map<unsigned, double> const xmap{{0, x0[0]}, {1, x0[1]}, {2, x0[2]}};
-    check("SPoly, " + name + ": a product of three sums in three variables, its value and its order",
-          std::fabs(P.eval(xmap) - fun(x0[0], x0[1], x0[2])) < 1e-13 && P.maxord() == 4 && P.nvar() == 3);
+    check("SPoly, " + name +
+              ": a product of three sums in three variables, its value and its "
+              "order",
+          std::fabs(P.eval(xmap) - fun(x0[0], x0[1], x0[2])) < 1e-13 &&
+              P.maxord() == 4 && P.nvar() == 3);
   }
   mc::SPoly<>::options.BASIS = mc::SPoly<>::Options::MONOM;
 
   {
     mc::SCModel<I> mod(4);
-    mc::SCVar<I> X(&mod, 0, I(-1., 1.)), Y(&mod, 1, I(-1., 1.)), Z(&mod, 2, I(0., 1.));
+    mc::SCVar<I> X(&mod, 0, I(-1., 1.)), Y(&mod, 1, I(-1., 1.)),
+        Z(&mod, 2, I(0., 1.));
     mc::SCVar<I> const F = fun(X, Y, Z);
     std::map<unsigned, double> const xmap{{0, x0[0]}, {1, x0[1]}, {2, x0[2]}};
     check("SCModel: the same product, the value of its polynomial part",
@@ -78,13 +83,18 @@ main()
 
   {
     mc::SICModel<I> mod(4);
-    mc::SICVar<I> X(&mod, 0, I(-1., 1.)), Y(&mod, 1, I(-1., 1.)), Z(&mod, 2, I(0., 1.));
+    mc::SICVar<I> X(&mod, 0, I(-1., 1.)), Y(&mod, 1, I(-1., 1.)),
+        Z(&mod, 2, I(0., 1.));
     mc::SICVar<I> const F = fun(X, Y, Z);
-    I const B = F.B();
+    I const B             = F.B();
     check("SICModel: the same product, its bound encloses the value at a point",
-          B.l() <= fun(x0[0], x0[1], x0[2]) && fun(x0[0], x0[1], x0[2]) <= B.u() && B.u() - B.l() < 20.);
+          B.l() <= fun(x0[0], x0[1], x0[2]) &&
+              fun(x0[0], x0[1], x0[2]) <= B.u() && B.u() - B.l() < 20.);
   }
 
-  std::cout << "\n" << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)" : "All checks passed") << std::endl;
+  std::cout << "\n"
+            << (nfail ? "FAILED: " + std::to_string(nfail) + " check(s)"
+                      : "All checks passed")
+            << std::endl;
   return nfail ? 1 : 0;
 }

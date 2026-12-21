@@ -543,8 +543,8 @@ Number of Taylor coefficients currently computed (highest computed
 order plus one).
 )doc")
       .def(
-          "__getitem__", [](TMC const& self, unsigned int i)
-          { return self[i]; }, R"doc(
+          "__getitem__",
+          [](TMC const& self, unsigned int i) { return self[i]; }, R"doc(
 Return the McCormick relaxation of the i-th Taylor coefficient.
 )doc")
       .def(

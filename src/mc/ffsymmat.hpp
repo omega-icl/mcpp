@@ -165,7 +165,8 @@ struct SymMat
   static size_t
   size(size_t const m)
   {
-    size_t n = static_cast<size_t>(std::llround((std::sqrt(8. * static_cast<double>(m) + 1.) - 1.) / 2.));
+    size_t n = static_cast<size_t>(
+        std::llround((std::sqrt(8. * static_cast<double>(m) + 1.) - 1.) / 2.));
     return n * (n + 1) / 2 == m ? n : 0;
   }
 
@@ -191,14 +192,15 @@ struct SymMat
   {
     A.resize(n * n);
     for (size_t i = 0; i < n; ++i)
-      for (size_t j = i; j < n; ++j) A[i * n + j] = A[j * n + i] = x[pos(n, i, j)];
+      for (size_t j = i; j < n; ++j)
+        A[i * n + j] = A[j * n + i] = x[pos(n, i, j)];
   }
 
   //! @brief Eigenvalues w (ascending) of the symmetric n-by-n matrix A (row-major), and its orthonormal
   //! eigenvectors in the columns of V (row-major) if given: arma::eig_sym under MC__USE_ARMADILLO, the
   //! cyclic Jacobi method otherwise
-  static void eig(size_t const n, std::vector<double> const& A, std::vector<double>& w,
-                  std::vector<double>* V = nullptr);
+  static void eig(size_t const n, std::vector<double> const& A,
+                  std::vector<double>& w, std::vector<double>* V = nullptr);
 
   //! @brief Bounds on the eigenvalues of a symmetric interval matrix
   struct EigBounds
@@ -219,14 +221,15 @@ struct SymMat
   //! @brief Bounds on the eigenvalues of the symmetric interval matrix of midpoint Ac and radius R (n-by-n,
   //! row-major): the best of Gershgorin's, Rohn's and, up to the size maxhertz, Hertz's (exact, from
   //! 2^(n-1) vertex matrices)
-  static EigBounds eigbnd(size_t const n, std::vector<double> const& Ac, std::vector<double> const& R,
-                          size_t const maxhertz);
+  static EigBounds eigbnd(size_t const n, std::vector<double> const& Ac,
+                          std::vector<double> const& R, size_t const maxhertz);
 
   //! @brief Inverse Ai (n-by-n, row-major) of the positive-definite matrix of packed entries x, and its
   //! log-determinant in ldet if given: Armadillo's (arma::inv_sympd, arma::log_det_sympd) under
   //! MC__USE_ARMADILLO from Armadillo 11, a Cholesky factorization of its own otherwise; false where the
   //! matrix is not positive definite
-  static bool spd_inverse(size_t const n, double const* x, std::vector<double>& Ai, double* ldet = nullptr);
+  static bool spd_inverse(size_t const n, double const* x,
+                          std::vector<double>& Ai, double* ldet = nullptr);
 
   //! @brief Options of the maps of symmetric matrices (mc::LogDet, mc::TrInv)
   struct Options
@@ -267,7 +270,8 @@ struct SymMat
 };
 
 inline void
-SymMat::eig(size_t const n, std::vector<double> const& A, std::vector<double>& w, std::vector<double>* V)
+SymMat::eig(size_t const n, std::vector<double> const& A,
+            std::vector<double>& w, std::vector<double>* V)
 {
   w.assign(n, 0.);
   if (V) V->assign(n * n, 0.);
@@ -311,7 +315,8 @@ SymMat::eig(size_t const n, std::vector<double> const& A, std::vector<double>& w
         double const apq = M2[p * n + q];
         if (apq == 0.) continue;
         double const theta = (M2[q * n + q] - M2[p * n + p]) / (2. * apq);
-        double const t     = (theta >= 0. ? 1. : -1.) / (std::fabs(theta) + std::sqrt(theta * theta + 1.));
+        double const t     = (theta >= 0. ? 1. : -1.) /
+                         (std::fabs(theta) + std::sqrt(theta * theta + 1.));
         double const c = 1. / std::sqrt(t * t + 1.), s = t * c;
         for (size_t k = 0; k < n; ++k)
         {
@@ -336,7 +341,8 @@ SymMat::eig(size_t const n, std::vector<double> const& A, std::vector<double>& w
   }
   std::vector<size_t> ord(n);
   for (size_t i = 0; i < n; ++i) ord[i] = i;
-  std::sort(ord.begin(), ord.end(), [&](size_t a, size_t b) { return M2[a * n + a] < M2[b * n + b]; });
+  std::sort(ord.begin(), ord.end(),
+            [&](size_t a, size_t b) { return M2[a * n + a] < M2[b * n + b]; });
   for (size_t i = 0; i < n; ++i)
   {
     w[i] = M2[ord[i] * n + ord[i]];
@@ -346,8 +352,8 @@ SymMat::eig(size_t const n, std::vector<double> const& A, std::vector<double>& w
 }
 
 inline SymMat::EigBounds
-SymMat::eigbnd(size_t const n, std::vector<double> const& Ac, std::vector<double> const& R,
-               size_t const maxhertz)
+SymMat::eigbnd(size_t const n, std::vector<double> const& Ac,
+               std::vector<double> const& R, size_t const maxhertz)
 {
   double const inf = std::numeric_limits<double>::infinity();
   EigBounds b{-inf, inf, 0., 0., inf, inf};
@@ -408,7 +414,8 @@ SymMat::eigbnd(size_t const n, std::vector<double> const& Ac, std::vector<double
 }
 
 inline bool
-SymMat::spd_inverse(size_t const n, double const* x, std::vector<double>& Ai, double* ldet)
+SymMat::spd_inverse(size_t const n, double const* x, std::vector<double>& Ai,
+                    double* ldet)
 {
   Ai.assign(n * n, 0.);
   if (!n)
@@ -563,7 +570,8 @@ class SymMatMap
 
   //! @brief Inverse Ai (row-major, full) of the matrix of LDL^T factors d and L
   template <typename U>
-  void _ldl_inv(std::vector<U> const& d, std::vector<U> const& L, std::vector<U>& Ai) const;
+  void _ldl_inv(std::vector<U> const& d, std::vector<U> const& L,
+                std::vector<U>& Ai) const;
 
   //! @brief Midpoint, radius and eigenvalue bounds of the box x, and its
   //! interval LDL^T factorization; throws unless every matrix in the box is
@@ -578,15 +586,21 @@ class SymMatMap
   _unavailable(char const* what) const
   {
     throw std::runtime_error("mc::" + MAP::tag() + "::" + what +
-                             " ** No expression in this arithmetic, nor expression tree (relaxation AUX): only "
-                             "double precision, forward derivatives, intervals, McCormick relaxations and spectral "
+                             " ** No expression in this arithmetic, nor "
+                             "expression tree (relaxation AUX): only "
+                             "double precision, forward derivatives, "
+                             "intervals, McCormick relaxations and spectral "
                              "bounds\n");
   }
 
  public:
   //! @brief Constructor for an n-by-n matrix
   explicit SymMatMap(size_t const n = 0)
-      : _popt(std::make_shared<Options>()), options(*_popt), _n(n), _uid(ffhome_uid()), _dag(nullptr)
+      : _popt(std::make_shared<Options>()),
+        options(*_popt),
+        _n(n),
+        _uid(ffhome_uid()),
+        _dag(nullptr)
   {
   }
 
@@ -708,7 +722,8 @@ class SymMatMap
   eval(PolVar<T> const* x, PolVar<T>* y)
   {
     _set_dag();
-    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), y, _varin.size(), _varin.data(), x);
+    _dag->eval(_codelist, _wkPOL, _varout.size(), _varout.data(), y,
+               _varin.size(), _varin.data(), x);
   }
 
   //! @brief Contract the bounds x on the entries and y on the value: false if
@@ -858,7 +873,8 @@ SymMatMap<T, MAP>::_ldl_w(std::vector<U> const& L, std::vector<U>& W) const
 template <typename T, typename MAP>
 template <typename U>
 inline void
-SymMatMap<T, MAP>::_ldl_inv(std::vector<U> const& d, std::vector<U> const& L, std::vector<U>& Ai) const
+SymMatMap<T, MAP>::_ldl_inv(std::vector<U> const& d, std::vector<U> const& L,
+                            std::vector<U>& Ai) const
 {
   // inv(A) = W^T inv(D) W: (inv A)_ij = sum_{k >= max(i,j)} W_ki W_kj / d_k, W_kk = 1
   size_t const n = _n;
@@ -869,7 +885,8 @@ SymMatMap<T, MAP>::_ldl_inv(std::vector<U> const& d, std::vector<U> const& L, st
     for (size_t j = i; j < n; ++j)
     {
       U s = (i == j) ? U(1. / d[j]) : U(W[j * n + i] / d[j]);
-      for (size_t k = j + 1; k < n; ++k) s = s + W[k * n + i] * W[k * n + j] / d[k];
+      for (size_t k = j + 1; k < n; ++k)
+        s = s + W[k * n + i] * W[k * n + j] / d[k];
       Ai[i * n + j] = s;
       if (i != j) Ai[j * n + i] = s;
     }
@@ -904,9 +921,11 @@ SymMatMap<T, MAP>::_box(T const* x, Box& b) const
     }
   }
   if (n && !b.chol && !(b.eb.lmin > 0.))
-    throw std::runtime_error("mc::" + MAP::tag() + " ** Box of " + std::to_string(n) + "-by-" + std::to_string(n) +
-                             " matrices not shown to be positive definite: lower bound " +
-                             std::to_string(b.eb.lmin) + " on the smallest eigenvalue\n");
+    throw std::runtime_error(
+        "mc::" + MAP::tag() + " ** Box of " + std::to_string(n) + "-by-" +
+        std::to_string(n) +
+        " matrices not shown to be positive definite: lower bound " +
+        std::to_string(b.eb.lmin) + " on the smallest eigenvalue\n");
 }
 
 template <typename T, typename MAP>
@@ -941,7 +960,7 @@ SymMatMap<T, MAP>::eval(McCormick<T> const* x, McCormick<T>* y) const
   for (size_t k = 0; k < m; ++k) I[k] = x[k].I();
   Box b;
   _box(I.data(), b);
-  T const B = _map()._bounds(I.data(), b);
+  T const B   = _map()._bounds(I.data(), b);
   unsigned ns = 0;
   for (size_t k = 0; k < m; ++k) ns = std::max(ns, x[k].nsub());
 
@@ -957,7 +976,8 @@ SymMatMap<T, MAP>::eval(McCormick<T> const* x, McCormick<T>* y) const
 
   // affine estimator f + sum_k c_k (z_k - z0_k) composed with the relaxations of the entries, below
   // (lower = true: the convex relaxation of an entry where c_k >= 0, its concave one otherwise) or above
-  auto compose = [&](double f, std::vector<double> const& c, bool const lower, std::vector<double>& sub)
+  auto compose = [&](double f, std::vector<double> const& c, bool const lower,
+                     std::vector<double>& sub)
   {
     sub.assign(ns, 0.);
     for (size_t k = 0; k < m; ++k)
@@ -965,7 +985,8 @@ SymMatMap<T, MAP>::eval(McCormick<T> const* x, McCormick<T>* y) const
       bool const cv = (c[k] >= 0.) == lower;
       f += c[k] * ((cv ? x[k].cv() : x[k].cc()) - z0[k]);
       if (x[k].nsub() == ns)
-        for (unsigned i = 0; i < ns; ++i) sub[i] += c[k] * (cv ? x[k].cvsub(i) : x[k].ccsub(i));
+        for (unsigned i = 0; i < ns; ++i)
+          sub[i] += c[k] * (cv ? x[k].cvsub(i) : x[k].ccsub(i));
     }
     return f;
   };
@@ -989,9 +1010,9 @@ SymMatMap<T, MAP>::eval(McCormick<T> const* x, McCormick<T>* y) const
     // the other side: the tangent at z0 of the alphaBB estimator f + s gamma sum_k (z_k - zl_k)(zu_k - z_k),
     // s = +1 above a convex map, -1 below a concave one, gamma half the largest eigenvalue of the Hessian
     // of the opposite sign
-    auto const h        = _map()._hessian(b.eb);
-    double const s      = MAP::CONVEX ? 1. : -1.;
-    double const gamma  = MAP::CONVEX ? 0.5 * h.second : -0.5 * h.first;
+    auto const h       = _map()._hessian(b.eb);
+    double const s     = MAP::CONVEX ? 1. : -1.;
+    double const gamma = MAP::CONVEX ? 0.5 * h.second : -0.5 * h.first;
     if (std::isfinite(gamma) && gamma >= 0.)
     {
       double fa = f0;
@@ -1067,7 +1088,8 @@ SymMatMap<T, MAP>::eval(Specbnd<T> const* x, Specbnd<T>* y) const
     double col = 0.;
     for (unsigned i = 0; i < x[k].n(); ++i)
     {
-      double const a = std::max(std::fabs(Op<T>::l(x[k].FI()[i])), std::fabs(Op<T>::u(x[k].FI()[i])));
+      double const a = std::max(std::fabs(Op<T>::l(x[k].FI()[i])),
+                                std::fabs(Op<T>::u(x[k].FI()[i])));
       F2 += a * a;
       col += a;
       rows[i] += a;
@@ -1100,7 +1122,8 @@ SymMatMap<T, MAP>::reval(T* x, T* y) const
   }
   catch (...)
   {
-    return true;  // nothing to contract on a box not shown to be positive definite
+    return true;  // nothing to contract on a box not shown to be positive
+                  // definite
   }
   if (!Op<T>::inter(y[0], y[0], _map()._bounds(x, b))) return false;
   return _map()._reval(x, y[0]);
@@ -1162,7 +1185,8 @@ class LogDet
     std::vector<U> Ai;
     this->_ldl_inv(d, L, Ai);
     for (size_t i = 0; i < _n; ++i)
-      for (size_t j = i; j < _n; ++j) J[_pos(i, j)] = (i == j) ? Ai[i * _n + i] : 2. * Ai[i * _n + j];
+      for (size_t j = i; j < _n; ++j)
+        J[_pos(i, j)] = (i == j) ? Ai[i * _n + i] : 2. * Ai[i * _n + j];
   }
 
   //! @brief Value and packed gradient in double precision
@@ -1192,7 +1216,11 @@ class LogDet
   //! @brief Copy constructor
   LogDet(LogDet const& other) : t_Base(other) {}
   //! @brief Copy that reads its options from <a>popt</a>
-  LogDet(LogDet const& other, std::shared_ptr<typename t_Base::Options> const& popt) : t_Base(other, popt) {}
+  LogDet(LogDet const& other,
+         std::shared_ptr<typename t_Base::Options> const& popt)
+      : t_Base(other, popt)
+  {
+  }
   //! @brief Assignment operator
   LogDet&
   operator=(LogDet const& other)
@@ -1216,12 +1244,14 @@ LogDet<T>::_value(double const* x, double* g) const
   std::vector<double> Ai;
   if (!SymMat::spd_inverse(_n, x, Ai, &f))
   {
-    if (g) std::fill(g, g + this->nvar(), std::numeric_limits<double>::quiet_NaN());
+    if (g)
+      std::fill(g, g + this->nvar(), std::numeric_limits<double>::quiet_NaN());
     return std::numeric_limits<double>::quiet_NaN();
   }
   if (g)
     for (size_t i = 0; i < _n; ++i)
-      for (size_t j = i; j < _n; ++j) g[_pos(i, j)] = (i == j ? 1. : 2.) * Ai[i * _n + j];
+      for (size_t j = i; j < _n; ++j)
+        g[_pos(i, j)] = (i == j ? 1. : 2.) * Ai[i * _n + j];
   return f;
 }
 
@@ -1243,7 +1273,8 @@ LogDet<T>::_bounds(T const* x, Box const& b) const
     hi = std::min(hi, Op<T>::u(f));
   }
   // smallest eigenvalue
-  if (b.eb.lmin > 0.) lo = std::max(lo, static_cast<double>(n) * std::log(b.eb.lmin));
+  if (b.eb.lmin > 0.)
+    lo = std::max(lo, static_cast<double>(n) * std::log(b.eb.lmin));
   // centred forms at the midpoint: the tangent above (concavity); below, the second-order Taylor bound,
   // the Hessian -tr(A^-1 H A^-1 H) >= -||H||_F^2 / lmin^2
   if (this->options.CENTRED)
@@ -1276,8 +1307,9 @@ LogDet<T>::_grad_bounds(T const* x, Box const& b, T* J) const
   if (eig)
     for (size_t i = 0; i < n; ++i)
       for (size_t j = i; j < n; ++j)
-        J[_pos(i, j)] =
-            (i == j) ? T(1. / Op<T>::u(x[_pos(i, i)]), 1. / b.eb.lmin) : T(-2. / b.eb.lmin, 2. / b.eb.lmin);
+        J[_pos(i, j)] = (i == j)
+                            ? T(1. / Op<T>::u(x[_pos(i, i)]), 1. / b.eb.lmin)
+                            : T(-2. / b.eb.lmin, 2. / b.eb.lmin);
   if (!b.chol) return;
   std::vector<T> G(m);
   try
@@ -1386,7 +1418,8 @@ class TrInv
   _hessian(SymMat::EigBounds const& eb) const
   {
     if (!(eb.lmin > 0.)) return {0., std::numeric_limits<double>::infinity()};
-    return {2. / (eb.lmax * eb.lmax * eb.lmax), 4. / (eb.lmin * eb.lmin * eb.lmin)};
+    return {2. / (eb.lmax * eb.lmax * eb.lmax),
+            4. / (eb.lmin * eb.lmin * eb.lmin)};
   }
 
   //! @brief tr inv(A) >= sum_i 1/a_ii: 1/a_jj <= y_U - sum_{i != j} 1/a_ii^U
@@ -1398,7 +1431,11 @@ class TrInv
   //! @brief Copy constructor
   TrInv(TrInv const& other) : t_Base(other) {}
   //! @brief Copy that reads its options from <a>popt</a>
-  TrInv(TrInv const& other, std::shared_ptr<typename t_Base::Options> const& popt) : t_Base(other, popt) {}
+  TrInv(TrInv const& other,
+        std::shared_ptr<typename t_Base::Options> const& popt)
+      : t_Base(other, popt)
+  {
+  }
   //! @brief Assignment operator
   TrInv&
   operator=(TrInv const& other)
@@ -1421,7 +1458,8 @@ TrInv<T>::_value(double const* x, double* g) const
   std::vector<double> Ai;
   if (!SymMat::spd_inverse(_n, x, Ai))
   {
-    if (g) std::fill(g, g + this->nvar(), std::numeric_limits<double>::quiet_NaN());
+    if (g)
+      std::fill(g, g + this->nvar(), std::numeric_limits<double>::quiet_NaN());
     return std::numeric_limits<double>::quiet_NaN();
   }
   double t = 0.;
@@ -1453,7 +1491,7 @@ TrInv<T>::_bounds(T const* x, Box const& b) const
     T f;
     try
     {
-      f = _generic(b.d, b.L);
+      f  = _generic(b.d, b.L);
       lo = std::max(lo, Op<T>::l(f));
       hi = std::min(hi, Op<T>::u(f));
     }
@@ -1497,7 +1535,8 @@ TrInv<T>::_grad_bounds(T const* x, Box const& b, T* J) const
       for (size_t j = i; j < n; ++j)
       {
         double const aii = Op<T>::u(x[_pos(i, i)]);
-        J[_pos(i, j)]    = (i == j) ? T(-l2, -1. / (aii * aii)) : T(-2. * l2, 2. * l2);
+        J[_pos(i, j)] =
+            (i == j) ? T(-l2, -1. / (aii * aii)) : T(-2. * l2, 2. * l2);
       }
   }
   if (!b.chol) return;
@@ -1562,7 +1601,8 @@ class SymEigMap
   //! @brief The extreme eigenvalue of the full matrix A, its unit eigenvector in v if given, and the gap
   //! to the next eigenvalue in gap if given (infinite for n = 1)
   double
-  _extreme(std::vector<double> const& A, std::vector<double>* v = nullptr, double* gap = nullptr) const
+  _extreme(std::vector<double> const& A, std::vector<double>* v = nullptr,
+           double* gap = nullptr) const
   {
     std::vector<double> w, V;
     SymMat::eig(_n, A, w, v ? &V : nullptr);
@@ -1572,7 +1612,9 @@ class SymEigMap
       v->resize(_n);
       for (size_t i = 0; i < _n; ++i) (*v)[i] = V[i * _n + k];
     }
-    if (gap) *gap = _n < 2 ? std::numeric_limits<double>::infinity() : (MAX ? w[_n - 1] - w[_n - 2] : w[1] - w[0]);
+    if (gap)
+      *gap = _n < 2 ? std::numeric_limits<double>::infinity()
+                    : (MAX ? w[_n - 1] - w[_n - 2] : w[1] - w[0]);
     return w[k];
   }
 
@@ -1594,7 +1636,8 @@ class SymEigMap
     double const f = _extreme(A, g ? &v : nullptr);
     if (g)
       for (size_t i = 0; i < _n; ++i)
-        for (size_t j = i; j < _n; ++j) g[_pos(i, j)] = (i == j ? 1. : 2.) * v[i] * v[j];
+        for (size_t j = i; j < _n; ++j)
+          g[_pos(i, j)] = (i == j ? 1. : 2.) * v[i] * v[j];
     return f;
   }
 
@@ -1611,12 +1654,14 @@ class SymEigMap
     if (MAX)
     {
       double lo = fc - b.eb.rho;
-      for (size_t i = 0; i < _n; ++i) lo = std::max(lo, Op<T>::l(x[_pos(i, i)]));
+      for (size_t i = 0; i < _n; ++i)
+        lo = std::max(lo, Op<T>::l(x[_pos(i, i)]));
       if (this->options.CENTRED)
       {
         double s = 0.;
         for (size_t i = 0; i < _n; ++i)
-          for (size_t j = i; j < _n; ++j) s += (i == j ? 1. : 2.) * std::fabs(v[i] * v[j]) * b.r[_pos(i, j)];
+          for (size_t j = i; j < _n; ++j)
+            s += (i == j ? 1. : 2.) * std::fabs(v[i] * v[j]) * b.r[_pos(i, j)];
         lo = std::max(lo, fc - s);
       }
       return T(std::min(lo, b.eb.lmax), std::max(lo, b.eb.lmax));
@@ -1627,7 +1672,8 @@ class SymEigMap
     {
       double s = 0.;
       for (size_t i = 0; i < _n; ++i)
-        for (size_t j = i; j < _n; ++j) s += (i == j ? 1. : 2.) * std::fabs(v[i] * v[j]) * b.r[_pos(i, j)];
+        for (size_t j = i; j < _n; ++j)
+          s += (i == j ? 1. : 2.) * std::fabs(v[i] * v[j]) * b.r[_pos(i, j)];
       hi = std::min(hi, fc + s);
     }
     return T(std::min(b.eb.lmin, hi), std::max(b.eb.lmin, hi));
@@ -1644,7 +1690,8 @@ class SymEigMap
     std::vector<double> v;
     double gap;
     _extreme(b.Ac, &v, &gap);
-    double const s = gap > b.eb.rho ? std::min(1., b.eb.rho / (gap - b.eb.rho)) : 1.;
+    double const s =
+        gap > b.eb.rho ? std::min(1., b.eb.rho / (gap - b.eb.rho)) : 1.;
     for (size_t i = 0; i < _n; ++i)
       for (size_t j = i; j < _n; ++j)
       {
@@ -1695,7 +1742,11 @@ class SymEigMap
   //! @brief Copy constructor
   SymEigMap(SymEigMap const& other) : t_Base(other) {}
   //! @brief Copy that reads its options from <a>popt</a>
-  SymEigMap(SymEigMap const& other, std::shared_ptr<typename t_Base::Options> const& popt) : t_Base(other, popt) {}
+  SymEigMap(SymEigMap const& other,
+            std::shared_ptr<typename t_Base::Options> const& popt)
+      : t_Base(other, popt)
+  {
+  }
 };
 
 //! @brief C++ class for the largest eigenvalue of a symmetric matrix as a map
@@ -1718,7 +1769,10 @@ class EigMax
   //! @brief Copy constructor
   EigMax(EigMax const& other) : t_Base(other) {}
   //! @brief Copy that reads its options from <a>popt</a>
-  EigMax(EigMax const& other, std::shared_ptr<SymMat::Options> const& popt) : t_Base(other, popt) {}
+  EigMax(EigMax const& other, std::shared_ptr<SymMat::Options> const& popt)
+      : t_Base(other, popt)
+  {
+  }
   //! @brief Assignment operator
   EigMax&
   operator=(EigMax const& other)
@@ -1754,7 +1808,10 @@ class EigMin
   //! @brief Copy constructor
   EigMin(EigMin const& other) : t_Base(other) {}
   //! @brief Copy that reads its options from <a>popt</a>
-  EigMin(EigMin const& other, std::shared_ptr<SymMat::Options> const& popt) : t_Base(other, popt) {}
+  EigMin(EigMin const& other, std::shared_ptr<SymMat::Options> const& popt)
+      : t_Base(other, popt)
+  {
+  }
   //! @brief Assignment operator
   EigMin&
   operator=(EigMin const& other)
@@ -1774,7 +1831,8 @@ class EigMin
 //! of its relaxations (mc::FFEXTERN_OPTIONS), McCormick and spectral by default,
 //! and those of the map (mc::SymMat::Options)
 template <typename T>
-struct FFEXTERN_OPTIONS<T, LogDet<T>> : public FFEXTERN_OPTIONS<T, void>, public SymMat::Options
+struct FFEXTERN_OPTIONS<T, LogDet<T>> : public FFEXTERN_OPTIONS<T, void>,
+                                        public SymMat::Options
 {
   //! @brief Default constructor
   FFEXTERN_OPTIONS() { reset(); }
@@ -1784,7 +1842,8 @@ struct FFEXTERN_OPTIONS<T, LogDet<T>> : public FFEXTERN_OPTIONS<T, void>, public
   {
     FFEXTERN_OPTIONS<T, void>::reset();
     SymMat::Options::reset();
-    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC, FFEXTERN_OPTIONS<T, void>::SB};
+    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC,
+                   FFEXTERN_OPTIONS<T, void>::SB};
   }
 };
 
@@ -1792,7 +1851,8 @@ struct FFEXTERN_OPTIONS<T, LogDet<T>> : public FFEXTERN_OPTIONS<T, void>, public
 //! those of its relaxations (mc::FFEXTERN_OPTIONS), McCormick and spectral by
 //! default, and those of the map (mc::SymMat::Options)
 template <typename T>
-struct FFEXTERN_OPTIONS<T, TrInv<T>> : public FFEXTERN_OPTIONS<T, void>, public SymMat::Options
+struct FFEXTERN_OPTIONS<T, TrInv<T>> : public FFEXTERN_OPTIONS<T, void>,
+                                       public SymMat::Options
 {
   //! @brief Default constructor
   FFEXTERN_OPTIONS() { reset(); }
@@ -1802,7 +1862,8 @@ struct FFEXTERN_OPTIONS<T, TrInv<T>> : public FFEXTERN_OPTIONS<T, void>, public 
   {
     FFEXTERN_OPTIONS<T, void>::reset();
     SymMat::Options::reset();
-    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC, FFEXTERN_OPTIONS<T, void>::SB};
+    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC,
+                   FFEXTERN_OPTIONS<T, void>::SB};
   }
 };
 
@@ -1810,7 +1871,8 @@ struct FFEXTERN_OPTIONS<T, TrInv<T>> : public FFEXTERN_OPTIONS<T, void>, public 
 //! mc::FFEigMin): those of its relaxations (mc::FFEXTERN_OPTIONS), McCormick and
 //! spectral by default, and those of the map (mc::SymMat::Options)
 template <typename T>
-struct FFEXTERN_OPTIONS<T, EigMax<T>> : public FFEXTERN_OPTIONS<T, void>, public SymMat::Options
+struct FFEXTERN_OPTIONS<T, EigMax<T>> : public FFEXTERN_OPTIONS<T, void>,
+                                        public SymMat::Options
 {
   //! @brief Default constructor
   FFEXTERN_OPTIONS() { reset(); }
@@ -1820,14 +1882,16 @@ struct FFEXTERN_OPTIONS<T, EigMax<T>> : public FFEXTERN_OPTIONS<T, void>, public
   {
     FFEXTERN_OPTIONS<T, void>::reset();
     SymMat::Options::reset();
-    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC, FFEXTERN_OPTIONS<T, void>::SB};
+    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC,
+                   FFEXTERN_OPTIONS<T, void>::SB};
   }
 };
 
 //! @brief Options of the operations on the smallest eigenvalue (mc::FFEigMin):
 //! see FFEXTERN_OPTIONS<T, EigMax<T>>
 template <typename T>
-struct FFEXTERN_OPTIONS<T, EigMin<T>> : public FFEXTERN_OPTIONS<T, void>, public SymMat::Options
+struct FFEXTERN_OPTIONS<T, EigMin<T>> : public FFEXTERN_OPTIONS<T, void>,
+                                        public SymMat::Options
 {
   //! @brief Default constructor
   FFEXTERN_OPTIONS() { reset(); }
@@ -1837,7 +1901,8 @@ struct FFEXTERN_OPTIONS<T, EigMin<T>> : public FFEXTERN_OPTIONS<T, void>, public
   {
     FFEXTERN_OPTIONS<T, void>::reset();
     SymMat::Options::reset();
-    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC, FFEXTERN_OPTIONS<T, void>::SB};
+    this->RELAX = {FFEXTERN_OPTIONS<T, void>::MC,
+                   FFEXTERN_OPTIONS<T, void>::SB};
   }
 };
 
@@ -1854,7 +1919,8 @@ struct symmat_home_traits
   template <typename OPT>
   static auto
   copy(MAP const& obj, std::shared_ptr<OPT> const& popt)
-      -> decltype(std::shared_ptr<SymMat::Options>(popt), std::shared_ptr<MAP>())
+      -> decltype(std::shared_ptr<SymMat::Options>(popt),
+                  std::shared_ptr<MAP>())
   {
     return std::make_shared<MAP>(obj, std::shared_ptr<SymMat::Options>(popt));
   }
@@ -1907,8 +1973,10 @@ class FFSYMMAP
   {
     size_t const n = SymMat::size(nVar);
     if (!n)
-      throw std::runtime_error("mc::FFSYMMAP ** " + std::to_string(nVar) + " operands: the " + MAP::tag() +
-                               " operation takes the n(n+1)/2 entries of a triangle of a symmetric matrix, "
+      throw std::runtime_error("mc::FFSYMMAP ** " + std::to_string(nVar) +
+                               " operands: the " + MAP::tag() +
+                               " operation takes the n(n+1)/2 entries of a "
+                               "triangle of a symmetric matrix, "
                                "row by row\n");
     static std::mutex mtx;
     static std::map<size_t, std::unique_ptr<MAP>> maps;
@@ -1922,7 +1990,8 @@ class FFSYMMAP
   //! @brief Layout of the operands: a triangle of the matrix, row by row
   enum LAYOUT
   {
-    UPPER = 0,  //!< Upper triangle: a_00, a_01, ..., a_0(n-1), a_11, ..., a_(n-1)(n-1)
+    UPPER = 0,  //!< Upper triangle: a_00, a_01, ..., a_0(n-1), a_11, ...,
+                //!< a_(n-1)(n-1)
     LOWER       //!< Lower triangle: a_00, a_10, a_11, a_20, ..., a_(n-1)(n-1)
   };
 
@@ -1942,11 +2011,13 @@ class FFSYMMAP
   operator()(size_t const nA, FFVar const* pA, LAYOUT const layout = UPPER)
   {
     MAP* pMap = _map(nA);
-    if (layout == UPPER) return *t_Base::operator()(nA, pA, pMap, t_Base::COPY)[0];
+    if (layout == UPPER)
+      return *t_Base::operator()(nA, pA, pMap, t_Base::COPY)[0];
     size_t const n = pMap->size();
     std::vector<FFVar> vA(nA);
     for (size_t i = 0; i < n; ++i)
-      for (size_t j = i; j < n; ++j) vA[SymMat::pos(n, i, j)] = pA[SymMat::pos_lower(j, i)];
+      for (size_t j = i; j < n; ++j)
+        vA[SymMat::pos(n, i, j)] = pA[SymMat::pos_lower(j, i)];
     return *t_Base::operator()(nA, vA.data(), pMap, t_Base::COPY)[0];
   }
 

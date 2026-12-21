@@ -32,7 +32,8 @@ profil_cosh(const ::INTERVAL& x)
 inline ::INTERVAL
 profil_tanh(const ::INTERVAL& x)
 {
-  auto const bnd = [](double const a) -> ::INTERVAL {
+  auto const bnd = [](double const a) -> ::INTERVAL
+  {
     if (a >= 20.) return ::INTERVAL(::Pred(1.), 1.);
     if (a <= -20.) return ::INTERVAL(-1., ::Succ(-1.));
     return ::Tanh(::INTERVAL(a));

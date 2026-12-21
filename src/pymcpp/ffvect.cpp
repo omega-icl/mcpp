@@ -194,7 +194,6 @@ supplied).
 list of list of FFVar: Blocks of dependent expressions in the host DAG.
 )doc");
 
-
   pyVectOptions
       .def(py::init<>(), R"doc(
 Construct an option set initialized with the default values.
@@ -254,7 +253,8 @@ into the DAG referenced by that object.
             auto pDep = self(pFun);
             std::vector<mc::FFVar> vDep;
             vDep.reserve(pFun->nFun());
-            for (unsigned i = 0; i < pFun->nFun(); ++i) vDep.push_back(*pDep[i]);
+            for (unsigned i = 0; i < pFun->nFun(); ++i)
+              vDep.push_back(*pDep[i]);
             return vDep;
           },
           py::arg("fun"), R"doc(

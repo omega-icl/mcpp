@@ -57,7 +57,8 @@ near(double a, double b, double tol = 1e-12)
 }
 
 inline bool
-near(std::vector<double> const& a, std::vector<double> const& b, double tol = 1e-12)
+near(std::vector<double> const& a, std::vector<double> const& b,
+     double tol = 1e-12)
 {
   if (a.size() != b.size()) return false;
   for (size_t i = 0; i < a.size(); ++i)
@@ -100,7 +101,6 @@ run(std::string const& name, std::function<Result()> fn)
 
 }  // namespace test
 
-
 #ifdef MC__USE_TORCH
 
 // Points of evaluation, for n inputs
@@ -109,7 +109,8 @@ points(size_t const n)
 {
   std::vector<std::vector<double>> p(3, std::vector<double>(n));
   for (size_t k = 0; k < 3; ++k)
-    for (size_t i = 0; i < n; ++i) p[k][i] = 1.3 * std::cos(1. + 2.3 * k + 1.7 * i);
+    for (size_t i = 0; i < n; ++i)
+      p[k][i] = 1.3 * std::cos(1. + 2.3 * k + 1.7 * i);
   return p;
 }
 
@@ -118,7 +119,8 @@ static std::vector<std::vector<double>>
 derivatives(mc::ANN<I>& ANN, std::vector<double> const& x, bool const torch)
 {
   size_t const nin = ANN.nin(), nout = ANN.nout();
-  std::vector<double> y(nout), y1(nout), y2(nout), y3(nout), J(nout * nin), d(nin), w(nout), t(nout), a(nin);
+  std::vector<double> y(nout), y1(nout), y2(nout), y3(nout), J(nout * nin),
+      d(nin), w(nout), t(nout), a(nin);
   for (size_t i = 0; i < nin; ++i) d[i] = 0.5 - 0.3 * i;
   for (size_t k = 0; k < nout; ++k) w[k] = 1. + 0.7 * k;
   ANN.options.EVALTORCH = torch;
@@ -134,7 +136,8 @@ derivatives(mc::ANN<I>& ANN, std::vector<double> const& x, bool const torch)
   return {y, J, t, a};
 }
 
-static char const* const what[] = {"values", "Jacobian", "directional derivative", "adjoint"};
+static char const* const what[] = {"values", "Jacobian",
+                                   "directional derivative", "adjoint"};
 
 #endif
 
@@ -151,173 +154,239 @@ main()
 
   std::printf("Torch code paths of multilayer perceptrons\n");
 
-  run("modules that are read: values and derivatives through Torch against MC++", []() -> Result {
-    // modules in single precision, except the last: all are evaluated in double precision
-    double const tol = 1e-11;
-    for (std::string const file : {"peak_Tanh_40L4.pt", "peak_ReLU_40L4.pt", "peak_Tanh_20L2.pt", "peak_ReLU_20L2.pt",
-                                   "torch_tanh.pt", "torch_tanh_double.pt"})
-    {
-      mc::ANN<I> ANN;
-      if (!ANN.read_data(file)) return {false, file + " not read"};
-      for (auto const& x : points(ANN.nin()))
+  run("modules that are read: values and derivatives through Torch against "
+      "MC++",
+      []() -> Result
       {
-        auto const ref = derivatives(ANN, x, false), der = derivatives(ANN, x, true);
-        for (size_t k = 0; k < 4; ++k)
-          if (!near(der[k], ref[k], tol)) return {false, file + ": " + what[k]};
-      }
-    }
-    return {true, ""};
-  });
-
-  run("layers without activation or bias, output activation, dropout, module without batches", []() -> Result {
-    // {file, inputs, outputs}
-    std::vector<std::tuple<std::string, size_t, size_t>> const models = {
-        {"torch_two_linear.pt", 2, 2}, {"torch_out_activ.pt", 2, 3}, {"torch_nobias.pt", 3, 2},
-        {"torch_dropout.pt", 2, 2},    {"torch_nobatch.pt", 3, 2}};
-    for (auto const& [file, nin, nout] : models)
-    {
-      mc::ANN<I> ANN;
-      if (!ANN.read_data(file)) return {false, file + " not read"};
-      if (ANN.nin() != nin || ANN.nout() != nout) return {false, file + ": sizes"};
-      for (auto const& x : points(ANN.nin()))
-      {
-        auto const ref = derivatives(ANN, x, false), der = derivatives(ANN, x, true);
-        for (size_t k = 0; k < 4; ++k)
-          if (!near(der[k], ref[k], 1e-11)) return {false, file + ": " + what[k]};
-        // dropout has no effect in evaluation: the same values again
-        if (derivatives(ANN, x, true) != der) return {false, file + ": not repeatable"};
-      }
-    }
-    return {true, ""};
-  });
-
-  run("modules that are refused leave the ANN as it was", []() -> Result {
-    mc::ANN<I> ANN;
-    if (!ANN.read_data("torch_tanh.pt")) return {false, "torch_tanh.pt not read"};
-    std::vector<double> const x = points(2)[0];
-    auto const ref = derivatives(ANN, x, false), der = derivatives(ANN, x, true);
-    // other activation functions, a forward method that does more than its layers, no attribute
-    // 'net', a layer of another class, a file that does not exist
-    for (std::string const file : {"torch_leakyrelu.pt", "torch_tanhshrink.pt", "torch_softplus.pt", "torch_scaled.pt",
-                                   "torch_nonet.pt", "torch_mylinear.pt", "torch_missing.pt"})
-    {
-      if (ANN.read_data(file)) return {false, file + " read"};
-      if (ANN.nin() != 2 || ANN.nout() != 2) return {false, file + ": sizes changed"};
-      if (derivatives(ANN, x, false) != ref) return {false, file + ": MC++ evaluation changed"};
-      if (derivatives(ANN, x, true) != der) return {false, file + ": Torch evaluation changed"};
-    }
-    // and a module that is read replaces the previous one
-    if (!ANN.read_data("torch_out_activ.pt") || ANN.nout() != 3) return {false, "torch_out_activ.pt not read"};
-    auto const ref2 = derivatives(ANN, x, false), der2 = derivatives(ANN, x, true);
-    return {near(der2[0], ref2[0], 1e-11) && near(der2[1], ref2[1], 1e-11), "after reading another module"};
-  });
-
-  run("read_data prints nothing unless asked", []() -> Result {
-    std::ostringstream out, err;
-    auto* const pout = std::cout.rdbuf(out.rdbuf());
-    auto* const perr = std::cerr.rdbuf(err.rdbuf());
-    mc::ANN<I> ANN;
-    bool const ok1 = ANN.read_data("torch_tanh.pt"), ok2 = ANN.read_data("torch_softplus.pt");
-    size_t const nquiet = out.str().size() + err.str().size();
-    bool const ok3 = ANN.read_data("torch_tanh.pt", true);
-    std::cout.rdbuf(pout);
-    std::cerr.rdbuf(perr);
-    return {ok1 && !ok2 && ok3 && nquiet == 0 && !out.str().empty(), std::to_string(nquiet) + " characters printed"};
-  });
-
-  run("copies and assigned ANNs evaluate through Torch too", []() -> Result {
-    mc::ANN<I> ANN, ANN3;
-    if (!ANN.read_data("torch_out_activ.pt") || !ANN3.read_data("torch_tanh.pt")) return {false, "not read"};
-    mc::ANN<I> ANN2(ANN);
-    ANN3 = ANN;
-    for (auto const& x : points(2))
-      for (mc::ANN<I>* pANN : {&ANN2, &ANN3})
-      {
-        if (derivatives(*pANN, x, true) != derivatives(ANN, x, true)) return {false, "Torch evaluation of the copy"};
-        if (derivatives(*pANN, x, false) != derivatives(ANN, x, false)) return {false, "MC++ evaluation of the copy"};
-      }
-    // reading another module in the original leaves the copies with theirs
-    std::vector<double> const x = points(2)[0];
-    auto const der = derivatives(ANN2, x, true);
-    if (!ANN.read_data("torch_tanh.pt")) return {false, "not read"};
-    return {derivatives(ANN2, x, true) == der && derivatives(ANN3, x, true) == der, "copies after the original read another module"};
-  });
-
-  run("evaluation through Torch from several threads", []() -> Result {
-    // the Torch code paths keep no state in the ANN: one object serves all the threads
-    for (std::string const file : {"torch_out_activ.pt", "torch_nobatch.pt"})
-    {
-      mc::ANN<I> ANN;
-      if (!ANN.read_data(file)) return {false, file + " not read"};
-      size_t const nin = ANN.nin(), nout = ANN.nout(), npts = 3;
-      auto const pts = points(nin);
-      std::vector<std::vector<std::vector<double>>> ref(npts);
-      for (size_t k = 0; k < npts; ++k) ref[k] = derivatives(ANN, pts[k], true);
-      ANN.options.EVALTORCH = true;
-      std::vector<int> nbad(4, 0);
-      std::vector<std::string> error(4);
-      std::vector<std::thread> threads;
-      for (size_t ith = 0; ith < 4; ++ith)
-        threads.emplace_back([&, ith]() {
-          try
+        // modules in single precision, except the last: all are evaluated in double precision
+        double const tol = 1e-11;
+        for (std::string const file :
+             {"peak_Tanh_40L4.pt", "peak_ReLU_40L4.pt", "peak_Tanh_20L2.pt",
+              "peak_ReLU_20L2.pt", "torch_tanh.pt", "torch_tanh_double.pt"})
+        {
+          mc::ANN<I> ANN;
+          if (!ANN.read_data(file)) return {false, file + " not read"};
+          for (auto const& x : points(ANN.nin()))
           {
-            std::vector<double> y(nout), J(nout * nin), d(nin), w(nout), t(nout), a(nin);
-            for (size_t i = 0; i < nin; ++i) d[i] = 0.5 - 0.3 * i;
-            for (size_t k = 0; k < nout; ++k) w[k] = 1. + 0.7 * k;
-            for (size_t it = 0; it < 200; ++it)
-            {
-              size_t const k = (it + ith) % npts;
-              ANN.eval(pts[k].data(), y.data());
-              ANN.grad(pts[k].data(), J.data());
-              ANN.tang(pts[k].data(), d.data(), t.data());
-              ANN.adj(pts[k].data(), w.data(), a.data());
-              if (!std::equal(y.begin(), y.end(), ref[k][0].begin()) || J != ref[k][1] || t != ref[k][2] || a != ref[k][3]) ++nbad[ith];
-            }
+            auto const ref = derivatives(ANN, x, false),
+                       der = derivatives(ANN, x, true);
+            for (size_t k = 0; k < 4; ++k)
+              if (!near(der[k], ref[k], tol))
+                return {false, file + ": " + what[k]};
           }
-          catch (std::exception const& e)
-          {
-            error[ith] = e.what();
-          }
-        });
-      for (auto& th : threads) th.join();
-      ANN.options.EVALTORCH = false;
-      for (size_t ith = 0; ith < 4; ++ith)
-      {
-        if (!error[ith].empty()) return {false, file + ": exception in a thread: " + error[ith].substr(0, 100)};
-        if (nbad[ith]) return {false, file + ": " + std::to_string(nbad[ith]) + " evaluations differ in a thread"};
-      }
-    }
-    return {true, ""};
-  });
+        }
+        return {true, ""};
+      });
 
-  run("FFANN in a DAG: derivative operations evaluated through Torch", []() -> Result {
-    mc::ANN<I> ANN, ANNT;
-    if (!ANN.read_data("torch_out_activ.pt") || !ANNT.read_data("torch_out_activ.pt")) return {false, "not read"};
-    ANNT.options.EVALTORCH = ANNT.options.TANGENT = ANNT.options.ADJOINT = true;
-    mc::FFGraph DAG;
-    std::vector<mc::FFVar> Q = DAG.add_vars(3), W = DAG.add_vars(2);
-    std::vector<mc::FFVar> const X = {Q[0] * Q[1], Q[1] - 2. * Q[2]};
-    mc::FFANN<I> Op, OpT;
-    std::vector<mc::FFVar> const Y = Op(X, &ANN), YT = OpT(X, &ANNT);
-    std::vector<mc::FFVar> const F = {Y[0] * Y[1] + Q[2], exp(Y[2])}, FT = {YT[0] * YT[1] + Q[2], exp(YT[2])};
-    // Jacobian operation without the options; tangent and adjoint operations with them
-    std::vector<std::vector<mc::FFVar>> const dF  = {DAG.FAD(F, Q), DAG.BAD(F, Q), DAG.DFAD(F, Q, Q), DAG.DBAD(F, W, Q)},
-                                              dFT = {DAG.FAD(FT, Q), DAG.BAD(FT, Q), DAG.DFAD(FT, Q, Q), DAG.DBAD(FT, W, Q)};
-    std::vector<mc::FFVar> QW = Q;
-    QW.insert(QW.end(), W.begin(), W.end());
-    std::vector<double> const qw = {0.3, -0.7, 1.1, 0.5, -2.};
-    for (size_t k = 0; k < dF.size(); ++k)
-    {
-      std::vector<double> d(dF[k].size()), dT(dFT[k].size()), f(2), fT(2);
-      DAG.eval(dF[k], d, QW, qw);
-      DAG.eval(dFT[k], dT, QW, qw);
-      if (!near(dT, d, 1e-11)) return {false, "derivatives " + std::to_string(k)};
-      DAG.eval(F, f, QW, qw);
-      DAG.eval(FT, fT, QW, qw);
-      if (!near(fT, f, 1e-11)) return {false, "values"};
-    }
-    return {true, ""};
-  });
+  run("layers without activation or bias, output activation, dropout, module "
+      "without batches",
+      []() -> Result
+      {
+        // {file, inputs, outputs}
+        std::vector<std::tuple<std::string, size_t, size_t>> const models = {
+            {"torch_two_linear.pt", 2, 2},
+            {"torch_out_activ.pt", 2, 3},
+            {"torch_nobias.pt", 3, 2},
+            {"torch_dropout.pt", 2, 2},
+            {"torch_nobatch.pt", 3, 2}};
+        for (auto const& [file, nin, nout] : models)
+        {
+          mc::ANN<I> ANN;
+          if (!ANN.read_data(file)) return {false, file + " not read"};
+          if (ANN.nin() != nin || ANN.nout() != nout)
+            return {false, file + ": sizes"};
+          for (auto const& x : points(ANN.nin()))
+          {
+            auto const ref = derivatives(ANN, x, false),
+                       der = derivatives(ANN, x, true);
+            for (size_t k = 0; k < 4; ++k)
+              if (!near(der[k], ref[k], 1e-11))
+                return {false, file + ": " + what[k]};
+            // dropout has no effect in evaluation: the same values again
+            if (derivatives(ANN, x, true) != der)
+              return {false, file + ": not repeatable"};
+          }
+        }
+        return {true, ""};
+      });
+
+  run("modules that are refused leave the ANN as it was",
+      []() -> Result
+      {
+        mc::ANN<I> ANN;
+        if (!ANN.read_data("torch_tanh.pt"))
+          return {false, "torch_tanh.pt not read"};
+        std::vector<double> const x = points(2)[0];
+        auto const ref              = derivatives(ANN, x, false),
+                   der              = derivatives(ANN, x, true);
+        // other activation functions, a forward method that does more than its layers, no attribute
+        // 'net', a layer of another class, a file that does not exist
+        for (std::string const file :
+             {"torch_leakyrelu.pt", "torch_tanhshrink.pt", "torch_softplus.pt",
+              "torch_scaled.pt", "torch_nonet.pt", "torch_mylinear.pt",
+              "torch_missing.pt"})
+        {
+          if (ANN.read_data(file)) return {false, file + " read"};
+          if (ANN.nin() != 2 || ANN.nout() != 2)
+            return {false, file + ": sizes changed"};
+          if (derivatives(ANN, x, false) != ref)
+            return {false, file + ": MC++ evaluation changed"};
+          if (derivatives(ANN, x, true) != der)
+            return {false, file + ": Torch evaluation changed"};
+        }
+        // and a module that is read replaces the previous one
+        if (!ANN.read_data("torch_out_activ.pt") || ANN.nout() != 3)
+          return {false, "torch_out_activ.pt not read"};
+        auto const ref2 = derivatives(ANN, x, false),
+                   der2 = derivatives(ANN, x, true);
+        return {near(der2[0], ref2[0], 1e-11) && near(der2[1], ref2[1], 1e-11),
+                "after reading another module"};
+      });
+
+  run("read_data prints nothing unless asked",
+      []() -> Result
+      {
+        std::ostringstream out, err;
+        auto* const pout = std::cout.rdbuf(out.rdbuf());
+        auto* const perr = std::cerr.rdbuf(err.rdbuf());
+        mc::ANN<I> ANN;
+        bool const ok1      = ANN.read_data("torch_tanh.pt"),
+                   ok2      = ANN.read_data("torch_softplus.pt");
+        size_t const nquiet = out.str().size() + err.str().size();
+        bool const ok3      = ANN.read_data("torch_tanh.pt", true);
+        std::cout.rdbuf(pout);
+        std::cerr.rdbuf(perr);
+        return {ok1 && !ok2 && ok3 && nquiet == 0 && !out.str().empty(),
+                std::to_string(nquiet) + " characters printed"};
+      });
+
+  run("copies and assigned ANNs evaluate through Torch too",
+      []() -> Result
+      {
+        mc::ANN<I> ANN, ANN3;
+        if (!ANN.read_data("torch_out_activ.pt") ||
+            !ANN3.read_data("torch_tanh.pt"))
+          return {false, "not read"};
+        mc::ANN<I> ANN2(ANN);
+        ANN3 = ANN;
+        for (auto const& x : points(2))
+          for (mc::ANN<I>* pANN : {&ANN2, &ANN3})
+          {
+            if (derivatives(*pANN, x, true) != derivatives(ANN, x, true))
+              return {false, "Torch evaluation of the copy"};
+            if (derivatives(*pANN, x, false) != derivatives(ANN, x, false))
+              return {false, "MC++ evaluation of the copy"};
+          }
+        // reading another module in the original leaves the copies with theirs
+        std::vector<double> const x = points(2)[0];
+        auto const der              = derivatives(ANN2, x, true);
+        if (!ANN.read_data("torch_tanh.pt")) return {false, "not read"};
+        return {derivatives(ANN2, x, true) == der &&
+                    derivatives(ANN3, x, true) == der,
+                "copies after the original read another module"};
+      });
+
+  run("evaluation through Torch from several threads",
+      []() -> Result
+      {
+        // the Torch code paths keep no state in the ANN: one object serves all the threads
+        for (std::string const file :
+             {"torch_out_activ.pt", "torch_nobatch.pt"})
+        {
+          mc::ANN<I> ANN;
+          if (!ANN.read_data(file)) return {false, file + " not read"};
+          size_t const nin = ANN.nin(), nout = ANN.nout(), npts = 3;
+          auto const pts = points(nin);
+          std::vector<std::vector<std::vector<double>>> ref(npts);
+          for (size_t k = 0; k < npts; ++k)
+            ref[k] = derivatives(ANN, pts[k], true);
+          ANN.options.EVALTORCH = true;
+          std::vector<int> nbad(4, 0);
+          std::vector<std::string> error(4);
+          std::vector<std::thread> threads;
+          for (size_t ith = 0; ith < 4; ++ith)
+            threads.emplace_back(
+                [&, ith]()
+                {
+                  try
+                  {
+                    std::vector<double> y(nout), J(nout * nin), d(nin), w(nout),
+                        t(nout), a(nin);
+                    for (size_t i = 0; i < nin; ++i) d[i] = 0.5 - 0.3 * i;
+                    for (size_t k = 0; k < nout; ++k) w[k] = 1. + 0.7 * k;
+                    for (size_t it = 0; it < 200; ++it)
+                    {
+                      size_t const k = (it + ith) % npts;
+                      ANN.eval(pts[k].data(), y.data());
+                      ANN.grad(pts[k].data(), J.data());
+                      ANN.tang(pts[k].data(), d.data(), t.data());
+                      ANN.adj(pts[k].data(), w.data(), a.data());
+                      if (!std::equal(y.begin(), y.end(), ref[k][0].begin()) ||
+                          J != ref[k][1] || t != ref[k][2] || a != ref[k][3])
+                        ++nbad[ith];
+                    }
+                  }
+                  catch (std::exception const& e)
+                  {
+                    error[ith] = e.what();
+                  }
+                });
+          for (auto& th : threads) th.join();
+          ANN.options.EVALTORCH = false;
+          for (size_t ith = 0; ith < 4; ++ith)
+          {
+            if (!error[ith].empty())
+              return {false, file + ": exception in a thread: " +
+                                 error[ith].substr(0, 100)};
+            if (nbad[ith])
+              return {false, file + ": " + std::to_string(nbad[ith]) +
+                                 " evaluations differ in a thread"};
+          }
+        }
+        return {true, ""};
+      });
+
+  run("FFANN in a DAG: derivative operations evaluated through Torch",
+      []() -> Result
+      {
+        mc::ANN<I> ANN, ANNT;
+        if (!ANN.read_data("torch_out_activ.pt") ||
+            !ANNT.read_data("torch_out_activ.pt"))
+          return {false, "not read"};
+        ANNT.options.EVALTORCH = ANNT.options.TANGENT = ANNT.options.ADJOINT =
+            true;
+        mc::FFGraph DAG;
+        std::vector<mc::FFVar> Q = DAG.add_vars(3), W = DAG.add_vars(2);
+        std::vector<mc::FFVar> const X = {Q[0] * Q[1], Q[1] - 2. * Q[2]};
+        mc::FFANN<I> Op, OpT;
+        std::vector<mc::FFVar> const Y = Op(X, &ANN), YT = OpT(X, &ANNT);
+        std::vector<mc::FFVar> const F  = {Y[0] * Y[1] + Q[2], exp(Y[2])},
+                                     FT = {YT[0] * YT[1] + Q[2], exp(YT[2])};
+        // Jacobian operation without the options; tangent and adjoint operations with them
+        std::vector<std::vector<mc::FFVar>> const dF  = {DAG.FAD(F, Q),
+                                                         DAG.BAD(F, Q),
+                                                         DAG.DFAD(F, Q, Q),
+                                                         DAG.DBAD(F, W, Q)},
+                                                  dFT = {DAG.FAD(FT, Q),
+                                                         DAG.BAD(FT, Q),
+                                                         DAG.DFAD(FT, Q, Q),
+                                                         DAG.DBAD(FT, W, Q)};
+        std::vector<mc::FFVar> QW                     = Q;
+        QW.insert(QW.end(), W.begin(), W.end());
+        std::vector<double> const qw = {0.3, -0.7, 1.1, 0.5, -2.};
+        for (size_t k = 0; k < dF.size(); ++k)
+        {
+          std::vector<double> d(dF[k].size()), dT(dFT[k].size()), f(2), fT(2);
+          DAG.eval(dF[k], d, QW, qw);
+          DAG.eval(dFT[k], dT, QW, qw);
+          if (!near(dT, d, 1e-11))
+            return {false, "derivatives " + std::to_string(k)};
+          DAG.eval(F, f, QW, qw);
+          DAG.eval(FT, fT, QW, qw);
+          if (!near(fT, f, 1e-11)) return {false, "values"};
+        }
+        return {true, ""};
+      });
 
   std::printf("\n=== Results: %d/%d passed ===\n", test::passed, test::total);
   return test::failed ? 1 : 0;

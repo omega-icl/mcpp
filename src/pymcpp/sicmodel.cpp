@@ -283,9 +283,9 @@ Number of variables participating in this variable (int).
           R"doc(
 Number of nonzero monomial terms in the polynomial part (int).
 )doc")
-      .def_property_readonly(
-          "coefmon", py::overload_cast<>(&SICV::coefmon, py::const_),
-          R"doc(
+      .def_property_readonly("coefmon",
+                             py::overload_cast<>(&SICV::coefmon, py::const_),
+                             R"doc(
 Monomial-coefficient map of the interval polynomial: dict mapping
 ``SMon`` monomials to Interval coefficients. With the default option
 ``BASIS = CHEB``, an entry (k, e) in a monomial denotes the Chebyshev
@@ -656,10 +656,9 @@ rem : Interval
       "of the enclosures x and y (see option REF_POLY for the polynomial "
       "part).");
   m.def(
-      "inter",
-      [](SICV& xy, SICV const& x, SICV const& y)
-      { return mc::inter(xy, x, y); },
-      py::arg("xy"), py::arg("x"), py::arg("y"),
+      "inter", [](SICV& xy, SICV const& x, SICV const& y)
+      { return mc::inter(xy, x, y); }, py::arg("xy"), py::arg("x"),
+      py::arg("y"),
       "Sparse interval Chebyshev model overload: overwrite xy with a model "
       "of the intersection of the enclosures x and y; returns False if the "
       "intersection is empty.");
@@ -779,7 +778,6 @@ interpolate. Default is 0.
 Number of digits used when printing Chebyshev model coefficients
 (int). Default is 7.
 )doc");
-
 
   // Nested class Exceptions
   py::class_<SICM::Exceptions> pySICModelExceptions(pySICModel, "Exceptions",
