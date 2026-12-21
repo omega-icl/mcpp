@@ -26,6 +26,18 @@ holds zero in the box of its variables was relaxed with such cuts too.  Test: `s
 and part of the `check` target -- 70 checks, 22 of which fail with 5.2.2: the cuts hold on the graph and are
 finite, over ranges of one sign and over ranges that contain zero; the two options; `FFDAGEXT` with `AUX`.
 
+### Build: a warning for variable-length arrays; sources formatted
+
+Both builds compile with `-Wvla` now (`WARN` in `src/makeoptions.mk`, the options of the target `mc` in
+`CMakeLists.txt`, compilers other than MSVC).  MC++ has used no variable-length array since 5.1.1, and nothing in
+`-Wall` says so when one comes back: GCC and Clang accept them, MSVC does not.  The library, the binding and the
+test programs compile without this warning.
+
+The C++ sources are formatted again with clang-format 18.1.8, as `.pre-commit-config.yaml` pins it: 111 files had
+drifted since June.  No code token changes.  `.clang-format` now leaves the order of the `#include` lines and the
+text of the comments as written (`SortIncludes: Never`, `ReflowComments: false`): the first is part of the code in
+MC++, and re-wrapping the second joined the lines of the formulas, lists and code samples of the Doxygen pages.
+
 ## 5.2.2 (2026-12-16)
 
 A patch release, by the rule INSTALL.md's "Releasing" states: no class shared with dependent modules changed

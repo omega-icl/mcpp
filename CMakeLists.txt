@@ -396,11 +396,14 @@ endif()
 # Match the classical Make warning flags and add backend-specific compile
 # options such as -frounding-math only when required, e.g. with FILIB.
 # MSVC compilers flood the build log;
+# -Wvla (2026-12-21): MC++ uses no variable-length array since 5.1.1 -- they
+# are not C++, and MSVC refuses them, where GCC and Clang accept them without
+# a word under -Wall. The warning keeps a new one from coming back unnoticed.
 if(MSVC)
   target_compile_options(mc INTERFACE ${INTERVAL_COMPILE_OPTIONS})
 else()
   target_compile_options(
-    mc INTERFACE -Wall -Wno-misleading-indentation -Wno-unknown-pragmas
+    mc INTERFACE -Wall -Wvla -Wno-misleading-indentation -Wno-unknown-pragmas
                  -Wno-parentheses -Wno-return-type ${INTERVAL_COMPILE_OPTIONS})
 endif()
 

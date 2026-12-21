@@ -47,7 +47,8 @@ INC_PYBIND11 = -I$(INC_PYTHON) -I$(PATH_EXTERN)/pybind11/include
 PROF = #-pg
 OPTIM = -O2
 DEBUG = #-g
-WARN  = -Wall -Wno-misleading-indentation -Wno-unknown-pragmas -Wno-parentheses -Wno-return-type
+# -Wvla: MC++ uses no variable-length array (not C++, and refused by MSVC); warn if one comes back
+WARN  = -Wall -Wvla -Wno-misleading-indentation -Wno-unknown-pragmas -Wno-parentheses -Wno-return-type
 CPP17 = -std=c++20
 CC    = gcc
 CPP   = g++
